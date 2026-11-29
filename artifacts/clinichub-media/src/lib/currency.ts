@@ -7,7 +7,7 @@
  * The currency a visitor sees is sent with the checkout request, so the page
  * and the Stripe page always agree.
  */
-import { useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 
 export type Currency = "usd" | "cad";
 /**
@@ -143,9 +143,23 @@ export function localizePrices(text: string, currency: Currency, prices: Prices 
   return out;
 }
 
+/**
+ * BR-89 (Randy, Nov 29 2026): the homepage order desk shows every price in CAD with the same numbers
+ * ($190, $490, $1,900 become $190 CAD, $490 CAD, $1,900 CAD). Amounts are unchanged; only the label moves.
+ */
+export const CadSameNumbersContext = createContext(false);
+
+export function cadSameNumbers(text: string): string {
+  return text
+    .replace(/\$(190|490|1,900)(?:\s?USD)(?![A-Z])/g, "$$$1 CAD")
+    .replace(/\$(190|490|1,900)(?![0-9,]|\.[0-9]| CAD| USD)/g, "$$$1 CAD");
+}
+
 /** Hook form: `const t = usePriceText(); t("Reserve — $490")`. */
 export function usePriceText(): (text: string) => string {
   const { currency, prices } = useCurrency();
+  const cad = useContext(CadSameNumbersContext);
+  if (cad) return cadSameNumbers;
   return (text: string) => localizePrices(text, currency, prices);
 }
 

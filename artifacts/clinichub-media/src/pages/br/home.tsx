@@ -12,7 +12,8 @@ import { MODELLED_FOOTER } from "../../../../api-server/src/lib/overhaul/pilotPa
 import { useEffect, type ReactNode } from "react";
 import { ArrowRight, BookOpen, Building2, ChevronDown, FileText, Handshake, LayoutGrid, Package, Sparkles, Store, Users } from "lucide-react";
 import { DoorRoute } from "@/components/br/door-route";
-import { FounderNote, priceLabels, useAvailability } from "@/components/br/prime-hero";
+import { FounderNote } from "@/components/br/prime-hero";
+import { CadSameNumbersContext, priceFor } from "@/lib/currency";
 import { MediaKitPdfLink, ProofStrip, SalesContact, TRUST_FAQ, TrustBand, TrustFaq } from "@/components/br/trust";
 import { HowWeGotHere } from "@/components/br/how-we-got-here";
 import { TrackRecord } from "@/components/br/track-record";
@@ -29,6 +30,7 @@ import { logCtaClick } from "@/lib/shareTrack";
 import { Faq, JsonLd, usePageMeta } from "@/components/br/ui";
 import { LOOK_HREF, RESERVE_HREF, lookHref} from "@/components/br/pricing";
 import { BuyCta } from "@/components/br/buy-cta";
+import { OrderDesk } from "@/components/br/order-desk";
 import { LiveHubGrid, HubFunnel } from "@/components/br/hub-funnel";
 import { OwnTheMoment, FourSteps, SeeTheProof } from "@/components/br/hub-story";
 import { MidTier } from "@/components/br/next-step";
@@ -48,7 +50,7 @@ const FAQ = [
   { q: "Which clinic layers are live?", a: `${INVENTORY.line} More clinic layers launch over time.` },
   { q: "Is this display or cost-per-click?", a: "Both. Every placement can be bought as display (priced per thousand views) or CPC (priced per click). Deposits and area placements draw down against either." },
   { q: "Are the audience numbers measured?", a: "Not yet. Audience and view figures on this site are modelled estimates from listed partners, not measured delivery. We don't publish a measured network views figure (the 2027 inventory figure is a modelled estimate); your insertion order sizes views against live clinic layer supply. Reporting on your campaign is measured with UTM links and promo codes." },
-  { q: "Can a local business or studio buy?", a: "Yes. Start with the same $190 USD 7-day look or $490 USD category placement. Locking your area (a share of clinic layer display near your postal code) is a premium option, by inquiry." },
+  { q: "Can a local business or studio buy?", a: "Yes. Start with the same $190 CAD 7-day look or $490 CAD category placement. A share of clinic layer display near your postal code is a premium option, by inquiry." },
   { q: "How does my business become a clinic layer?", a: `Studios and retailers activate a clinic layer on ScaleHealth.ca, the platform that hosts the clinic layers (scalehealth.ca/clinichubs), and earn cash or ad credit once they activate their audience (email, text, a link on their site, at checkout, social). It is paid ${PUBLISHER_INCENTIVE.paidDaysAfterFirstTransaction} days after we see real traffic or transactions; self-purchases are excluded. Brands with a recovery audience can apply for a co-branded clinic layer.` },
   { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also prepay a client test budget and get UTM and promo-code reporting per clinic layer and surface.` },
 ];
@@ -85,14 +87,20 @@ function Expand({ title, sub, children, testId, open = false }: { title: string;
 export default function BrHome() {
   useAttention({ audience: "[data-testid=home-stats]", hubs: "#proof-live", ladder: "[data-testid=home-offer-stairs]", street: "[data-testid=home-street-team]", details: "#more", end: "[data-testid=home-close]" });
   usePageMeta("Birch Reserve | Display space across private health & wellness clinic layers", "Put your brand in post-purchase moments and inside health and wellness member clinic layers: ~128MM modelled page views a month (estimate), 200+ retail locations (500+ soon) with 1MM+ captive recovery consumers, and 1MM+ consumers now through our provider network and Street Team, expanding to an estimated 3MM+ in 2027. Get a free Monetization Kit. Prices in USD; figures are modelled estimates from listed partners: reach and audience, not delivered impressions.");
-  const price = priceLabels(useAvailability());
+  // BR-89 (Randy, Nov 29 2026): homepage prices are CAD with the same numbers.
+  const price = { look: `$${priceFor("hold-190", "usd")} CAD`, seat: `$${priceFor("reserve-490", "usd")} CAD` };
   // Phones: the floating chat + voice buttons stay out of the hero preview until the visitor scrolls past it.
   useEffect(() => {
-    const hero = document.querySelector("[data-testid=home-hero]");
-    if (!hero || typeof IntersectionObserver === "undefined") return;
+    // BR-89: the order desk is the first screen now, so it counts as the hero too.
+    const els = Array.from(document.querySelectorAll("[data-testid=home-order-desk], [data-testid=home-hero]"));
+    if (!els.length || typeof IntersectionObserver === "undefined") return;
     const root = document.documentElement;
-    const io = new IntersectionObserver(([en]) => root.classList.toggle("br-hero-in-view", Boolean(en?.isIntersecting)), { threshold: 0.05 });
-    io.observe(hero);
+    const seen = new Map<Element, boolean>();
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => seen.set(en.target, en.isIntersecting));
+      root.classList.toggle("br-hero-in-view", Array.from(seen.values()).some(Boolean));
+    }, { threshold: 0.05 });
+    els.forEach((el) => io.observe(el));
     return () => { io.disconnect(); root.classList.remove("br-hero-in-view"); };
   }, []);
   // Deep links like /#gtm-setup open the collapsed section that holds the target.
@@ -110,6 +118,7 @@ export default function BrHome() {
     return () => window.removeEventListener("hashchange", openHash);
   }, []);
   return (
+    <CadSameNumbersContext.Provider value={true}>
     <div className="w-full overflow-x-hidden bg-[#FAF8F3]" data-testid="br-home">
       <JsonLd
         data={{
@@ -126,67 +135,53 @@ export default function BrHome() {
       />
 
       <style>{`@media (max-width: 767px){html.br-hero-in-view .birch-dock-squirrel{visibility:hidden!important;pointer-events:none!important}html.br-hero-in-view [data-testid=sticky-kit-cta]{display:none!important}}`}</style>
-      {/* 1. Hero: one line + the kit CTA. */}
-      <section className="border-b border-[#0b1f3a]/10" data-testid="home-hero">
-        {/* Mobile first screen (Randy, Nov 21 2:26 PM): one slim line of real recent activity above the headline. In flow, never over the preview card. */}
+      {/* 1. Order desk (BR-89, Randy Nov 29 2026): pick a placement and order it, right at the top. Prices in CAD, same numbers. */}
+      <section className="border-b border-[#0b1f3a]/10" id="order" data-testid="home-order-desk">
+        {/* Mobile first screen (Randy, Nov 21 2:26 PM): one slim line of real recent activity above the headline. In flow, never over the desk. */}
         <div className="container mx-auto min-h-[5.25rem] max-w-6xl px-4 pt-3 md:hidden" data-testid="home-pulse-slim"><ActivityPulse mode="inline" slim /></div>
-        <div className="container mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-5 px-4 pb-8 pt-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] md:grid-rows-[auto_auto] md:content-center md:pb-16 md:pt-16">
-          <div className="md:col-start-1 md:row-start-1 md:self-end">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground/50" data-testid="home-eyebrow">Private clinic layer display network</p>
-          <h1 className="mt-4 font-display text-[2.6rem] leading-[1.02] tracking-[-0.01em] text-[#0b1f3a] md:text-[4.25rem]">See your brand inside a live wellness clinic layer.</h1>
-          <p className="mt-5 max-w-[34rem] text-base leading-relaxed text-foreground/70 md:text-[1.0625rem]" data-testid="home-hub-definition">{hubDefinition()}</p>
+        <div className="container mx-auto max-w-6xl px-4 pb-8 pt-3 md:pb-14 md:pt-14">
+          <div className="grid gap-x-12 gap-y-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] md:items-end">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground/50" data-testid="home-eyebrow">Order desk · Private clinic layer display</p>
+              <h1 className="mt-3 font-display text-[2.6rem] leading-[1.0] tracking-[-0.01em] text-[#0b1f3a] md:text-[4.25rem]">Pick a placement.<span className="block text-[#0b1f3a]/45">Order it here.</span></h1>
+            </div>
+            <div className="md:pb-2">
+              <p className="max-w-[26rem] text-[15px] leading-relaxed text-foreground/70 md:text-base" data-testid="home-desk-sub">Premium placements inside private clinic layers: after checkout, on a plan or at a booking. Not in a feed.</p>
+              <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.18em] text-foreground/50" data-testid="home-desk-currency">Prices in CAD</p>
+            </div>
           </div>
-          <div className="order-3 md:order-none md:col-start-1 md:row-start-2 md:self-start">
-          <BuyCta placement="hero_home" className="mt-0" onClick={() => trackAttn("hero_cta.buy")} />
-          <p className="mt-4 text-[14px] text-foreground/65">
-            or <a href="/buy?plan=hold-190&ref=hero_home" className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 hover:decoration-[#0b1f3a]" data-testid="home-cta-look" onClick={() => trackAttn("hero_cta.look")}>start with a {price.look} 7-day look</a>
-          </p>
-          <div className="mt-5"><WatchHowItWorks placement="hero_home" testId="home-watch-reel" /></div>
-          <p className="mt-6 flex flex-wrap gap-x-5 gap-y-1 border-t border-[#0b1f3a]/10 pt-4 text-[13px] text-foreground/60" data-testid="home-hero-agencies">
-            <a href="/agencies?ref=hero_home" className="hover:text-[#0b1f3a]" data-testid="home-cta-agencies" onClick={() => trackAttn("hero_cta.agencies")}>Agencies: 15% commission <span aria-hidden>→</span></a>
-            <a href={intakeHref("hero_home")} className="hover:text-[#0b1f3a]" data-testid="home-kit-cta" onClick={() => { logCtaClick("hero_home"); trackAttn("hero_cta.kit"); }}><span data-testid="home-cta-kit">Free Monetization Kit <span aria-hidden>→</span></span></a>
-          </p>
+          <div className="mt-6 md:mt-10"><OrderDesk /></div>
+          <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <BuyCta placement="hero_home" className="mt-0" onClick={() => trackAttn("hero_cta.buy")} />
+            <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-foreground/60" data-testid="home-hero-agencies">
+              <a href="/agencies?ref=hero_home" className="hover:text-[#0b1f3a]" data-testid="home-cta-agencies" onClick={() => trackAttn("hero_cta.agencies")}>Agencies: 15% commission <span aria-hidden>→</span></a>
+              <a href={intakeHref("hero_home")} className="hover:text-[#0b1f3a]" data-testid="home-kit-cta" onClick={() => { logCtaClick("hero_home"); trackAttn("hero_cta.kit"); }}><span data-testid="home-cta-kit">Free Monetization Kit <span aria-hidden>→</span></span></a>
+            </p>
           </div>
-          <div className="order-2 md:order-none md:col-start-2 md:row-span-2 md:row-start-1 md:self-center"><SeeYourAd testId="home-hero-mock" /><p className="mt-1 text-[12px] leading-snug text-foreground/60" data-testid="home-hub-host">{hubHostLine()}</p></div>
+          <details className="group mt-5 border-t border-[#0b1f3a]/10" data-testid="home-desk-blocks">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 pt-2 text-[13px] font-semibold text-[#0b1f3a] [&::-webkit-details-marker]:hidden">Bigger plans and agencies<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
+            <div className="grid gap-4 pb-2 pt-2 md:grid-cols-2">
+              <p className="text-[14px] leading-relaxed text-foreground/70">Premium blocks run from $25,000 to $1.5M CAD, by inquiry or offer. Nothing runs until an insertion order names the clinic layer.</p>
+              {/* Agencies get their own door (Randy, Nov 24 2026 12:57 PM ET, t543u). */}
+              <a href="/agencies?ref=home_strip" data-testid="home-strip-agencies" onClick={() => trackAttn("strip.agencies")} className="group/a block text-[14px] leading-relaxed text-foreground/70">
+                <span className="font-semibold text-[#0b1f3a]">For agencies &amp; brokers:</span> a standard 15% agency commission off the gross rate card. You set the resale price. We do not undercut your clients. <span className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover/a:decoration-[#0b1f3a]">See agency terms →</span>
+              </a>
+            </div>
+          </details>
         </div>
       </section>
-      {/* Front door (Randy, outside review Nov 23 2026 10:37 PM): the $190 look and $490 category placement, right under the hero.
-          BR-83 (Nov 27): one ruled rate panel, not four differently styled boxes. Same prices, same words. */}
-      <section className="container mx-auto max-w-6xl px-4 pb-10 pt-10 md:pt-14" data-testid="home-plan-strip">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="font-display text-2xl text-[#0b1f3a] md:text-3xl">Rates</h2>
-          <p className="text-[12px] text-foreground/55">Prices in USD unless shown.</p>
-        </div>
-        <div className="mt-4 grid border-y border-[#0b1f3a] md:grid-cols-3">
-          <div className="flex flex-col py-6 md:pr-8" data-testid="home-strip-look">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">7-day look</p>
-            <p className="mt-2 font-display text-4xl leading-none text-[#0b1f3a]">{price.look}</p>
-            <p className="mt-3 flex-1 text-[14px] leading-relaxed text-foreground/70">See your placement for 7 days. It converts in full to a category placement, or it is refunded.</p>
-            <a href="/buy?plan=hold-190&ref=home_strip" data-testid="home-strip-look-cta" onClick={() => trackAttn("strip.look")} className="mt-5 inline-flex h-11 items-center justify-center gap-1.5 self-start rounded-full border border-[#0b1f3a]/30 px-5 text-sm font-semibold text-[#0b1f3a] transition-colors hover:border-[#0b1f3a]">Start my look · {price.look} <ArrowRight className="size-4" aria-hidden /></a>
+
+      {/* 2. What you're ordering: the live clinic layer preview (was the hero). */}
+      <section className="border-b border-[#0b1f3a]/10" data-testid="home-hero">
+        <div className="container mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-5 px-4 py-10 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] md:items-center md:py-16">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-foreground/50">What you&apos;re ordering</p>
+            <h2 className="mt-3 font-display text-[2rem] leading-[1.05] tracking-[-0.01em] text-[#0b1f3a] md:text-[2.75rem]">See your brand inside a live wellness clinic layer.</h2>
+            <p className="mt-4 max-w-[34rem] text-base leading-relaxed text-foreground/70" data-testid="home-hub-definition">{hubDefinition()}</p>
+            <div className="mt-5"><WatchHowItWorks placement="hero_home" testId="home-watch-reel" /></div>
           </div>
-          <div className="relative flex flex-col border-t border-[#0b1f3a]/15 py-6 md:border-l md:border-t-0 md:px-8" data-testid="home-strip-reserve">
-            <span className="absolute inset-x-0 top-0 h-1 bg-lime-300 md:inset-x-8" aria-hidden />
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0b1f3a]">Category placement</p>
-            <p className="mt-2 font-display text-4xl leading-none text-[#0b1f3a]">{price.seat}</p>
-            <p className="mt-3 flex-1 text-[14px] leading-relaxed text-foreground/70">A shared category placement. 100% media credit toward your insertion order, refundable until 14 days before launch.</p>
-            <a href="/buy?plan=reserve-490&ref=home_strip" data-testid="home-strip-reserve-cta" onClick={() => trackAttn("strip.reserve")} className="mt-5 inline-flex h-11 items-center justify-center gap-1.5 self-start rounded-full bg-[#0b1f3a] px-5 text-sm font-semibold text-white transition-colors hover:bg-lime-300 hover:text-[#0b1f3a]">Category placement · {price.seat} <ArrowRight className="size-4" aria-hidden /></a>
-          </div>
-          <a href="/starter?ref=home_strip" data-testid="home-strip-exclusive" onClick={() => trackAttn("strip.starter")} className="group flex flex-col border-t border-[#0b1f3a]/15 py-6 md:border-l md:border-t-0 md:pl-8">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">Starter placement</p>
-            <p className="mt-2 font-display text-4xl leading-none text-[#0b1f3a]">$1,900</p>
-            <p className="mt-3 flex-1 text-[14px] leading-relaxed text-foreground/70">A $5K–$50K dedicated package in your category, set on your IO. Nothing runs before you sign.</p>
-            <span className="mt-5 inline-flex h-11 items-center justify-center gap-1.5 self-start rounded-full border border-[#0b1f3a]/30 px-5 text-sm font-semibold text-[#0b1f3a] transition-colors group-hover:border-[#0b1f3a]">Starter placement · $1,900 <ArrowRight className="size-4" aria-hidden /></span>
-          </a>
+          <div><SeeYourAd testId="home-hero-mock" /><p className="mt-1 text-[12px] leading-snug text-foreground/60" data-testid="home-hub-host">{hubHostLine()}</p></div>
         </div>
-        {/* Agencies get their own door (Randy, Nov 24 2026 12:57 PM ET, t543u): a clear secondary next to the two prices. */}
-        <a href="/agencies?ref=home_strip" data-testid="home-strip-agencies" onClick={() => trackAttn("strip.agencies")} className="group flex flex-col gap-3 border-b border-[#0b1f3a]/15 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <span className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">For agencies &amp; brokers</span>
-            <span className="mt-1 block max-w-3xl font-display text-lg leading-snug text-[#0b1f3a] md:text-xl">A standard 15% agency commission off the gross rate card. You set the resale price. We do not undercut your clients.</span>
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover:decoration-[#0b1f3a]">See agency terms <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden /></span>
-        </a>
-        <p className="mt-3 text-[12px] text-foreground/55">Blocks run from $25,000 to $1.5M USD by inquiry or offer.</p>
       </section>
       {/* Light continuous category strip under the hero (Randy Nov 21 10:20 AM). */}
       <div className="container mx-auto max-w-6xl px-4 pb-5"><div className="hidden mb-3 min-h-[6.5rem] md:block" data-testid="pulse-row"><ActivityPulse desktopInline /></div><CategoryStrip testId="home-category-strip" /></div>
@@ -264,7 +259,7 @@ export default function BrHome() {
               </div>
               <div className="rounded-xl p-4 text-white" style={{ background: NAVY }}>
                 <p className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-lime-300">Premium slots · the main event</p>
-                <p className="mt-1 font-display text-2xl" data-currency-fixed>Blocks from $25,000 to $1.5M USD</p>
+                <p className="mt-1 font-display text-2xl" data-currency-fixed>Blocks from $25,000 to $1.5M CAD</p>
                 <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-lime-300">Inquire only</p>
                 <p className="mt-2 text-sm text-white/75">A larger display share and priority placement. No card purchase: we write the insertion order.</p>
                 <a href="/media-kit#premium" data-testid="home-cta-premium" className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-lime-300 px-5 text-sm font-bold text-[#0b1f3a] hover:bg-white">Inquire about premium <ArrowRight className="size-4" aria-hidden /></a>
@@ -324,7 +319,7 @@ export default function BrHome() {
           <div className="flex flex-wrap items-center gap-3 pt-6">
             <a href="/terms" className="inline-flex items-center gap-1 text-sm text-foreground/60 underline underline-offset-4"><FileText className="size-4" aria-hidden />Terms</a>
           </div>
-          <p className="text-[12px] text-foreground/50">Prices in USD. Audience and reach figures are modelled estimates from listed partners, not measured delivery.</p>
+          <p className="text-[12px] text-foreground/50">Prices in CAD. Audience and reach figures are modelled estimates from listed partners, not measured delivery.</p>
         </div>
       </section>
 
@@ -338,5 +333,6 @@ export default function BrHome() {
 
       <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [...TRUST_FAQ, ...FAQ].map((it) => ({ "@type": "Question", name: it.q, acceptedAnswer: { "@type": "Answer", text: it.a } })) }} />
     </div>
+    </CadSameNumbersContext.Provider>
   );
 }
