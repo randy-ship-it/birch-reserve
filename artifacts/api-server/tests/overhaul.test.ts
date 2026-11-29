@@ -175,7 +175,7 @@ test("agent quote: public offers only, USD", () => {
   // CAD appears on the $1,900 CAD starter placement line (Randy, Nov 26 2026: keep the price, drop reserve framing).
   assert.doesNotMatch(llms.replace(/^.*(\$1,900|exclusive|starter-placement).*$/gim, ""), /CAD|sponsor-|All eight/);
   assert.match(llms, /starter-placement-1900-cad · \$1,900 CAD/);
-  assert.match(llms, /Modelled estimates from listed partners, not a commitment/);
+  assert.match(llms, /Based on signed partnership contracts, not a commitment/);
 });
 
 test("agent checkout always holds (202, no charge) and points to the human checkout", async () => {
