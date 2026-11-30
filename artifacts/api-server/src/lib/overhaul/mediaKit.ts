@@ -26,8 +26,8 @@ export function kitExample(spend: number, bonusPct: number, cpm = MEDIA_KIT_CPM)
  * Blocks: $25,000–$1,500,000 USD inquire-only (Randy, Nov 26 2026). No card purchase. No invented bonus.
  */
 export const MEDIA_KIT_OFFERS = {
-  look: { name: "7-day look", spendUsd: 190, spendCad: 270, sku: "hold-190" },
-  seat: { name: "Category placement", spendUsd: 490, spendCad: 690, sku: "reserve-490" },
+  look: { name: "7-day look", spendUsd: 190, spendCad: 190, sku: "hold-190" },
+  seat: { name: "Category placement", spendUsd: 490, spendCad: 490, sku: "reserve-490" },
   premium: { name: "Own a block", spendLo: 25_000, spendHi: 1_500_000, inquireOnly: true as const },
 } as const;
 

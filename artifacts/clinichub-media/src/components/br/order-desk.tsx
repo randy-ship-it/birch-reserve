@@ -57,7 +57,7 @@ export function OrderDesk() {
       amount: 1900,
       line: "The first step into a dedicated package.",
       cta: "Order the starter",
-      href: "/starter?ref=home_desk",
+      href: "/starter?ref=home_desk&currency=cad", // the homepage is CAD, so the Starter opens in CAD (same $1,900)
       attn: "desk.starter",
       details: [
         "Counts in full toward a $5K–$50K CAD dedicated package in your category.",

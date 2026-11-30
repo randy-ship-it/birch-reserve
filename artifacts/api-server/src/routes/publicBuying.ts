@@ -58,6 +58,7 @@ import {
   reserveCheckoutLineItem,
   type PublicReserveOffer,
   type ReserveCurrency,
+  offerCurrency,
 } from "../lib/reserveOffers";
 import { PUBLIC_CAD_ENABLED, PUBLIC_CURRENCIES, currencyCookieHeader, decideCurrency } from "../lib/currency";
 import { isBonusDraftRequested, renderBonusTierDraftHtml } from "../lib/bonusTierDraft";
@@ -569,9 +570,10 @@ router.get("/llms.txt", (_req, res) => {
 router.get("/v1/catalog.json", (_req, res) => {
   res.json({
     catalog_version: "2026-09-24",
-    currency: "USD",
-    currencies: PUBLIC_CURRENCIES.map((c) => c.toUpperCase()),
-    currency_note: "Priced in USD. amount_cents and due_today are USD.",
+    // Randy, Nov 29 2026: the look and the category placement are priced and charged in CAD for every buyer.
+    currency: "CAD",
+    currencies: ["CAD"],
+    currency_note: "Priced in CAD for every buyer. amount_cents and due_today are CAD.",
     default_sku: DEFAULT_RESERVE_OFFER.sku,
     inventory_model: "shared_reserve_pool",
     offers: PUBLIC_RESERVE_OFFERS.map((offer) => ({
@@ -639,8 +641,9 @@ function catalogExclusiveOffer() {
 
 /** Exact due-today price in every payable currency for one public SKU. */
 function priceTable(offer: PublicReserveOffer) {
+  // CAD only: the look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
   return Object.fromEntries(
-    PUBLIC_CURRENCIES.map((c) => [
+    (["cad"] as const).map((c) => [
       c.toUpperCase(),
       {
         amount_cents: offerAmountCents(offer, c),
@@ -733,7 +736,7 @@ router.get("/v1/quote", async (req, res): Promise<void> => {
     res.status(400).json({ error: "A supported SKU, format, 30, 90, or 180 day window, and usd or cad currency are required." });
     return;
   }
-  const quoteAmountCents = offerAmountCents(offer, quoteCurrency);
+  const quoteAmountCents = offerAmountCents(offer, offerCurrency(offer, quoteCurrency));
   res.json({
     sku: offer.sku,
     offerKey: offer.offerKey,
@@ -741,7 +744,7 @@ router.get("/v1/quote", async (req, res): Promise<void> => {
     offerType: offer.offerType,
     format,
     days: Number(days),
-    currency: quoteCurrency.toUpperCase(),
+    currency: offerCurrency(offer, quoteCurrency).toUpperCase(),
     amountCents: quoteAmountCents,
     dueTodayUsd: offer.dueTodayUsd,
     dueToday: quoteAmountCents / 100,
@@ -796,7 +799,8 @@ async function handleMachineCheckout(
   // rejected below as invalid input).
   const requestedCurrency =
     body.currency === undefined ? decideCurrency(req).currency : parseReserveCurrency(body.currency);
-  const currency: ReserveCurrency = requestedCurrency ?? RESERVE_CURRENCY;
+  // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
+  const currency: ReserveCurrency = offer && requestedCurrency ? offerCurrency(offer, requestedCurrency) : requestedCurrency ?? RESERVE_CURRENCY;
   const amountCents = offer ? offerAmountCents(offer, currency) : 0;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const brand = typeof body.brand === "string" ? body.brand.trim() : "";
@@ -2363,6 +2367,7 @@ function currencyToggleHtml(
     return `<a href="/buycalc?${params.toString()}#reserve" data-currency="${target}" rel="nofollow" aria-pressed="${active}">${target.toUpperCase()}</a>`;
   };
   // USD only until the CAD checkout is tested (Randy, Nov 16 2026): label, no toggle.
+  // Since Nov 29 2026 the look and the category placement read CAD whatever this says; the switch only moves the Starter.
   if (!PUBLIC_CAD_ENABLED) return `<span class="currency-toggle" data-testid="currency-note">Prices in USD</span>`;
   return `<span class="currency-toggle" data-testid="currency-toggle" role="group" aria-label="Currency"><span>Prices in</span> ${link("usd")} ${link("cad")}</span>`;
 }
@@ -2510,6 +2515,7 @@ refresh();if(location.hash==="#reserve"&&/[?&]format=/.test(location.search)){se
 
 router.get("/buycalc", async (req, res): Promise<void> => {
   const availability = await reserveCounts();
+  // The look and the category placement price in CAD whatever this decides (Randy, Nov 29 2026); it only moves the Starter.
   const decision = decideCurrency(req);
   // A visible choice (?currency=) is remembered so nobody is stuck.
   if (decision.source === "query") {

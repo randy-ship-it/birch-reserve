@@ -63,7 +63,7 @@ export function birchFaqAnswer(messages: Msg[]): FaqResult {
     return { intent: "confidential", callback: null, text: `We keep client and partner details confidential, so I can't share or confirm names. What I can share: ${liveLine()} Want the request form? [Request form](${REQ})` };
   }
   if (/\bcad\b|canadian|canada|currency|us dollars|\busd\b|exchange rate/.test(t)) {
-    return { intent: "currency", callback: null, text: `Visitors in Canada see and pay CAD ($270 CAD for the 7-day look, $690 CAD to reserve); everyone else pays USD ($190 and $490). The currency shown at checkout is the currency you're charged, and there's a toggle on the page. Start at ${BUY}, or ask us anything first at ${REQ}.` };
+    return { intent: "currency", callback: null, text: `Yes. Every buyer pays in CAD: $190 CAD for the 7-day look and $490 CAD for the category placement. The amount shown at checkout is the amount you're charged. Start at ${BUY}, or ask us anything first at ${REQ}.` };
   }
   if (/anyone else|who else|other brands?|competitor|already (in|taken|booked)|someone else/.test(t)) {
     return { intent: "competition", callback: null, text: `We don't share who has reserved or how much space is taken. The $490 USD category placement is shared by more than one brand; a larger share and priority placement is a premium slot ($25,000 to $1.5M USD, inquire only). Placements are curated hub by hub, so reserving now gets you in as hubs launch: ${BUY}` };

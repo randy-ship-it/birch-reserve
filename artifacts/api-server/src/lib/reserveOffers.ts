@@ -22,20 +22,46 @@ export function parseReserveCurrency(value: unknown): ReserveCurrency | null {
  * $490 = C$685.66, rounded to C$270 and C$690.
  */
 export const PUBLIC_CAD_AMOUNT_CENTS = {
+  // Randy, Nov 29 2026 10:05 PM ET: "charge $190 and $490 CAD at checkout" for every buyer,
+  // matching the homepage. Was C$270 / C$690 (FX-rounded) for Canada and USD for everyone else.
+  "hold-190": 19_000,
+  "reserve-490": 49_000,
+} as const satisfies Record<string, number>;
+
+/** Pre-Nov 29 2026 CAD amounts. Recognised on existing orders only; never charged again. */
+export const LEGACY_CAD_AMOUNT_CENTS = {
   "hold-190": 27_000,
   "reserve-490": 69_000,
 } as const satisfies Record<string, number>;
+
+/**
+ * The 7-day look and the category placement are sold in CAD to every buyer (Randy, Nov 29 2026).
+ * Whatever currency a page or caller asks for, these two SKUs price, label and charge in CAD.
+ * The $1,900 Starter placement and the sponsor packs keep the visitor's currency.
+ */
+export const PUBLIC_OFFER_CURRENCY: ReserveCurrency = "cad";
+
+export function isCadOnlySku(sku: string): boolean {
+  return Object.prototype.hasOwnProperty.call(PUBLIC_CAD_AMOUNT_CENTS, sku);
+}
+
+/** The currency a public SKU is charged in, whatever was requested. */
+export function offerCurrency(
+  offer: { sku: string },
+  requested: ReserveCurrency,
+): ReserveCurrency {
+  return isCadOnlySku(offer.sku) ? PUBLIC_OFFER_CURRENCY : requested;
+}
 
 export function offerAmountCents(
   offer: { sku: string; amountCents: number },
   currency: ReserveCurrency,
 ): number {
+  if (isCadOnlySku(offer.sku)) {
+    return (PUBLIC_CAD_AMOUNT_CENTS as Record<string, number>)[offer.sku]!;
+  }
   if (currency === "cad") {
-    const cad = (PUBLIC_CAD_AMOUNT_CENTS as Record<string, number>)[offer.sku];
-    if (cad === undefined) {
-      throw new Error(`No CAD price for ${offer.sku}.`);
-    }
-    return cad;
+    throw new Error(`No CAD price for ${offer.sku}.`);
   }
   return offer.amountCents;
 }
@@ -45,9 +71,10 @@ export function offerScope(
   offer: { sku: string; amountCents: number; scope: string },
   currency: ReserveCurrency,
 ): string {
-  if (currency === RESERVE_CURRENCY) return offer.scope;
+  const cur = offerCurrency(offer, currency);
+  if (cur === RESERVE_CURRENCY) return offer.scope;
   const usd = `$${offer.amountCents / 100}`;
-  const local = `$${offerAmountCents(offer, currency) / 100} ${currency.toUpperCase()}`;
+  const local = `$${offerAmountCents(offer, cur) / 100} ${cur.toUpperCase()}`;
   return offer.scope.split(usd).join(local);
 }
 
@@ -61,7 +88,8 @@ export function localizeReservePriceCopy(
   html: string,
   currency: ReserveCurrency,
 ): string {
-  if (currency === RESERVE_CURRENCY) return html;
+  // The two public SKUs read CAD on every page (Randy, Nov 29 2026), so this always runs.
+  void currency;
   let out = html;
   for (const offer of PUBLIC_RESERVE_OFFERS) {
     const usd = `$${offer.amountCents / 100}`;
@@ -77,9 +105,10 @@ export function offerPriceLabel(
   offer: { sku: string; amountCents: number },
   currency: ReserveCurrency,
 ): string {
-  const cents = offerAmountCents(offer, currency);
+  const cur = offerCurrency(offer, currency);
+  const cents = offerAmountCents(offer, cur);
   const whole = cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
-  return `$${whole} ${currency.toUpperCase()}`;
+  return `$${whole} ${cur.toUpperCase()}`;
 }
 
 type ReserveOfferShape = {
@@ -243,7 +272,9 @@ export function getPayableReserveOffer(
       PUBLIC_RESERVE_OFFERS.find(
         (offer) =>
           offer.offerKey === offerKey &&
-          PUBLIC_CAD_AMOUNT_CENTS[offer.sku] === amountCents,
+          (PUBLIC_CAD_AMOUNT_CENTS[offer.sku] === amountCents ||
+            // Orders placed before Nov 29 2026 at C$270 / C$690 stay readable (status pages, receipts).
+            LEGACY_CAD_AMOUNT_CENTS[offer.sku] === amountCents),
       ) ?? null
     );
   }
@@ -318,7 +349,12 @@ export function reserveCheckoutLineItem(
       };
       quantity: 1;
     } {
-  const price = stripePriceIdForSku(offer.sku, currency);
+  // The look and the category placement always charge CAD at $190 / $490 (Randy, Nov 29 2026).
+  // Their saved Stripe Price IDs carry the old amounts (US$190/490, C$270/690), so they are never used:
+  // the line item is built inline from the table above, so the page, Stripe and the ledger agree.
+  const cadOnly = isCadOnlySku(offer.sku);
+  if (cadOnly) currency = PUBLIC_OFFER_CURRENCY;
+  const price = cadOnly ? null : stripePriceIdForSku(offer.sku, currency);
   if (price) return { price, quantity: 1 };
   return {
     price_data: {

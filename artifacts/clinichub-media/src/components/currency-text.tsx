@@ -52,9 +52,11 @@ export function CurrencyText() {
     if (typeof document === "undefined") return;
     const originals = new Map<Text, string>();
     const localize = (node: Text, base: string): string => {
-      let next = toCadText(base, prices);
+      // Outside Canada only the look and the category placement change (they are CAD for every buyer, Nov 29 2026).
+      let next = currency === "cad" ? toCadText(base, prices) : localizePrices(base, "usd", prices);
       // "$490" became "$690 CAD" and a separate "USD" node follows it: drop the duplicate label.
       if (/^\s*USD\b/.test(base) && /CAD\s*$/.test(textBefore(node))) next = next.replace(/^(\s*)CAD\b\s?/, "$1");
+      if (currency !== "cad" && /^\s*USD\b/.test(base) && /\$(190|490) CAD\s*$/.test(textBefore(node))) next = next.replace(/^(\s*)USD\b\s?/, "$1");
       return next;
     };
     const fix = (node: Text) => {
@@ -73,7 +75,7 @@ export function CurrencyText() {
       const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let n = it.nextNode(); n; n = it.nextNode()) fix(n as Text);
     };
-    if (currency !== "cad" || SKIP_PATHS.test(window.location.pathname.replace(/^\/intake\/_m/, ""))) return;
+    if (SKIP_PATHS.test(window.location.pathname.replace(/^\/intake\/_m/, ""))) return;
     walk(document.body);
     const mo = new MutationObserver((list) => {
       for (const m of list) {

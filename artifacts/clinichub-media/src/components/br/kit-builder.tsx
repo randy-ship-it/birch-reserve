@@ -50,6 +50,8 @@ export function KitBuilder({ id = "my-kit", showMockBanner = true }: { id?: stri
   // $2,100 / $4,200 / $8,400 CAD packs) with the USD amount the model uses; model outputs stay labelled USD.
   const { currency, prices } = useCurrency();
   const spendLabel = (usd: number, fallback: string): string => {
+    // The category placement is $490 CAD for every buyer (Randy, Nov 29 2026).
+    if (usd === 490) return fallback.replace(/\$490 USD/, "$490 CAD");
     if (currency !== "cad") return fallback;
     const cad = usd === 490 ? priceLabel("reserve-490", "cad", prices) : (() => { const t = DEPOSIT_TIERS.find((x) => x.usd === usd); return t ? `$${t.cad.toLocaleString("en-US")} CAD` : null; })();
     return cad ? `${cad} ${usd === 490 ? "reserve" : "pack"} (modelled as $${usd.toLocaleString("en-US")} USD)` : fallback;

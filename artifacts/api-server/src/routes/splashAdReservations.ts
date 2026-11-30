@@ -55,6 +55,8 @@ import {
   reserveCheckoutLineItem,
   type ReserveCurrency,
   type ReserveOffer,
+  offerCurrency,
+  isCadOnlySku,
 } from "../lib/reserveOffers";
 import {
   getAuthorizedSalesStaff,
@@ -702,12 +704,15 @@ router.post(
     }
     const capturedAt = new Date();
     const offer = getPublicReserveOfferByKey(parsed.data.offer);
-    const currency: ReserveCurrency =
+    // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
+    const requestedCurrency: ReserveCurrency =
       parseReserveCurrency(parsed.data.expectedCurrency) ?? RESERVE_CURRENCY;
+    const currency: ReserveCurrency = offer ? offerCurrency(offer, requestedCurrency) : requestedCurrency;
     if (
       !offer ||
       parsed.data.expectedAmountCents !== offerAmountCents(offer, currency) ||
-      parsed.data.expectedCurrency !== currency
+      // A page loaded before Nov 29 2026 may still send "usd" with the same $190 / $490 number: that is the same price.
+      (parsed.data.expectedCurrency !== currency && !isCadOnlySku(offer.sku))
     ) {
       res.status(409).json({
         error: "The offer changed. Review the current price and submit again.",

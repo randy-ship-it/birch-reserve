@@ -320,7 +320,7 @@ export function NextStep({ where, brand = "", anchor = true, yieldToPostKit = fa
       <div className={`mt-4 grid grid-cols-[minmax(0,1fr)] items-center gap-5 ${showMock ? "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] md:items-stretch lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : "md:grid-cols-2 md:items-stretch md:gap-8"}`}>
         {showMock ? <AnnotatedHubMock brand={brand} initial="drho" /> : null}
         <div className={showMock ? "md:flex md:flex-col md:justify-center md:rounded-3xl md:border md:border-foreground/10 md:bg-white md:p-6 md:shadow-sm" : "md:flex md:flex-col md:justify-center"} data-testid="next-step-pay">
-          <p className="font-display text-5xl leading-none text-[#0b1f3a]">{lookPrice.split(" ")[0]} <span className="text-lg">{lookPrice.split(" ")[1]}</span></p>
+          <p className="font-display text-5xl leading-none text-[#0b1f3a]" data-currency-fixed>{lookPrice.split(" ")[0]} <span className="text-lg">{lookPrice.split(" ")[1]}</span></p>
           <p className="mt-2 text-[15px] text-foreground/75">Your ad, live for 7 days.</p>
           <a href={withUtm("/buy?plan=hold-190", where, "look")} onClick={() => trackCta("cta_hold_190", { offer: "hold-190" })} className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-lime-300 px-6 text-base font-bold text-[#0b1f3a] shadow-lg shadow-lime-500/30 hover:bg-[#0b1f3a] hover:text-white sm:w-auto sm:self-start" data-testid="next-step-look">
             Start the $190 look <ArrowRight className="size-5" />

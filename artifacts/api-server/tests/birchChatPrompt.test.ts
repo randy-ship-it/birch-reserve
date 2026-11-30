@@ -12,14 +12,13 @@ import { birchFaqAnswer } from "../src/lib/birchFaq";
 
 const live = { reserve: true, areaLock: false, deposits: false };
 
-test("prompt carries the site offer in USD with CAD for Canadian visitors", () => {
+test("prompt carries the look and category placement in CAD for every buyer (Randy, Nov 29 2026)", () => {
   const p = buildBirchChatSystemPrompt({ checkout: live });
-  assert.match(p, /\$190 USD/);
-  assert.match(p, /\$490 USD/);
+  assert.match(p, /\$190 CAD/);
+  assert.match(p, /\$490 CAD/);
   assert.match(p, /\$25,000 to \$1.5M USD/);
-  assert.match(p, /USD base prices; Canadian visitors pay CAD/);
-  assert.match(p, /\$270 CAD/);
-  assert.match(p, /\$690 CAD/);
+  assert.match(p, /CAD for every buyer/);
+  assert.doesNotMatch(p, /\$270 CAD|\$690 CAD/);
   assert.match(p, /Dima-lates/); // Live now on the hub ladder (Randy, Nov 27 2026)
   assert.match(p, /DR-HO'S physio/);
   assert.match(p, /Activating/);

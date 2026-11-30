@@ -22,9 +22,16 @@ type Prices = Record<string, Record<Currency, number>>;
 
 /** Fallback only. The live numbers come from the server (single source of truth). */
 const DEFAULT_PRICES: Prices = {
-  "hold-190": { usd: 190, cad: 270 },
-  "reserve-490": { usd: 490, cad: 690 },
+  "hold-190": { usd: 190, cad: 190 },
+  "reserve-490": { usd: 490, cad: 490 },
 };
+
+/**
+ * Randy, Nov 29 2026 10:05 PM ET: "charge $190 and $490 CAD at checkout" for every buyer. The 7-day look and the
+ * category placement price, label and charge in CAD whatever the visitor's currency; the visitor's currency still
+ * decides every other price (the Starter, sponsor packs, blocks).
+ */
+export const CAD_ONLY_SKUS: ReadonlySet<string> = new Set(["hold-190", "reserve-490"]);
 
 export function parseCurrency(value: unknown): Currency | null {
   const v = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -119,12 +126,14 @@ export function useCurrency(): { currency: Currency; setCurrency: (c: Currency) 
 }
 
 export function priceFor(sku: string, currency: Currency, prices: Prices = state.prices): number {
-  return (prices[sku] ?? DEFAULT_PRICES[sku] ?? DEFAULT_PRICES["reserve-490"]!)[currency];
+  const cur: Currency = CAD_ONLY_SKUS.has(sku) ? "cad" : currency;
+  return (prices[sku] ?? DEFAULT_PRICES[sku] ?? DEFAULT_PRICES["reserve-490"]!)[cur];
 }
 
-/** "$270 CAD" / "$190 USD" */
+/** "$190 CAD" / "$490 CAD" for every visitor (the look and the category placement are CAD-only). */
 export function priceLabel(sku: string, currency: Currency, prices?: Prices): string {
-  return `$${priceFor(sku, currency, prices).toLocaleString("en-US")} ${currency.toUpperCase()}`;
+  const cur: Currency = CAD_ONLY_SKUS.has(sku) ? "cad" : currency;
+  return `$${priceFor(sku, cur, prices).toLocaleString("en-US")} ${cur.toUpperCase()}`;
 }
 
 /**
@@ -132,13 +141,14 @@ export function priceLabel(sku: string, currency: Currency, prices?: Prices): st
  * bare "$490" become the CAD seat price; "$190" likewise. USD copy is unchanged.
  */
 export function localizePrices(text: string, currency: Currency, prices: Prices = state.prices): string {
-  // USD: label any bare "$190" / "$490" so every price names its currency.
-  if (currency === "usd") return text.replace(/\$(190|490)(?![0-9,]|\.[0-9]| USD| CAD)/g, "$$$1 USD");
+  // Nov 29 2026: the look and the category placement read CAD for every visitor, so both currencies get the CAD labels.
+  void currency;
   let out = text;
   for (const [sku, usd] of [["hold-190", 190], ["reserve-490", 490]] as const) {
     const label = priceLabel(sku, currency, prices);
     out = out.split(`$${usd} USD`).join(label);
-    out = out.replace(new RegExp(`\\$${usd}(?![0-9,]|\\.[0-9])`, "g"), label);
+    // "(?! CAD)": an amount already labelled CAD is left alone.
+    out = out.replace(new RegExp(`\\$${usd}(?![0-9,]|\\.[0-9]| CAD)`, "g"), label);
   }
   return out;
 }

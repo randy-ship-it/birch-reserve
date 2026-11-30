@@ -13,12 +13,12 @@ export default function Terms() {
       <p className="mt-6 text-sm text-muted-foreground">{SELLER_IDENTITY}</p>
       <div className="mt-10 space-y-6 text-base leading-relaxed text-muted-foreground">
         <p>
-          Birch Reserve is operated by Silver Birch Growth Inc. Public prices are $190 USD / $270 CAD (
+          Birch Reserve is operated by Silver Birch Growth Inc. Public prices are $190 CAD (
           <span className="text-foreground">hold-190</span>, a 7-day category
-          look that does not lock a category), $490 USD / $690 CAD (
+          look that does not lock a category), $490 CAD (
           <span className="text-foreground">reserve-490</span>, a shared
-          self-serve category placement; it does not lock the category) and $1,900 USD or CAD (the starter placement, below). Prices show in CAD for
-          visitors in Canada and USD everywhere else, and you can switch on the page. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.
+          self-serve category placement; it does not lock the category) and $1,900 USD or CAD (the starter placement, below). The 7-day look and the category placement are
+          priced and charged in CAD for every buyer. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.
         </p>
         <p>
           hold-190 is a 100% credit if the buyer converts within 7 days.

@@ -27,7 +27,7 @@ import { logger } from "../lib/logger";
 import { coarseRegion, recordPulse } from "../lib/activityPulse";
 import { isReserveCheckoutConfigured } from "../lib/checkoutState";
 import { decideCurrency, pageCurrency } from "../lib/currency";
-import { parseReserveCurrency, type ReserveCurrency } from "../lib/reserveOffers";
+import { offerCurrency, parseReserveCurrency, type ReserveCurrency } from "../lib/reserveOffers";
 import { currencyHref, currencyToggleHtml, PRICE_LADDER_CSS } from "../lib/priceLadder";
 
 const router: IRouter = Router();
@@ -192,7 +192,8 @@ router.post("/v1/buy/order", express.json({ limit: "16kb" }), async (req, res): 
     logger.warn({ err }, "buy sales alert failed"),
   );
   // Charge the currency the page showed (sent by the page), else the visitor's geo currency.
-  const currency: ReserveCurrency = parseReserveCurrency(body.currency) ?? decideCurrency(req).currency;
+  // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026); the Starter keeps the visitor's currency.
+  const currency: ReserveCurrency = offerCurrency({ sku: plan!.key }, parseReserveCurrency(body.currency) ?? decideCurrency(req).currency);
   if (plan!.pay === "reserve") {
     void sendIntake({
       kind: "premium_inquiry", email: acct.e, name: acct.n, company: acct.c, website: acct.w, path: BUY_PATH,
