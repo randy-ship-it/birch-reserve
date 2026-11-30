@@ -3,10 +3,10 @@
  * Numbers come only from api-server/src/lib/overhaul/agencyShowcase.ts, which re-uses
  * figures already on the site. Views are modelled; placeholders render as placeholders.
  */
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { Cta } from "./ui";
 import { InquireBadge } from "./quick-buy";
-import { priceFor, useCurrency } from "@/lib/currency";
+import { CadSameNumbersContext, priceFor, useCurrency } from "@/lib/currency";
 import { ChevronDown } from "lucide-react";
 import { skinText } from "@/lib/siteSkin";
 import { priceLadder } from "../../../../api-server/src/lib/priceLadder";
@@ -460,7 +460,9 @@ const TIER_STYLE: Record<AgencyTierKey, { band: string; card: string; dot: strin
 export const LIST_PRICE_HREF = "/media-kit#start-small";
 
 export function ListPriceLine({ className = "" }: { className?: string }) {
-  const steps = priceLadder("usd");
+  // BR-89: on the CAD homepage the same numbers read CAD.
+  const cadSame = useContext(CadSameNumbersContext);
+  const steps = priceLadder("usd").map((s) => (cadSame ? { ...s, price: s.price.replace(/ USD\b/g, " CAD") } : s));
   const short: Record<string, string> = { "hold-190": "7-day look", "reserve-490": "category placement", exclusive: "starter placement" };
   return (
     <div className={`flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-foreground/70 ${className}`} data-testid="agency-list-price">

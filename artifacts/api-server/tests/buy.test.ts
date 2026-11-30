@@ -63,10 +63,11 @@ test("page: Randy's line is the headline, copy rules hold, three steps, honeypot
 });
 
 test("slots: card plans only on self-serve spots, exclusive anywhere; prices come from the live offers", () => {
-  for (const o of PUBLIC_RESERVE_OFFERS) assert.ok(BUY_PLANS.some((p) => p.key === o.sku && p.price === `$${o.dueTodayUsd} USD`), o.sku);
+  // Randy, Nov 29 2026: the look and the category placement are $190 / $490 CAD for every buyer.
+  for (const o of PUBLIC_RESERVE_OFFERS) assert.ok(BUY_PLANS.some((p) => p.key === o.sku && p.price === `$${o.dueTodayUsd} CAD`), o.sku);
   // One price source, visitor currency (Nov 21 2026): CAD table for look / reserve, same $1,900 for the exclusive reserve.
-  assert.deepEqual(buyPlans("cad").map((p) => p.price), ["$690 CAD", "$270 CAD", "$1,900 CAD"]);
-  assert.deepEqual(buyPlans("usd").map((p) => p.price), ["$490 USD", "$190 USD", "$1,900 USD"]);
+  assert.deepEqual(buyPlans("cad").map((p) => p.price), ["$490 CAD", "$190 CAD", "$1,900 CAD"]);
+  assert.deepEqual(buyPlans("usd").map((p) => p.price), ["$490 CAD", "$190 CAD", "$1,900 USD"]);
   assert.match(buyPlans("cad").find((p) => p.key === "exclusive")!.line, /\$5K–\$50K CAD/);
   assert.equal(findPlan("exclusive")!.pay, "reserve");
   const prem = BUY_FORMATS.find((f) => f.premium)!;
@@ -186,7 +187,7 @@ test("routes: account → upload → order (card hands back the /v1/checkout bod
     assert.equal(co.next, "checkout");
     assert.deepEqual(Object.keys(co.checkout).sort(), ["brand", "currency", "email", "format_pref", "idempotency_key", "sku", "website_url"]);
     assert.equal(co.checkout.sku, "reserve-490");
-    assert.equal(co.checkout.currency, "usd");
+    assert.equal(co.checkout.currency, "cad");
 
     const inv = await json("/v1/buy/order", { account: acct.account, creative: crv.creative, plan: "exclusive", format: "post_checkout", terms: true, currency: "cad" });
     const ex = (await inv.json()) as { next: string; reserve: Record<string, unknown> };

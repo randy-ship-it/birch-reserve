@@ -3873,7 +3873,7 @@ test("catalog and quotes expose every exact canonical tier", async () => {
     assert.equal(quote.sku, sku);
     assert.equal(quote.offerKey, sku);
     assert.equal(quote.amountCents, amountCents);
-    assert.equal(quote.currency, "USD");
+    assert.equal(quote.currency, "CAD"); // CAD for every buyer (Randy, Nov 29 2026)
   }
 });
 
@@ -4116,23 +4116,25 @@ test("visitor currency follows location (Randy, Nov 21 2026 3:34 PM ET): Canada 
   const data = await currencyFor({});
   assert.equal(data.prices["hold-190"]?.["usd"]?.dueToday, 190);
   assert.equal(data.prices["reserve-490"]?.["usd"]?.dueToday, 490);
-  assert.equal(data.prices["hold-190"]?.["cad"]?.dueToday, 270);
-  assert.equal(data.prices["reserve-490"]?.["cad"]?.dueToday, 690);
+  // Randy, Nov 29 2026: the look and the category placement are $190 / $490 CAD for every buyer.
+  assert.equal(data.prices["hold-190"]?.["cad"]?.dueToday, 190);
+  assert.equal(data.prices["reserve-490"]?.["cad"]?.dueToday, 490);
 
   const quote = (await (await fetch(`${origin}/v1/quote?sku=hold-190&format=post_checkout&days=30&currency=cad`)).json()) as Record<string, unknown>;
   assert.equal(quote.currency, "CAD");
-  assert.equal(quote.amountCents, 27000);
-  assert.equal(quote.dueToday, 270);
-  const usdQuote = (await (await fetch(`${origin}/v1/quote?sku=hold-190&format=post_checkout&days=30`)).json()) as Record<string, unknown>;
-  assert.equal(usdQuote.currency, "USD");
+  assert.equal(quote.amountCents, 19000);
+  assert.equal(quote.dueToday, 190);
+  const usdQuote = (await (await fetch(`${origin}/v1/quote?sku=hold-190&format=post_checkout&days=30&currency=usd`)).json()) as Record<string, unknown>;
+  assert.equal(usdQuote.currency, "CAD");
   assert.equal(usdQuote.amountCents, 19000);
 });
 
 test("buycalc follows location with a toggle that sticks; the price ladder shows the same currency", async () => {
   const ca = await fetch(`${origin}/buycalc`, { headers: { "x-vercel-ip-country": "CA" } });
   const caHtml = await ca.text();
-  assert.match(caHtml, /\$690 CAD/);
-  assert.match(caHtml, /\$270 CAD/);
+  assert.match(caHtml, /\$490 CAD/);
+  assert.match(caHtml, /\$190 CAD/);
+  assert.doesNotMatch(caHtml, /\$690|\$270/);
   assert.match(caHtml, /\$1,900 CAD/);
   assert.match(caHtml, /data-testid="currency-toggle"/);
   assert.match(caHtml, /data-testid="price-ladder" data-currency="cad"/);
@@ -4140,14 +4142,15 @@ test("buycalc follows location with a toggle that sticks; the price ladder shows
 
   const us = await fetch(`${origin}/buycalc`, { headers: { "x-vercel-ip-country": "US" } });
   const usHtml = await us.text();
-  assert.match(usHtml, /\$490 USD/);
-  assert.match(usHtml, /\$190 USD/);
+  // Randy, Nov 29 2026: the look and the category placement read CAD for every buyer; the Starter keeps USD.
+  assert.match(usHtml, /\$490 CAD/);
+  assert.match(usHtml, /\$190 CAD/);
   assert.match(usHtml, /\$1,900 USD/);
-  assert.doesNotMatch(usHtml, /\$690|\$270/);
+  assert.doesNotMatch(usHtml, /\$690|\$270|\$490 USD|\$190 USD/);
 
-  // A Canadian visitor can switch to USD, and the choice sticks.
+  // A Canadian visitor can switch to USD (it moves the Starter only), and the choice sticks.
   const toggled = await fetch(`${origin}/buycalc?currency=usd`, { headers: { "x-vercel-ip-country": "CA" } });
-  assert.match(await toggled.text(), /\$490 USD/);
+  assert.match(await toggled.text(), /\$490 CAD/);
   assert.match(toggled.headers.get("set-cookie") ?? "", /br_currency=usd/);
 });
 
