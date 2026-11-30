@@ -111,3 +111,32 @@ export function OrderDesk() {
     </ol>
   );
 }
+
+/**
+ * After you order (daily scan Nov 30 2026): the three steps that follow a card payment, right under the desk,
+ * so a buyer sees the path before they click (pattern from retail media "start here" checklists).
+ * Facts only from FLIGHT_TIMELINE (buyerComfort.ts): media credit, an insertion order names the clinic layer,
+ * nothing runs until the buyer approves it. No turnaround times, no new terms.
+ */
+const AFTER_STEPS = [
+  { t: "Pay by card", d: "Every dollar becomes media credit." },
+  { t: "Get your insertion order", d: "It names the clinic layer, surface and dates." },
+  { t: "Approve it, then it runs", d: "Nothing goes live before you sign off." },
+] as const;
+
+export function OrderAfter() {
+  return (
+    <div className="mt-5 grid gap-x-8 gap-y-3 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center" data-testid="home-order-after">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/50">After you order</p>
+      <ol className="grid gap-2.5 md:grid-cols-3 md:gap-6">
+        {AFTER_STEPS.map((s, i) => (
+          <li key={s.t} className="flex items-start gap-2.5" data-testid={`home-order-after-${i + 1}`}>
+            <span aria-hidden className="mt-[1px] inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-[#0b1f3a]/25 text-[11px] font-semibold tabular-nums text-[#0b1f3a]/70">{i + 1}</span>
+            <span className="text-[13px] leading-snug text-foreground/65"><span className="font-semibold text-[#0b1f3a]">{s.t}.</span> {s.d}</span>
+          </li>
+        ))}
+      </ol>
+      <a href="/sample-io?ref=home_desk" onClick={() => trackAttn("desk.sample_io")} className="text-[13px] font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 hover:decoration-[#0b1f3a] md:whitespace-nowrap" data-testid="home-order-after-sample-io">See a sample IO <span aria-hidden>→</span></a>
+    </div>
+  );
+}

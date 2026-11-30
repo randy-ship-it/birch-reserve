@@ -114,7 +114,7 @@ export function HubFunnel({ compact = false }: { compact?: boolean }) {
       </ul>
       {(
         <div className="mt-5" data-testid="retail-micro-hubs">
-          <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{RETAIL_MICRO_LABEL}s · {LABEL_ACTIVATING}<span className="font-semibold normal-case tracking-normal text-foreground/55">Signed clinic partners, shown as generic examples. Illustrations, not photos.</span></p>
+          <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{RETAIL_MICRO_LABEL}s · {LABEL_ACTIVATING}<span className="font-semibold normal-case tracking-normal text-foreground/55">Retail partners who added themselves, shown unnamed. Illustrations, not photos.</span></p>
           <ul className={`${strip} ${compact ? "sm:grid-cols-3" : "sm:grid-cols-3 lg:grid-cols-5"}`}>
             {RETAIL_MICRO_HUBS.map((h) => (
               <ExampleCard key={h.key} tid={`retail-${h.key}`} img={retailSceneSrc(h)} imgClass="object-cover" style={{ filter: `hue-rotate(${h.hue}deg)` }} name={h.name} sub={h.label} chip={LABEL_ACTIVATING} audience={h.audience} surface={h.surface} />

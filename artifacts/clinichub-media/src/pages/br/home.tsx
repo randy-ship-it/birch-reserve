@@ -30,7 +30,7 @@ import { logCtaClick } from "@/lib/shareTrack";
 import { Faq, JsonLd, usePageMeta } from "@/components/br/ui";
 import { LOOK_HREF, RESERVE_HREF, lookHref} from "@/components/br/pricing";
 import { BuyCta } from "@/components/br/buy-cta";
-import { OrderDesk } from "@/components/br/order-desk";
+import { OrderDesk, OrderAfter } from "@/components/br/order-desk";
 import { LiveHubGrid, HubFunnel } from "@/components/br/hub-funnel";
 import { OwnTheMoment, FourSteps, SeeTheProof } from "@/components/br/hub-story";
 import { MidTier } from "@/components/br/next-step";
@@ -150,7 +150,7 @@ export default function BrHome() {
               <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.18em] text-foreground/50" data-testid="home-desk-currency">Prices in CAD</p>
             </div>
           </div>
-          <div className="mt-6 md:mt-10"><OrderDesk /></div>
+          <div className="mt-6 md:mt-10"><OrderDesk /><OrderAfter /></div>
           <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <BuyCta placement="hero_home" className="mt-0" onClick={() => trackAttn("hero_cta.buy")} />
             <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-foreground/60" data-testid="home-hero-agencies">
