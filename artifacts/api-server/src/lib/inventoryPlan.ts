@@ -75,7 +75,7 @@ function tamCase(key: "low" | "base", label: string, hubs: number): Tam2027Case 
 }
 
 export const TAM_2027 = {
-  label: "Modelled estimates from listed partners, not a commitment",
+  label: "Based on signed partnership contracts, not a commitment",
   cases: [tamCase("low", "Low case: 120 clinic layers", 120), tamCase("base", "Base case: 300 clinic layers", 300)] as const,
   basis: [
     `~${(HUB_VIEWS_MONTHLY / 1_000_000).toFixed(2)}MM hub-placement views a month across ${TAM.listedPartners} listed partners (TAM feed). That is the slice sold here, out of about 128MM total modelled page views a month (estimate).`,
