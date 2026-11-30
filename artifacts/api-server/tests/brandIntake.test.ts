@@ -83,8 +83,8 @@ test("supplier: categories from CATEGORY_DEMAND, first look on the top 3 at publ
 
 test("sponsor: existing SKUs and prices only, existing Stripe paths, area lock is a launch price", () => {
   const offers = publicOffers();
-  assert.equal(SPONSOR_OFFERS.find((o) => o.key === "hold-190")!.priceUsd, offers[0]!.price_usd);
-  assert.equal(SPONSOR_OFFERS.find((o) => o.key === "reserve-490")!.priceUsd, offers[1]!.price_usd);
+  assert.equal(SPONSOR_OFFERS.find((o) => o.key === "hold-190")!.priceUsd, offers[0]!.price_cad);
+  assert.equal(SPONSOR_OFFERS.find((o) => o.key === "reserve-490")!.priceUsd, offers[1]!.price_cad);
   assert.equal(SPONSOR_OFFERS.find((o) => o.key === "hold-190")!.href, "/buycalc?sku=hold-190");
   assert.equal(SPONSOR_OFFERS.find((o) => o.key === "reserve-490")!.href, "/buycalc?sku=reserve-490");
   const area = SPONSOR_OFFERS.find((o) => o.key === "area-lock")!;

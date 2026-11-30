@@ -145,35 +145,35 @@ import { agentCatalog, agentQuote, agentOpenApi, agentCard, slotOffers } from ".
 import { createAgentRouter } from "../src/routes/agent";
 import { llmsTxt, slotProductsJsonLd } from "../src/lib/overhaul/seo";
 
-test("agent catalog: the two media-kit offers in USD, only live hubs, agent checkout held", () => {
+test("agent catalog: the two media-kit offers in CAD for every buyer, only live hubs, agent checkout held", () => {
   const c = agentCatalog();
-  assert.deepEqual(c.offers.map((o) => [o.offer_key, o.price_usd]), [["hold-190", 190], ["reserve-490", 490]]);
-  assert.deepEqual(c.currencies, ["USD"]);
+  assert.deepEqual(c.offers.map((o) => [o.offer_key, o.price_cad]), [["hold-190", 190], ["reserve-490", 490]]);
+  assert.deepEqual(c.currencies, ["CAD"]);
   assert.equal(c.inventory.surfaces.length, 4);
   assert.deepEqual(c.inventory.live_hubs.map((h) => h.name), ["DR-HO'S physio", "SOLE", "Dima-lates", "Calm Joints"]);
-  assert.equal(c.agency.discount_pct_off_rate_card, 10);
+  assert.equal(c.agency.discount_pct_off_rate_card, 15); // standard 15% (Randy, Nov 24 2026)
   assert.equal(c.agency.resale_price, "set_by_agency");
   assert.equal(c.agency.undercut_agency_clients, false);
   assert.equal(c.checkout_status.agent_checkout, "held");
-  assert.doesNotMatch(JSON.stringify(c), /CAD|sponsor-|area-lock|live inventory/);
+  assert.doesNotMatch(JSON.stringify(c), /USD|sponsor-|area-lock|live inventory/);
   assert.equal(slotProductsJsonLd().length, SLOT_LADDER.length);
   void slotOffers;
 });
 
-test("agent quote: public offers only, USD", () => {
+test("agent quote: public offers only, CAD", () => {
   const q = agentQuote({ offer: "reserve-490" });
   assert.equal(q.ok && q.amount, 490);
-  assert.equal(q.ok && q.currency, "usd");
+  assert.equal(q.ok && q.currency, "cad");
   assert.equal(agentQuote({ offer: "sponsor-3000" }).ok, false);
   assert.equal(agentQuote({ offer: "nope" }).ok, false);
   assert.ok(agentOpenApi().paths["/v1/agent/checkout"]);
   assert.equal(agentCard().skills.length, 4); // catalog, quote, checkout (held), search
   const llms = llmsTxt();
   assert.match(llms, /\/v1\/agent\/catalog\.json/);
-  assert.match(llms, /\$190 USD/);
-  assert.match(llms, /\$490 USD/);
-  // CAD appears on the $1,900 CAD starter placement line (Randy, Nov 26 2026: keep the price, drop reserve framing).
-  assert.doesNotMatch(llms.replace(/^.*(\$1,900|exclusive|starter-placement).*$/gim, ""), /CAD|sponsor-|All eight/);
+  assert.match(llms, /\$190 CAD/);
+  assert.match(llms, /\$490 CAD/);
+  // CAD appears on the $1,900 CAD starter line and the two public offers ($190 / $490 CAD for every buyer, Randy Nov 29 2026).
+  assert.doesNotMatch(llms.replace(/^.*(\$1,900|exclusive|starter-placement|hold-190|reserve-490).*$/gim, ""), /CAD|sponsor-|All eight/);
   assert.match(llms, /starter-placement-1900-cad · \$1,900 CAD/);
   assert.match(llms, /Based on signed partnership contracts, not a commitment/);
 });
@@ -229,9 +229,9 @@ test("media kit math: $490 seat and $25,000–$1.5M block band, no assumed bonus
   assert.equal(usd(seat.credit), "$490");
   assert.equal(usd(lo.credit), "$25,000");
   assert.equal(usd(hi.credit), "$1,500,000");
-  assert.equal(agencyCash(490), 49);
-  assert.equal(agencyCash(25_000), 2500);
-  assert.equal(agencyCash(50_000), 5000);
+  assert.equal(agencyCash(490), 73.5); // 15%: agency pays $416.50 CAD on the $490 CAD placement
+  assert.equal(agencyCash(25_000), 3750);
+  assert.equal(agencyCash(50_000), 7500);
   assert.equal(kitExample(1000, 0).imprHi, 125000);
   assert.equal(kitExample(10_000, 10).credit, 11000);
 });

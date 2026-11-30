@@ -248,7 +248,7 @@ export function KitBuilder({ id = "my-kit", showMockBanner = true }: { id?: stri
               <span className="ml-auto"><InfoPop dark title="Formula and assumptions" label="Formula" testId="kit-formula">{(view.source === "friday" ? view.formula : KIT_CALC_FORMULA).map((f) => <p key={f}>• {f}</p>)}<hr className="my-2" />{KIT_CALC_ASSUMPTIONS.map((a) => <p key={a} className="text-xs">{a}</p>)}<p className="mt-2 text-xs">While you type, numbers are a live preview. After you send, the LTV and channel fit come from your report.</p></InfoPop></span>
             </div>
             <p className="mt-1 font-display text-3xl tabular-nums text-lime-200" data-testid="kit-ltv">{ltv ? `${$(ltv[0])}–${$(ltv[1])}` : "Needs inputs"}</p>
-            <p className="text-xs text-white/70">Revenue opportunity {$(view.revenueOpp[0])}–{$(view.revenueOpp[1])} from a {currency === "cad" ? spendLabel(spend, `${$(spend)} USD`).replace(/ (reserve|pack) \(/, " test (") : `${$(spend)} USD test`}. Estimates in USD.</p>
+            <p className="text-xs text-white/70">Revenue opportunity {$(view.revenueOpp[0])}–{$(view.revenueOpp[1])} from a {spend === 490 ? "$490 CAD test" : currency === "cad" ? spendLabel(spend, `${$(spend)} USD`).replace(/ (reserve|pack) \(/, " test (") : `${$(spend)} USD test`}. Estimates in USD.</p>
             {view.source === "friday" ? <p className="mt-1 text-[11px] text-lime-200/90">Channel fit: {view.fitHeader}</p> : null}
           </div>
           <div className="mt-3"><ExposureCard exposure={expo.ex} source={expo.source} testId="kit-exposure" /></div>

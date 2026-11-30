@@ -645,8 +645,8 @@ test("machine surfaces expose text, JSON, YAML, and fixed USD contracts", async 
   const llmsText = await llms.text();
   assert.match(llmsText, /hold-190/);
   assert.match(llmsText, /reserve-490/);
-  assert.match(llmsText, /\$190 USD/);
-  assert.match(llmsText, /\$490 USD/);
+  assert.match(llmsText, /\$190 CAD/);
+  assert.match(llmsText, /\$490 CAD/);
   assert.doesNotMatch(llmsText, /899/);
   assert.doesNotMatch(llmsText, /Book a call/);
   assert.doesNotMatch(llmsText, /\$4,900/);
