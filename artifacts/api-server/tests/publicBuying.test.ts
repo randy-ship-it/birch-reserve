@@ -4570,8 +4570,8 @@ test("availability is integer-valued and buycalc remains useful without JavaScri
   const response = await fetch(`${origin}/buycalc`);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html/);
   const html = await response.text();
-  assert.match(html, /\$490 USD/);
-  assert.match(html, /\$190 USD/);
+  assert.match(html, /\$490 CAD/);
+  assert.match(html, /\$190 CAD/);
   assert.doesNotMatch(html, /\$899/);
   assert.doesNotMatch(html, /\$4,900/);
   assert.doesNotMatch(html, /\$9,900/);

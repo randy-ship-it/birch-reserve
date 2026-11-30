@@ -99,7 +99,7 @@ export const BRAND_QUESTIONS_ASKED = [
 
 const CHIP_NOTES: Record<string, string> = {
   how_seats: `The visitor tapped "How it works". Explain the three steps (reserve, pay by card, approve the IO) in plain words, then ask what they sell.`,
-  hold_190: `The visitor tapped "Reserve space". Walk them to checkout (the $490 USD category placement, or the $190 USD 7-day look as a smaller first step) and ask what they sell so you can point them to the right category.`,
+  hold_190: `The visitor tapped "Reserve space". Walk them to checkout (the $490 CAD category placement, or the $190 CAD 7-day look as a smaller first step) and ask what they sell so you can point them to the right category.`,
   live_hub: `The visitor tapped "See a live clinic layer". Share ${BIRCH_LINKS.drhoHub} (DR-HO'S), ${BIRCH_LINKS.soleHub} (SOLE), https://www.scalehealth.ca/calmjoints (Calm Joints) or https://www.scalehealth.ca/dima-lates-ajax-review (Dima-lates) and ask what they would want to put in front of those members.`,
   asking_now: `The visitor tapped "What are brands asking?". Answer from the WHAT PEOPLE ARE ASKING section: name 3-4 themes in plain words, answer one or two briefly from the facts above, then ask which one matters most to them.`,
   talk_human: `The visitor tapped "Buy ads now". Walk them to https://birchreserve.net/buycalc to reserve or place a bid. Never offer a call.`,
@@ -122,7 +122,7 @@ function pageNote(pagePath?: string): string {
 function checkoutLines(state: SiteCheckoutState): string[] {
   const lines = state.reserve
     ? [
-        `- Card checkout is LIVE for the two public offers. $490 USD category placement: ${BIRCH_LINKS.reserve490}. $190 USD 7-day look: ${BIRCH_LINKS.look190}. General checkout page: ${BIRCH_LINKS.buy}.`,
+        `- Card checkout is LIVE for the two public offers. $490 CAD category placement: ${BIRCH_LINKS.reserve490}. $190 CAD 7-day look: ${BIRCH_LINKS.look190}. General checkout page: ${BIRCH_LINKS.buy}.`,
         "- Steps at checkout: pick the offer, pick the category, add brand name and work email, tick the terms box, then pay on the secure Stripe-hosted page (no login). Payment counts once Stripe confirms it. Never say a payment went through unless the visitor says they paid.",
       ]
     : [
@@ -226,7 +226,7 @@ function buildBirchPromptText(opts: BirchChatPromptOptions, brand: ChatBrand): s
     `- "What is the GTM bot / who built it?": ${GTM_BOT_FACT} Never name portfolio companies, never promise outcomes, never quote a price.`,
     `- "Do you do setup / GTM / partnership bot help?": ${GTM_SETUP_FACT} ${GTM_SETUP_CHAT_RULE} Keep it separate from ad buying; it does not change the ad rules.`,
     `- "Brand not accepted into / not a fit for the clinic layer program?" / "Can we work with you without a clinic layer?" / "performance only": ${PERF_ONLY_FACT} ${PERF_ONLY_CHAT_RULE}`,
-    `- "What's your track record?" / "Why trust you?": ${TRACK_RECORD_FACT} Then point to the $190 USD 7-day look.`,
+    `- "What's your track record?" / "Why trust you?": ${TRACK_RECORD_FACT} Then point to the $190 CAD 7-day look.`,
     `- "Street team / door-to-door?": ${STREET_TEAM_ONE_LINE} ${STREET_TEAM_CHAT_RULE}`,
     `- Discounts or custom pricing: none beyond what's on the site; for custom deals send the request form only.`,
     `- Questions about Scale Health clinics, providers, care or anything that isn't buying ads: answer in one line that the team can help, give ${BIRCH_LINKS.scale}, and offer the request form. Don't pitch other companies.`,

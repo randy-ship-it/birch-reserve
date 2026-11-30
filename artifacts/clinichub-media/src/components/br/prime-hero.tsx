@@ -51,8 +51,8 @@ export function useAvailability(): Availability | null {
         const label = (sku: string, fb: string) => d.prices?.[sku]?.[cur]?.label ?? fb;
         setA({
           categories: Array.isArray(d.categories) ? d.categories : [],
-          seatLabel: label("reserve-490", "$490 USD"),
-          lookLabel: label("hold-190", "$190 USD"),
+          seatLabel: label("reserve-490", "$490 CAD"),
+          lookLabel: label("hold-190", "$190 CAD"),
         });
       })
       .catch(() => undefined);

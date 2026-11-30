@@ -91,7 +91,7 @@ export function RateCard({ currency }: { currency: Currency }) {
       </table>
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
-        Prices are starting-at (starter) rates from the <a href="/rates" className="underline underline-offset-2">rate card</a> <Modelled>Illustrative estimate</Modelled>: not sold rates or a quote; your insertion order sets the final rate. Views per month per sponsor position <Modelled />: one of five rotating positions (20% share of voice) at 75% availability. Clinic layers without their own feed row use the network median partner until their feed lands. Core package floor $190 USD. Clinic layer status follows the same ladder as the clinic layers page: Live now or Activating. Partner email and partner-site display are available on request.
+        Prices are starting-at (starter) rates from the <a href="/rates" className="underline underline-offset-2">rate card</a> <Modelled>Illustrative estimate</Modelled>: not sold rates or a quote; your insertion order sets the final rate. Views per month per sponsor position <Modelled />: one of five rotating positions (20% share of voice) at 75% availability. Clinic layers without their own feed row use the network median partner until their feed lands. Core package floor $190 CAD. Clinic layer status follows the same ladder as the clinic layers page: Live now or Activating. Partner email and partner-site display are available on request.
       </p>
       <PlacementDialog open={ex} onClose={() => setEx(null)} />
     </div>

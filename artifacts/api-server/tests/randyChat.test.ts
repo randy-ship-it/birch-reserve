@@ -816,7 +816,7 @@ test("faq fallback: answers core Birch questions and submits a premium call-back
   assert.equal(birchFaqAnswer([{ role: "user", content: "If I buy the $490 seat, is my category exclusive?" }]).intent, "exclusive");
   const buy = birchFaqAnswer([{ role: "user", content: "How do I buy the $490 seat?" }]);
   assert.equal(buy.intent, "buy");
-  assert.match(buy.text, /Prices are in USD/);
+  assert.match(buy.text, /priced in CAD for every buyer/);
   assert.doesNotMatch(buy.text, /USD or CAD/);
   assert.match(birchFaqAnswer([{ role: "user", content: "Do you guarantee a CTR?" }]).text, /^No\./);
   const first = birchFaqAnswer([{ role: "user", content: "We want a premium slot, budget $30K" }]);

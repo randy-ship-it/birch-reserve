@@ -166,7 +166,7 @@ const PRIVACY_HTML = documentPage(
   "Draft privacy note for Birch Reserve reservations. Final terms for any purchase are in your insertion order.",
   `<h1>Privacy</h1>
 <p class="fine">${escapeHtml(SELLER)}</p>
-<p>Draft. This page describes what Birch Reserve collects to sell the public $190 USD and $490 USD reservations and the $1,900 starter placement. Final terms for any purchase are in your insertion order.</p>
+<p>Draft. This page describes what Birch Reserve collects to sell the public $190 CAD and $490 CAD reservations and the $1,900 starter placement. Final terms for any purchase are in your insertion order.</p>
 <p>Reservation checkout collects the brand legal name, work email, optional website, format preference, and an idempotency key so a repeated request does not open a second hold. Stripe hosts the card form. Silver Birch Growth Inc. receives payment status from Stripe and does not store full card numbers on its servers.</p>
 <p>Birch Reserve does not collect protected health information, clinical pixels, or patient-level reporting. Birch Guide does not collect patient or PHI data. Placement reporting, when an insertion order later authorizes a flight, is aggregate only.</p>
 <h2 id="ads">Ad delivery, the conversion pixel and storage on your device</h2>
@@ -186,7 +186,7 @@ const SAMPLE_IO_HTML = documentPage(
 <p>Nothing runs until an approved insertion order names the surface. This page is a blank sample, not a flight and not a receipt.</p>
 <dl>
 <div><dt><strong>Advertiser</strong></dt><dd>[Brand legal name]</dd></div>
-<div><dt><strong>SKU</strong></dt><dd>reserve-490 · $490 USD shared category placement (more than one brand can reserve; it does not lock the category), or hold-190 · $190 USD 7-day look, or the $1,900 starter placement (holds one dedicated package pending the IO; refunded if you are bumped by another advertiser before you have finalized payment)</dd></div>
+<div><dt><strong>SKU</strong></dt><dd>reserve-490 · $490 CAD shared category placement (more than one brand can reserve; it does not lock the category), or hold-190 · $190 CAD 7-day look, or the $1,900 starter placement (holds one dedicated package pending the IO; refunded if you are bumped by another advertiser before you have finalized payment)</dd></div>
 <div><dt><strong>Named surface</strong></dt><dd>[Clinic Layer URL, for example a listed Scale Health clinic layer]</dd></div>
 <div><dt><strong>Format</strong></dt><dd>post-checkout, recovery plan, booking confirmation, native clinic layer module, or motion :15</dd></div>
 <div><dt><strong>Category</strong></dt><dd>One of eight: pain relief / topicals, recovery hardware, nutrition, sleep, meal prep, women’s health, men’s health, diagnostics / services</dd></div>

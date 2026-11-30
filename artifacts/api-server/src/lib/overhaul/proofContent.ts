@@ -24,7 +24,7 @@ export const HOW_WE_GOT_HERE = {
     "The same systems and B2B go-to-market discipline — powered by Silver Birch Growth Inc. for rare strategic portfolio work — now sit behind our ad product.",
   ],
   note: "Internal testing that informed the product, not campaign results or current sold performance.",
-  cta: "Start with the $190 USD 7-day look",
+  cta: "Start with the $190 CAD 7-day look",
   more: "See the full story",
   less: "Show less",
 } as const;

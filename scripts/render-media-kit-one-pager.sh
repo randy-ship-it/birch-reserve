@@ -59,7 +59,7 @@ import sys
 from pathlib import Path
 p = Path(sys.argv[1])
 s = p.read_text()
-for a, b in [("$190 USD", "$270 CAD"), ("$490 USD", "$690 CAD"), ("$1,900 USD", "$1,900 CAD"), ("$190", "$270"), ("$490", "$690")]:
+for a, b in [("$1,900 USD", "$1,900 CAD")]:  # $190 / $490 are already CAD for every buyer (Nov 29 2026)
     s = s.replace(a, b)
 p.write_text(s)
 PY

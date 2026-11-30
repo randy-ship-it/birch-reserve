@@ -21,8 +21,8 @@ CURRENT OFFER (Randy HARD 2026-11-13; overrides anything below that conflicts):
 
 | SKU | Price | What it is |
 |-----|-------|------------|
-| `hold-190` | **$190 USD** | 7-day look at your category placement. Converts 100% to the seat within 7 days, otherwise a cash refund. Does not take a seat or lock a category. |
-| `reserve-490` | **$490 USD** | Category placement: a shared self-serve category placement, used by more than one brand per category. 100% media credit until the IO. Refundable until 14 days before launch; then usable for 12 months. |
+| `hold-190` | **$190 CAD** | 7-day look at your category placement. Converts 100% to the seat within 7 days, otherwise a cash refund. Does not take a seat or lock a category. |
+| `reserve-490` | **$490 CAD** | Category placement: a shared self-serve category placement, used by more than one brand per category. 100% media credit until the IO. Refundable until 14 days before launch; then usable for 12 months. |
 | Premium slot | **$25,000 to $1.5M USD** | Inquire only, set on an IO. Larger display share and priority placement. Team call-back. |
 | Book a call | Custom | Several clinic layers / on-prem Align / custom package. Take intake (name, company, role, phone, email, need, size, timing) for a team callback. Cal only if they insist on a set time. |
 

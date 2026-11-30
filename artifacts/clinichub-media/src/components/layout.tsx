@@ -17,7 +17,7 @@ const NAV_GROUPS = [
   {
     label: 'Advertise',
     items: [
-      { href: '/advertise/brands', label: 'Brands', sub: 'Start at $190 or $490 USD' },
+      { href: '/advertise/brands', label: 'Brands', sub: 'Start at $190 or $490 CAD' },
       { href: '/advertise/local', label: 'Local businesses & studios', sub: 'Reach clinic layer members near you' },
       { href: '/audiences', label: 'Audience insights', sub: 'Who the launch brands bring' },
     ],

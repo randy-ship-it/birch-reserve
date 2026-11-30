@@ -42,7 +42,7 @@ export function SideSwitch({ side, onChange }: { side: IntakeSide; onChange: (s:
 }
 
 type CtaKind = "look" | "publisher";
-/** The one strong primary CTA. Advertiser → the $190 USD look (existing offer, no new terms); publisher → list a hub. */
+/** The one strong primary CTA. Advertiser → the $190 CAD look (existing offer, no new terms); publisher → list a hub. */
 export function PrimaryCta({ side, where, tone = "light", secondary = true }: { side: IntakeSide; where: IntakeDetail; tone?: "light" | "dark"; secondary?: boolean }) {
   const kind: CtaKind = side === "publisher" ? "publisher" : "look";
   const big = "inline-flex h-14 items-center justify-center gap-2 rounded-full px-7 text-base font-bold shadow-lg transition";
@@ -52,9 +52,9 @@ export function PrimaryCta({ side, where, tone = "light", secondary = true }: { 
       {kind === "look" ? (
         <>
           <a href={lookHref("intake_sell_look")} data-testid="primary-cta-look" onClick={(e) => { if (openLane({ lane: "card", sku: "hold-190" })) { e.preventDefault(); return; } trackIntake(side, "cta_click", "look_190"); trackCta("cta_hold_190", { offer: "hold-190" }); }} className={`${big} bg-lime-300 text-[#0b1f3a] shadow-lime-500/30 hover:bg-[#0b1f3a] hover:text-white`}>
-            Start the $190 USD look <ArrowRight className="size-5" />
+            Start the $190 CAD look <ArrowRight className="size-5" />
           </a>
-          {secondary ? <a href={RESERVE_HREF} data-testid="primary-cta-reserve" onClick={(e) => { if (openLane({ lane: "card", sku: "reserve-490" })) { e.preventDefault(); return; } trackIntake(side, "cta_click", "reserve_490"); trackCta("cta_reserve_490", { offer: "reserve-490" }); }} className={`text-sm font-semibold underline ${sub}`}>or a $490 USD category placement</a> : null}
+          {secondary ? <a href={RESERVE_HREF} data-testid="primary-cta-reserve" onClick={(e) => { if (openLane({ lane: "card", sku: "reserve-490" })) { e.preventDefault(); return; } trackIntake(side, "cta_click", "reserve_490"); trackCta("cta_reserve_490", { offer: "reserve-490" }); }} className={`text-sm font-semibold underline ${sub}`}>or a $490 CAD category placement</a> : null}
         </>
       ) : (
         <a href={where === "done" ? "/intake/publisher" : "/intake/publisher#publisher-contact-submit"} data-testid="primary-cta-publisher" onClick={() => trackIntake(side, "cta_click", where === "done" ? "publisher_payout" : "send_for_review")} className={`${big} bg-lime-300 text-[#0b1f3a] shadow-lime-500/30 hover:bg-[#0b1f3a] hover:text-white`}>
@@ -70,7 +70,7 @@ export function CtaBand({ side, where, line }: { side: IntakeSide; where: Intake
   return (
     <section data-testid={`cta-band-${where}`} className="border-y border-border/70 bg-[#0b1f3a] text-white">
       <div className="container mx-auto flex flex-col gap-3 px-4 py-5 md:flex-row md:items-center md:justify-between">
-        <p className="max-w-xl text-sm text-white/85">{line ?? (side === "publisher" ? skinText("Your clinic layer's screens and pages: max exposure for curated products, and a share for you. A person at Birch Reserve reviews every clinic layer.") : "Accelerate on live clinic layer screens, by category. Start with the $190 USD look; the reserve is $490 USD.")}</p>
+        <p className="max-w-xl text-sm text-white/85">{line ?? (side === "publisher" ? skinText("Your clinic layer's screens and pages: max exposure for curated products, and a share for you. A person at Birch Reserve reviews every clinic layer.") : "Accelerate on live clinic layer screens, by category. Start with the $190 CAD look; the reserve is $490 CAD.")}</p>
         <PrimaryCta side={side} where={where} tone="dark" />
       </div>
     </section>

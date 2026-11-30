@@ -32,8 +32,8 @@ function utm(href: string, page: string, key: string): string {
 
 export function startSmallTiers(): Tier[] {
   return [
-    { key: "look", eyebrow: "7-day look", price: "$190 USD", name: "See it before you commit", line: "Your placement, live in a clinic layer for 7 days.", cta: "Start the 7-day look", href: "/buycalc?sku=hold-190#reserve", note: "Card checkout" },
-    { key: "seat", eyebrow: "Category seat", price: "$490 USD", name: "Your named category seat", line: "All $490 is media credit for your category.", cta: "Reserve my seat", href: "/buycalc?sku=reserve-490#reserve", note: "Card checkout" },
+    { key: "look", eyebrow: "7-day look", price: "$190 CAD", name: "See it before you commit", line: "Your placement, live in a clinic layer for 7 days.", cta: "Start the 7-day look", href: "/buycalc?sku=hold-190#reserve", note: "Card checkout" },
+    { key: "seat", eyebrow: "Category seat", price: "$490 CAD", name: "Your named category seat", line: "All $490 is media credit for your category.", cta: "Reserve my seat", href: "/buycalc?sku=reserve-490#reserve", note: "Card checkout" },
     { key: "block", eyebrow: "Starter view block", price: `From ${fmtUsd(STARTER_BLOCK.startingUsd)} USD`, name: "100K modelled views", line: "One clinic layer surface at the starter rate.", cta: "Request a block", href: "/?inquire=pack&block=100000&surfaces=landing#quick-buy", note: "Deposit collected at confirmation" },
     { key: "agency", eyebrow: "Agency client test", price: "$1K–$5K USD", name: "Test a client in the clinic layers", line: "One IO per client. Standard 15% agency commission off the gross rate card.", cta: "Request a client test", href: "/agencies#talk", note: "Deposit collected at confirmation" },
   ];

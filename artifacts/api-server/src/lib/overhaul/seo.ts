@@ -40,12 +40,12 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   "/intake/sponsor": { title: "Supplier + Accelerate · Monetization Kit | Birch Reserve", description: INTAKE_DESC, image: INTAKE_OG_IMAGE },
   "/advertise/brands": {
     title: "Advertise to brands | Birch Reserve",
-    description: "Display space inside private health and wellness clinic layers. Start with a $190 USD 7-day category look or a $490 USD category placement, self-serve. Modelled estimates from listed partners: about 128MM page views a month (estimate).",
+    description: "Display space inside private health and wellness clinic layers. Start with a $190 CAD 7-day category look or a $490 CAD category placement, self-serve. Modelled estimates from listed partners: about 128MM page views a month (estimate).",
     jsonld: { "@context": "https://schema.org", "@graph": [...buyersOffersJsonLd(), ...buyerDiscoveryJsonLd()] },
   },
   "/advertise/local": {
     title: "Local businesses & studios | Birch Reserve",
-    description: "Reach clinic layer members near you. Start with a $190 USD 7-day look or a $490 USD category placement; area placements are premium, by inquiry.",
+    description: "Reach clinic layer members near you. Start with a $190 CAD 7-day look or a $490 CAD category placement; area placements are premium, by inquiry.",
     jsonld: { "@context": "https://schema.org", "@graph": buyersOffersJsonLd() },
   },
   "/publish/brands": { title: "Publish · Brands | Birch Reserve", description: "Brands with a recovery audience can apply for a co-branded clinic layer. Otherwise, inquire about display or CPC-only opportunities outside clinic layers." },
@@ -55,7 +55,7 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   "/media-kit": {
     title: "Media kit | Birch Reserve",
     image: MEDIA_KIT_OG_IMAGE,
-    description: "Prepaid media credit across a growing network of private health and wellness clinic layers. Start with the small-business package ($190 USD look or $490 USD category placement, self-serve) or inquire about blocks from $25,000 to $1.5M USD. Modelled volumes, no guarantees.",
+    description: "Prepaid media credit across a growing network of private health and wellness clinic layers. Start with the small-business package ($190 CAD look or $490 CAD category placement, self-serve) or inquire about blocks from $25,000 to $1.5M USD. Modelled volumes, no guarantees.",
     jsonld: {
       "@context": "https://schema.org",
       "@type": "WebPage",
@@ -67,12 +67,12 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   },
   "/buyers": {
     title: "For media buyers & agencies | Birch Reserve",
-    description: "Display space inside private health and wellness clinic layers. A $190 USD 7-day category look or a $490 USD category placement, paid by card on a Stripe-hosted page. " + liveLine(),
+    description: "Display space inside private health and wellness clinic layers. A $190 CAD 7-day category look or a $490 CAD category placement, paid by card on a Stripe-hosted page. " + liveLine(),
     jsonld: { "@context": "https://schema.org", "@graph": [...buyersOffersJsonLd(), ...buyerDiscoveryJsonLd()] },
   },
   "/ai-buyers": {
     title: "For media buyers & agencies | Birch Reserve",
-    description: "Display space inside private health and wellness clinic layers. A $190 USD 7-day category look or a $490 USD category placement, paid by card on a Stripe-hosted page. " + liveLine(),
+    description: "Display space inside private health and wellness clinic layers. A $190 CAD 7-day category look or a $490 CAD category placement, paid by card on a Stripe-hosted page. " + liveLine(),
     jsonld: { "@context": "https://schema.org", "@graph": buyersOffersJsonLd() },
   },
   "/rates": {
@@ -102,7 +102,7 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   },
   "/media-buyers": {
     title: "For media buyers & performance marketers | Birch Reserve",
-    description: "Already running display, retargeting and paid social? Add one first-party health and wellness channel as its own line item: hand-placed placements inside private clinic layers, tracked with your UTM links and promo codes. Test from $190 USD.",
+    description: "Already running display, retargeting and paid social? Add one first-party health and wellness channel as its own line item: hand-placed placements inside private clinic layers, tracked with your UTM links and promo codes. Test from $190 CAD.",
     jsonld: {
       "@context": "https://schema.org",
       "@graph": [
@@ -124,10 +124,10 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   },
 };
 
-/** The two public offers (media kit, Nov 2026): USD only, card checkout on the Stripe-hosted /buycalc page. */
+/** The two public offers (media kit, Nov 2026): CAD for every buyer (Randy, Nov 29 2026), card checkout on the Stripe-hosted /buycalc page. */
 export function buyersOffersJsonLd(): Record<string, unknown>[] {
   return [
-    { sku: "hold-190", name: "7-day category look", price: 190, description: "Hold your category for 7 days. Converts in full to the $490 USD category placement within 7 days, or refunded. Does not lock in a slot." },
+    { sku: "hold-190", name: "7-day category look", price: 190, description: "Hold your category for 7 days. Converts in full to the $490 CAD category placement within 7 days, or refunded. Does not lock in a slot." },
     { sku: "reserve-490", name: "Category placement", price: 490, description: "Reserve display space across the clinic layer network. Media credit, fully refundable until 14 days before your launch date, usable for 12 months." },
   ].map((o) => ({
     "@type": "Product",
@@ -137,7 +137,7 @@ export function buyersOffersJsonLd(): Record<string, unknown>[] {
     category: "Health and wellness retail media / display",
     description: o.description,
     brand: { "@type": "Brand", name: "Birch Reserve" },
-    offers: [{ "@type": "Offer", price: o.price, priceCurrency: "USD", availability: "https://schema.org/LimitedAvailability", url: `https://birchreserve.net/buycalc?sku=${o.sku}`, seller: ORG }],
+    offers: [{ "@type": "Offer", price: o.price, priceCurrency: "CAD", availability: "https://schema.org/LimitedAvailability", url: `https://birchreserve.net/buycalc?sku=${o.sku}`, seller: ORG }],
   }));
 }
 
@@ -222,7 +222,7 @@ export function llmsTxt(): string {
     "",
     `> ${POSITIONING} ${POSITIONING_FOLLOW}`,
     "",
-    `Display space inside private health and wellness clinic layers, on four placements: ${PLACEMENT_LABELS.join(", ")}. Priced in USD for every buyer.`,
+    `Display space inside private health and wellness clinic layers, on four placements: ${PLACEMENT_LABELS.join(", ")}. The 7-day look and the category placement are priced in CAD for every buyer; blocks are quoted in USD.`,
     "",
     "## Offers (same as the media kit)",
     "Prepay your category. Not an open auction.",
@@ -276,7 +276,7 @@ export function llmsTxt(): string {
     "- Not programmatic: not an open auction, not sold through a DSP. Placements are curated by hand; nothing runs until the IO names the clinic layer, surface, format and dates.",
     "- Fits an existing mix as a separate line item, tagged with your UTM links and promo codes.",
     "- Measurement: aggregate views and clicks per clinic layer and surface, UTM visits and promo-code redemptions. No impression guarantees; no CTR or ROAS promises.",
-    "- Smallest test: hold-190 ($190 USD 7-day look). Then reserve-490 ($490 USD). Premium slots inquire-only.",
+    "- Smallest test: hold-190 ($190 CAD 7-day look). Then reserve-490 ($490 CAD). Premium slots inquire-only.",
     "",
     "Rules: aggregate reporting only, no patient data, no clinical pixels. Modelled figures are labelled. No impression guarantees.",
     "Seller: Silver Birch Growth Inc. · Toronto, Ontario · randy@scalehealth.ca",

@@ -90,7 +90,7 @@ test("published insights copy drops legacy $899 and inserts the Scale Health art
   );
   assert.match(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.body, /^# What you send for a seat\n\nMost ad networks ask for a banner and a bid\.\n/);
   assert.match(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.body, /Send four things\./);
-  assert.match(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.body, /A 7-day look is \$190 USD\. It does not burn a seat\./);
+  assert.match(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.body, /A 7-day look is \$190 CAD\. It does not burn a seat\./);
   assert.match(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.body, /The aisle itself is \$490 and stays a credit for twelve months\./);
   assert.equal(mentionsLegacyHeroPrice(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.title), false);
   assert.equal(mentionsLegacyHeroPrice(WHAT_YOU_SEND_FOR_A_SEAT_ARTICLE.summary), false);
@@ -108,7 +108,7 @@ test("published insights copy drops legacy $899 and inserts the Scale Health art
   );
   assert.match(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.body, /^# The face before the flight\n\nMost ad networks start the flight when the card clears\.\n/);
   assert.match(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.body, /You see the face before the flight\. The square still is the preview\./);
-  assert.match(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.body, /A 7-day look is \$190 USD\. It does not burn a seat\./);
+  assert.match(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.body, /A 7-day look is \$190 CAD\. It does not burn a seat\./);
   assert.match(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.body, /The aisle itself is \$490 and stays a credit for twelve months\./);
   assert.equal(mentionsLegacyHeroPrice(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.title), false);
   assert.equal(mentionsLegacyHeroPrice(THE_FACE_BEFORE_THE_FLIGHT_ARTICLE.summary), false);
@@ -1147,7 +1147,7 @@ test("legal and insights routes return readable HTML instead of the SPA shell", 
     assert.match(handoff, /Most ad networks ask for a banner and a bid\./);
     assert.match(handoff, /Send four things\./);
     assert.match(handoff, /<li>A square still of the product as it should sit after checkout or on a plan\. No lifestyle collage\. No tiny legal text on the image\.<\/li>/);
-    assert.match(handoff, /A 7-day look is \$190 USD\. It does not burn a seat\. Cash refund if you walk\./);
+    assert.match(handoff, /A 7-day look is \$190 CAD\. It does not burn a seat\. Cash refund if you walk\./);
     assert.match(handoff, /<a href="https:\/\/physio\.drhonow\.com\/dr-ho\/portal">https:\/\/physio\.drhonow\.com\/dr-ho\/portal<\/a>/);
     assert.match(handoff, /<a href="https:\/\/birchreserve\.net">https:\/\/birchreserve\.net<\/a>/);
     assert.doesNotMatch(handoff, /\$4,?900|\$9,?900|Align 80|\$49 ICA/);

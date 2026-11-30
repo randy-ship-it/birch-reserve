@@ -13,7 +13,7 @@ const LOOK = PUBLIC_RESERVE_OFFERS.find((o) => o.sku === "hold-190")!;
 
 export const PILOT_HERO = {
   kicker: "Near-zero-risk start",
-  title: "Start with the $190 USD 7-day look.",
+  title: "Start with the $190 CAD 7-day look.",
   sub: "See a mock of your card on a live clinic layer surface.",
   /** Existing terms, word for word. */
   lookTerms: LOOK.scope,

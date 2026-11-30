@@ -376,7 +376,7 @@ test("reserve form stores the selected tier and shows its held-seat fallback", a
     dialog.getByRole("heading", { name: "Category locked", exact: true }),
   ).toBeVisible();
   await expect(dialog).toContainText(
-    "Payment is still required; contact Birch Reserve to complete the secure $490 USD checkout",
+    "Payment is still required; contact Birch Reserve to complete the secure $490 CAD checkout",
   );
   await expect(dialog).toContainText("applied 100% toward future media");
   expect(capture.unexpectedApiRequests).toEqual([]);

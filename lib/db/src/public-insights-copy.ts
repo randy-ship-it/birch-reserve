@@ -126,7 +126,7 @@ That is the brief. RDG Digital Holdings sits above Scale Health and Birch. None 
 
 Nothing runs when the card clears. The payment is a media credit. The insertion order has to name the hub and the surface: post-checkout, plan, booking, or member hub. If the still does not fit the room, we say so before anyone designs around it.
 
-A 7-day look is $190 USD. It does not burn a seat. Cash refund if you walk. The aisle itself is $490 and stays a credit for twelve months.
+A 7-day look is $190 CAD. It does not burn a seat. Cash refund if you walk. The aisle itself is $490 and stays a credit for twelve months.
 
 Tour a live room first if you need to see the shelf: https://physio.drhonow.com/dr-ho/portal
 
@@ -158,7 +158,7 @@ That is the brief. RDG Digital Holdings sits above Scale Health and Birch. None 
 
 Nothing runs when the card clears. The payment is a media credit. If the still does not fit the room, we say so before anyone designs around it.
 
-A 7-day look is $190 USD. It does not burn a seat. Cash refund if you walk. The aisle itself is $490 and stays a credit for twelve months.
+A 7-day look is $190 CAD. It does not burn a seat. Cash refund if you walk. The aisle itself is $490 and stays a credit for twelve months.
 
 Tour a live room first if you need to see the shelf: https://physio.drhonow.com/dr-ho/portal
 
@@ -611,11 +611,11 @@ Self-serve reserves are shared. More than one brand can hold a reserve in a cate
 
 ## Look first, then reserve
 
-You do not have to commit to a reserve to see the unit. The 7-day look is $190 USD ($270 CAD). During those seven days we send you a custom mock of your card on a hub surface, built from your own square still. It is a preview, labelled as an illustration. Nothing runs on a live hub during the look, and the look does not take a category.
+You do not have to commit to a reserve to see the unit. The 7-day look is $190 CAD. During those seven days we send you a custom mock of your card on a hub surface, built from your own square still. It is a preview, labelled as an illustration. Nothing runs on a live hub during the look, and the look does not take a category.
 
 If you then move to the reserve within the seven days, the whole $190 carries over. If you do not, it is refunded.
 
-The reserve is $490 USD ($690 CAD). All of it is media credit, and credit stays usable for twelve months. It is fully refundable until 14 days before the launch date on your insertion order. The insertion order is a short document that names the hub, the surface, the format, the category and the dates. Nothing runs until you approve it, and if no approved surface is named within 60 days of payment you get a cash refund.
+The reserve is $490 CAD. All of it is media credit, and credit stays usable for twelve months. It is fully refundable until 14 days before the launch date on your insertion order. The insertion order is a short document that names the hub, the surface, the format, the category and the dates. Nothing runs until you approve it, and if no approved surface is named within 60 days of payment you get a cash refund.
 
 ## What we do not promise
 
@@ -625,7 +625,7 @@ We would rather you pay a small amount to see the unit, and decide on evidence, 
 
 ## What to do next
 
-If your category is on the list, the quickest way to judge this is to look at the unit on a live hub, then start the $190 USD look. If you would rather reserve space right away, the reserve is $490 USD and the insertion order will name the hub before anything runs.
+If your category is on the list, the quickest way to judge this is to look at the unit on a live hub, then start the $190 CAD look. If you would rather reserve space right away, the reserve is $490 CAD and the insertion order will name the hub before anything runs.
 
 We are also building more: a Street Team for on-site sampling, new hub categories, and a private clinic network. Nothing in this post is a promise of results.
 
