@@ -15,11 +15,11 @@ export type AgentOfferKey = "hold-190" | "reserve-490";
 /** Live hubs anyone can open today (media kit, Nov 17 2026). */
 export const AGENT_LIVE_HUBS = liveHubs().map((h) => ({ name: h.name, type: h.key === "calm-joints" ? "digital physio layer" : "brand clinic layer", status: "live" as const }));
 
-/** The two public offers, same as the media kit. CAD for every buyer (Randy, Nov 29 2026). Humans pay on the Stripe-hosted /buycalc page. */
+/** The two public offers, same as the media kit. CAD base; US buyers pay the fixed USD price (Randy, Nov 30 2026). Humans pay on the Stripe-hosted /buycalc page. */
 export function publicOffers() {
   return [
-    { offer_key: "hold-190", name: "7-day category look", price_cad: 190, currency: "CAD", terms: "Hold your category for 7 days. Converts in full to the $490 CAD category placement within 7 days, or refunded. Does not lock in a slot.", human_checkout: `${SITE}/buycalc?sku=hold-190` },
-    { offer_key: "reserve-490", name: "Category placement", price_cad: 490, currency: "CAD", terms: "Reserve display space across the clinic layer network. Media credit, fully refundable until 14 days before the launch date on the IO, usable for 12 months. Nothing runs before the buyer approves an insertion order.", human_checkout: `${SITE}/buycalc?sku=reserve-490` },
+    { offer_key: "hold-190", name: "7-day category look", price_cad: 190, price_usd: 133, currency: "CAD", terms: "Hold your category for 7 days. Converts in full to the $490 CAD category placement within 7 days, or refunded. Does not lock in a slot.", human_checkout: `${SITE}/buycalc?sku=hold-190` },
+    { offer_key: "reserve-490", name: "Category placement", price_cad: 490, price_usd: 344, currency: "CAD", terms: "Reserve display space across the clinic layer network. Media credit, fully refundable until 14 days before the launch date on the IO, usable for 12 months. Nothing runs before the buyer approves an insertion order.", human_checkout: `${SITE}/buycalc?sku=reserve-490` },
   ];
 }
 
@@ -80,8 +80,8 @@ export function agentCatalog(_status?: unknown) {
     catalog_version: AGENT_CATALOG_VERSION,
     seller: { name: "Birch Reserve", legal_name: "Silver Birch Growth Inc.", url: SITE, email: HANDOFF_EMAIL, address: "Toronto, Ontario, Canada" },
     what_you_buy: `Display space inside private health and wellness clinic layers, on four placements: ${PLACEMENT_LABELS.join(", ")}.`,
-    currencies: ["CAD"],
-    currency_rule: "CAD for every buyer, including US brands.",
+    currencies: ["CAD", "USD"],
+    currency_rule: "CAD is the base price; US buyers pay the USD price (price_usd), fixed at Bank of Canada FXUSDCAD 1.4247 (Nov 27 2026).",
     inventory: {
       live_hubs: AGENT_LIVE_HUBS,
       note: "More clinic layers launch over time; placements are curated as each one goes live. Audience and view figures are modelled estimates, not measured delivery.",

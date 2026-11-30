@@ -20,7 +20,7 @@ import { EXCLUSIVE_RESERVE, EXCLUSIVE_RESERVE_TERMS, buildExclusiveReserveSessio
 import { exclusivePacing } from "../lib/inventoryPlan";
 import { pageCurrency } from "../lib/currency";
 import { PRICE_LADDER_CSS, currencyHref, currencyToggleHtml, priceLadderHtml } from "../lib/priceLadder";
-import type { ReserveCurrency } from "../lib/reserveOffers";
+import { localizeReservePriceCopy, type ReserveCurrency } from "../lib/reserveOffers";
 
 const router: IRouter = Router();
 
@@ -106,7 +106,7 @@ router.get(["/exclusive", "/exclusive/", "/starter", "/starter/"], async (req: R
   const cur = pageCurrency(req, res).currency;
   const path = req.path.replace(/\/+$/, "") || "/starter";
   const pagePath = path === "/exclusive" ? "/exclusive" : "/starter";
-  res.type("html").send(page(sponsorDepositsOpen(), status, cur, req.query as Record<string, unknown>, pagePath));
+  res.type("html").send(localizeReservePriceCopy(page(sponsorDepositsOpen(), status, cur, req.query as Record<string, unknown>, pagePath), cur));
 });
 
 router.post("/v1/exclusive/reserve", express.json({ limit: "8kb" }), async (req: Request, res: Response) => {

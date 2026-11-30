@@ -3,10 +3,10 @@
  * Numbers come only from api-server/src/lib/overhaul/agencyShowcase.ts, which re-uses
  * figures already on the site. Views are modelled; placeholders render as placeholders.
  */
-import { useContext, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Cta } from "./ui";
 import { InquireBadge } from "./quick-buy";
-import { CadSameNumbersContext, priceFor, useCurrency } from "@/lib/currency";
+import { priceFor, useCurrency } from "@/lib/currency";
 import { ChevronDown } from "lucide-react";
 import { skinText } from "@/lib/siteSkin";
 import { priceLadder } from "../../../../api-server/src/lib/priceLadder";
@@ -356,7 +356,7 @@ export function IoProcess() {
 export function AgencyPayouts() {
   const { currency, prices } = useCurrency();
   const cur = currency === "cad" ? "CAD" : "USD";
-  const rows = agencyPayoutRows(priceFor("reserve-490", currency, prices), "CAD"); // the placement is CAD for every buyer (Nov 29 2026)
+  const rows = agencyPayoutRows(priceFor("reserve-490", currency, prices), cur); // C$490 or US$344 (Randy, Nov 30 2026)
   return (
     <div className="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]" data-testid="agency-payouts">
       <div>
@@ -379,8 +379,8 @@ export function AgencyPayouts() {
             {rows.map((e) => (
               <tr key={e.key} data-testid={`agency-payout-${e.key}`}>
                 <td className="px-4 py-3 md:px-5">{e.label}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right md:px-5">{e.spend} {e.key === "seat" ? "CAD" : cur}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold md:px-5">{e.pays} {e.key === "seat" ? "CAD" : cur}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right md:px-5">{e.spend} {cur}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right font-semibold md:px-5">{e.pays} {cur}</td>
               </tr>
             ))}
           </tbody>
@@ -460,9 +460,8 @@ const TIER_STYLE: Record<AgencyTierKey, { band: string; card: string; dot: strin
 export const LIST_PRICE_HREF = "/media-kit#start-small";
 
 export function ListPriceLine({ className = "" }: { className?: string }) {
-  // BR-89: on the CAD homepage the same numbers read CAD.
-  const cadSame = useContext(CadSameNumbersContext);
-  const steps = priceLadder("usd").map((s) => (cadSame ? { ...s, price: s.price.replace(/ USD\b/g, " CAD") } : s));
+  const { currency } = useCurrency();
+  const steps = priceLadder(currency);
   const short: Record<string, string> = { "hold-190": "7-day look", "reserve-490": "category placement", exclusive: "starter placement" };
   return (
     <div className={`flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-foreground/70 ${className}`} data-testid="agency-list-price">

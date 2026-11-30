@@ -212,15 +212,15 @@ test("Nov 23 (15% from Nov 25): /agencies payout table pays the agency commissio
   const cad = agencyPayoutRows(690, "CAD");
   assert.deepEqual(cad.map((r) => r.key), ["seat", "client_test", "premium"]);
   assert.equal(cad[0]!.label, "$690 CAD category placement (card)");
-  assert.equal(cad[0]!.cash, "$103.5");
+  assert.equal(cad[0]!.cash, "$103.50");
   assert.equal(cad[1]!.spend, "$1K–$5K");
   assert.equal(cad[1]!.cash, "$150–$750");
   assert.equal(cad[2]!.cash, "$3,750");
   const usd = agencyPayoutRows(490, "CAD");
   assert.equal(usd[0]!.label, "$490 CAD category placement (card)");
-  assert.equal(usd[0]!.cash, "$73.5");
+  assert.equal(usd[0]!.cash, "$73.50");
   const ui = read("../clinichub-media/src/components/br/agency-showcase.tsx");
-  assert.match(ui, /agencyPayoutRows\(priceFor\("reserve-490", currency, prices\), "CAD"\)/);
+  assert.match(ui, /agencyPayoutRows\(priceFor\("reserve-490", currency, prices\), cur\)/); // Nov 30: payout follows the toggle (C$490 or US$344).
   assert.match(ui, /data-currency-fixed data-testid="agency-payout-table"/);
 });
 
@@ -255,7 +255,7 @@ test("Nov 24 PM (Randy t543u): /agencies is one canister, three tiers, Randy's e
   const ui = read("../clinichub-media/src/components/br/agency-showcase.tsx");
   const page = read("../clinichub-media/src/pages/br/agencies.tsx");
   // List price = the live ladder (no new prices). The names-withheld partner-launch example is unlinked for now (Randy t552u).
-  assert.match(ui, /priceLadder\("usd"\)/);
+  assert.match(ui, /priceLadder\(currency\)/); // Nov 30: the ladder follows the CAD/USD toggle.
   assert.doesNotMatch(ui, /TRACK_RECORD|partner-launch|EXCLUSIVE_CASE_STUDY|digital-md-partner|fridayapp|See the live case study|Contract signed · Onboarding|names withheld/i);
   assert.ok(TRACK_RECORD_UNLINKED_CARDS.some((c) => c.key === "partner-launch"));
   assert.ok(!TRACK_RECORD.cards.some((c) => c.key === "partner-launch"));

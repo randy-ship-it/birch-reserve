@@ -13,7 +13,7 @@ const FAQ = [
   { q: "What does “up to 50%” mean?", a: `We hold up to ${AREA_LOCK.standardSharePct}% of the display slots shown to clinic layer members within ${AREA_LOCK.radiusKm} km of your postal code for your category. In dense downtown cores (for example Toronto M5, downtown Montreal, Vancouver V6B/V6C/V6E and major US downtowns) the cap is ${AREA_LOCK.denseCoreSharePct}% because so many businesses share the same blocks.` },
   { q: "When does my term start?", a: "Your 1 to 6 month term starts the day your displays go live, not the day you pay." },
   { q: "What if traffic in my area grows?", a: "Your share grows with it. You keep the right to keep pace: more views in your area are offered to you first, at your locked discount, before anyone else can buy them." },
-  { q: "What does it cost?", a: "Self-serve starts at a $190 CAD 7-day look or a $490 CAD category placement, priced in CAD for every buyer. An area placement is a premium slot, quoted by inquiry against the clinic layers near you." },
+  { q: "What does it cost?", a: "Self-serve starts at a $190 CAD 7-day look or a $490 CAD category placement. An area placement is a premium slot, quoted by inquiry against the clinic layers near you." },
   { q: "Which placements can I get?", a: `${PLACEMENT_LABELS.join(", ")}. Display or CPC, on the live clinic layers (DR-HO'S physio, SOLE, Calm Joints and Dima-lates today) plus clinic layers near you as they launch.` },
 ];
 

@@ -4,7 +4,7 @@
  * and the single-price hero are unchanged. Bonus is extra display credit, never a price cut.
  * Math and sources: /workspace/cad-shots/bonus-tier-draft.md
  */
-import type { ReserveCurrency } from "./reserveOffers";
+import { PUBLIC_RESERVE_OFFERS, offerPriceLabel, type ReserveCurrency } from "./reserveOffers";
 
 export type BonusTier = {
   key: string;
@@ -42,7 +42,7 @@ export function renderBonusTierDraftHtml(currency: ReserveCurrency): string {
   return `<section id="bonus-tier-draft" data-testid="bonus-tier-draft" style="border:2px dashed #9D4EDD;border-radius:8px;padding:20px;margin:28px 0;background:#faf6ff;color:#0A1D56">
 <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#9D4EDD">Draft · not for sale · for internal review</p>
 <h2 style="margin:0 0 8px">Volume prepay bonus (draft)</h2>
-<p style="margin:0 0 12px;font-size:14px">Prepay more, get extra display credit. The base price does not change: one category seat is still ${currency === "cad" ? "$690 CAD" : "$490 USD"}. Bonus credit is added on top of the credit you pay for. Same 12-month expiry, same refund rule on the cash you paid.</p>
+<p style="margin:0 0 12px;font-size:14px">Prepay more, get extra display credit. The base price does not change: one category seat is still ${offerPriceLabel(PUBLIC_RESERVE_OFFERS.find((o) => o.sku === "reserve-490")!, currency)}. Bonus credit is added on top of the credit you pay for. Same 12-month expiry, same refund rule on the cash you paid.</p>
 <div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:14px" data-testid="bonus-tier-table"><thead><tr style="text-align:left;border-bottom:1px solid #0A1D5640"><th>Prepay level</th><th>You prepay</th><th>Bonus</th><th>Extra credit</th><th>Total display credit</th><th>Effective discount</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p style="margin:12px 0 0;font-size:12px;opacity:.8">Effective discount = bonus ÷ (1 + bonus). Prices shown in ${currency.toUpperCase()}. Draft numbers for review; no checkout is attached. Display credit, not airfare. No impression guarantee.</p>
 </section>`;

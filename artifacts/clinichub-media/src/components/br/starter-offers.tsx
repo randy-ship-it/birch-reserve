@@ -2,7 +2,7 @@ import { Cta } from "@/components/br/ui";
 import { LOOK_HREF, RESERVE_HREF, lookHref} from "@/components/br/pricing";
 import { priceLabels, useAvailability } from "@/components/br/prime-hero";
 
-/** The two public self-serve offers from the media kit (Nov 2026): $190 CAD look, $490 CAD category placement. CAD for every buyer (Randy, Nov 29 2026). */
+/** The two public self-serve offers from the media kit (Nov 2026): $190 CAD look, $490 CAD category placement. US buyers see USD ($133 / $344). */
 export function StarterOffers({ testId = "starter-offers" }: { testId?: string }) {
   const price = priceLabels(useAvailability());
   return (
@@ -25,7 +25,7 @@ export function StarterOffers({ testId = "starter-offers" }: { testId?: string }
           </div>
         </article>
       </div>
-      <p className="mt-4 text-sm text-muted-foreground">The 7-day look and the category placement are priced in CAD for every buyer; blocks are quoted in USD. Pay by card on a Stripe-hosted page, no login. Nothing runs until you approve an insertion order naming the clinic layer and placement. Premium slots are inquire-only; see the <a className="underline underline-offset-2" href="/media-kit#premium">media kit</a>.</p>
+      <p className="mt-4 text-sm text-muted-foreground">The 7-day look and the category placement follow the CAD/USD switch; blocks are quoted in USD. Pay by card on a Stripe-hosted page, no login. Nothing runs until you approve an insertion order naming the clinic layer and placement. Premium slots are inquire-only; see the <a className="underline underline-offset-2" href="/media-kit#premium">media kit</a>.</p>
     </div>
   );
 }

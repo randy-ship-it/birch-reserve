@@ -50,7 +50,7 @@ export const AGENCY_CLIENT_TEST = { lo: 1_000, hi: 5_000 } as const;
  * No new prices: seat price comes from /api/currency (priceFor), bands are the ones already on /agencies.
  */
 export function agencyPayoutRows(seatPrice: number, cur: "USD" | "CAD") {
-  const m = (n: number) => `$${n.toLocaleString("en-US")}`;
+  const m = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   const pays = (n: number) => m(n - agencyCash(n));
   return [
     { key: "seat", label: `${m(seatPrice)} ${cur} category placement (card)`, spend: m(seatPrice), cash: m(agencyCash(seatPrice)), pays: pays(seatPrice) },

@@ -4098,7 +4098,7 @@ test("/v1/checkout with no currency follows location (Canada CAD, else USD); exp
   }
 });
 
-test("visitor currency follows location (Randy, Nov 21 2026 3:34 PM ET): Canada CAD, else USD; cookie and ?currency win", async () => {
+test("visitor currency follows location (Randy, Nov 30 2026): US USD, Canada and elsewhere CAD; cookie and ?currency win", async () => {
   const currencyFor = async (headers: Record<string, string>, query = "") =>
     (await (await fetch(`${origin}/api/currency${query}`, { headers })).json()) as {
       currency: string;
@@ -4108,15 +4108,15 @@ test("visitor currency follows location (Randy, Nov 21 2026 3:34 PM ET): Canada 
   assert.equal((await currencyFor({ "x-vercel-ip-country": "CA" })).currency, "cad");
   assert.equal((await currencyFor({ "cf-ipcountry": "CA" })).currency, "cad");
   assert.equal((await currencyFor({ "x-vercel-ip-country": "US" })).currency, "usd");
-  assert.equal((await currencyFor({ "x-vercel-ip-country": "GB" })).currency, "usd");
-  assert.equal((await currencyFor({})).currency, "usd");
+  assert.equal((await currencyFor({ "x-vercel-ip-country": "GB" })).currency, "cad");
+  assert.equal((await currencyFor({})).currency, "cad");
   assert.equal((await currencyFor({ "x-vercel-ip-country": "CA", cookie: "br_currency=usd" })).currency, "usd");
   assert.equal((await currencyFor({ "x-vercel-ip-country": "US", cookie: "br_currency=cad" })).currency, "cad");
   assert.equal((await currencyFor({ "x-vercel-ip-country": "CA", cookie: "br_currency=usd" }, "?currency=cad")).currency, "cad");
   const data = await currencyFor({});
-  assert.equal(data.prices["hold-190"]?.["usd"]?.dueToday, 190);
-  assert.equal(data.prices["reserve-490"]?.["usd"]?.dueToday, 490);
-  // Randy, Nov 29 2026: the look and the category placement are $190 / $490 CAD for every buyer.
+  // Randy, Nov 30 2026: CAD base $190 / $490; USD = CAD / 1.4247 rounded: $133 / $344.
+  assert.equal(data.prices["hold-190"]?.["usd"]?.dueToday, 133);
+  assert.equal(data.prices["reserve-490"]?.["usd"]?.dueToday, 344);
   assert.equal(data.prices["hold-190"]?.["cad"]?.dueToday, 190);
   assert.equal(data.prices["reserve-490"]?.["cad"]?.dueToday, 490);
 
@@ -4125,8 +4125,28 @@ test("visitor currency follows location (Randy, Nov 21 2026 3:34 PM ET): Canada 
   assert.equal(quote.amountCents, 19000);
   assert.equal(quote.dueToday, 190);
   const usdQuote = (await (await fetch(`${origin}/v1/quote?sku=hold-190&format=post_checkout&days=30&currency=usd`)).json()) as Record<string, unknown>;
-  assert.equal(usdQuote.currency, "CAD");
-  assert.equal(usdQuote.amountCents, 19000);
+  assert.equal(usdQuote.currency, "USD");
+  assert.equal(usdQuote.amountCents, 13300);
+  assert.equal(usdQuote.dueToday, 133);
+
+  const avail = (await (await fetch(`${origin}/availability.json`, { headers: { "x-vercel-ip-country": "US" } })).json()) as {
+    currency: string;
+    currencies: string[];
+    prices: Record<string, Record<string, { amount_cents: number; label: string }>>;
+    fx: { rate: string; rate_date: string };
+  };
+  assert.equal(avail.currency, "USD");
+  assert.deepEqual(avail.currencies, ["USD", "CAD"]);
+  assert.deepEqual(avail.prices["hold-190"], {
+    CAD: { amount_cents: 19000, due_today: 190, label: "$190 CAD" },
+    USD: { amount_cents: 13300, due_today: 133, label: "$133 USD" },
+  });
+  assert.deepEqual(avail.prices["reserve-490"], {
+    CAD: { amount_cents: 49000, due_today: 490, label: "$490 CAD" },
+    USD: { amount_cents: 34400, due_today: 344, label: "$344 USD" },
+  });
+  assert.equal(avail.fx.rate, "1.4247");
+  assert.equal(avail.fx.rate_date, "2026-11-27");
 });
 
 test("buycalc follows location with a toggle that sticks; the price ladder shows the same currency", async () => {
@@ -4142,19 +4162,22 @@ test("buycalc follows location with a toggle that sticks; the price ladder shows
 
   const us = await fetch(`${origin}/buycalc`, { headers: { "x-vercel-ip-country": "US" } });
   const usHtml = await us.text();
-  // Randy, Nov 29 2026: the look and the category placement read CAD for every buyer; the Starter keeps USD.
-  assert.match(usHtml, /\$490 CAD/);
-  assert.match(usHtml, /\$190 CAD/);
+  // Randy, Nov 30 2026: US visitors see USD only: $133 look, $344 placement, $1,900 Starter.
+  assert.match(usHtml, /\$344 USD/);
+  assert.match(usHtml, /\$133 USD/);
   assert.match(usHtml, /\$1,900 USD/);
-  assert.doesNotMatch(usHtml, /\$690|\$270|\$490 USD|\$190 USD/);
+  assert.doesNotMatch(usHtml, /\$690|\$270|\$490 USD|\$190 USD|\$190 CAD|\$490 CAD/);
+  assert.doesNotMatch(caHtml, /\$344|\$133/);
 
-  // A Canadian visitor can switch to USD (it moves the Starter only), and the choice sticks.
+  // A Canadian visitor can switch to USD, and the choice sticks.
   const toggled = await fetch(`${origin}/buycalc?currency=usd`, { headers: { "x-vercel-ip-country": "CA" } });
-  assert.match(await toggled.text(), /\$490 CAD/);
+  const toggledHtml = await toggled.text();
+  assert.match(toggledHtml, /\$344 USD/);
+  assert.doesNotMatch(toggledHtml, /\$490 CAD/);
   assert.match(toggled.headers.get("set-cookie") ?? "", /br_currency=usd/);
 });
 
-test("checkout uses Stripe Price env ids when set and otherwise inline price_data", async () => {
+test("checkout charges the shown currency and exact amount: C$190 / C$490 or US$133 / US$344, inline price_data (old Price IDs ignored)", async () => {
   const previousDisabled = process.env.STRIPE_CHECKOUT_DISABLED;
   const previousSecret = process.env.STRIPE_SECRET_KEY;
   const previousPublicUrl = process.env.PUBLIC_BASE_URL;
@@ -4165,55 +4188,55 @@ test("checkout uses Stripe Price env ids when set and otherwise inline price_dat
   process.env.PUBLIC_BASE_URL = "https://reserve.example.com";
   process.env.SEATS_TOTAL = "100";
   process.env.STRIPE_SECRET_KEY = "sk_test_birch_checkout_wiring_only";
+  // Saved Price IDs carry old amounts (US$190 / US$490); they must not be used.
   process.env.STRIPE_PRICE_HOLD_190 = "price_test_hold_190";
-  delete process.env.STRIPE_PRICE_RESERVE_490;
-  const seen: Array<{ price?: string; amount?: number }> = [];
+  process.env.STRIPE_PRICE_RESERVE_490 = "price_test_reserve_490";
+  const seen: Array<{ price?: string; amount?: number; currency?: string }> = [];
   setStripeCheckoutFunctionsForTests({
     create: async (params) => {
       const line = params.line_items?.[0];
       seen.push({
         price: typeof line?.price === "string" ? line.price : undefined,
         amount: line?.price_data?.unit_amount,
+        currency: line?.price_data?.currency,
       });
       return {
-        id: `cs_test_priceenv_${randomUUID().replaceAll("-", "")}`,
-        url: "https://checkout.stripe.test/price-env",
+        id: `cs_test_fx_${randomUUID().replaceAll("-", "")}`,
+        url: "https://checkout.stripe.test/fx",
         client_reference_id: params.client_reference_id,
-        currency: "usd",
-        amount_total: line?.price ? 19000 : line?.price_data?.unit_amount,
+        currency: line?.price_data?.currency,
+        amount_total: line?.price_data?.unit_amount,
         metadata: params.metadata,
       } as never;
     },
   });
+  const cases: Array<[string, string | undefined, Record<string, string>, string, number]> = [
+    ["hold-190", "cad", {}, "cad", 19000],
+    ["hold-190", "usd", {}, "usd", 13300],
+    ["reserve-490", "cad", {}, "cad", 49000],
+    ["reserve-490", "usd", {}, "usd", 34400],
+    ["reserve-490", undefined, { "x-vercel-ip-country": "US" }, "usd", 34400],
+    ["hold-190", undefined, { "x-vercel-ip-country": "CA" }, "cad", 19000],
+    ["hold-190", undefined, {}, "cad", 19000],
+  ];
   try {
-    const hold = await fetch(`${origin}/v1/checkout`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        sku: "hold-190",
-        email: `hold-price-${randomUUID()}@example.com`,
-        brand: "Price Env Hold",
-        idempotency_key: randomUUID(),
-      }),
-    });
-    assert.equal(hold.status, 200);
-    createdIds.push(String(((await hold.json()) as { order_id: string }).order_id));
-    assert.deepEqual(seen.at(-1), { price: "price_test_hold_190", amount: undefined });
-
-    const seat = await fetch(`${origin}/v1/checkout`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        sku: "reserve-490",
-        email: `seat-price-${randomUUID()}@example.com`,
-        brand: "Price Env Seat",
-        idempotency_key: randomUUID(),
-      }),
-    });
-    assert.equal(seat.status, 200);
-    createdIds.push(String(((await seat.json()) as { order_id: string }).order_id));
-    assert.equal(seen.at(-1)?.price, undefined);
-    assert.equal(seen.at(-1)?.amount, 49000);
+    for (const [sku, currency, headers, wantCur, wantCents] of cases) {
+      const r = await fetch(`${origin}/v1/checkout`, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({
+          sku,
+          email: `fx-${randomUUID()}@example.com`,
+          brand: "FX Brand",
+          idempotency_key: randomUUID(),
+          ...(currency ? { currency } : {}),
+        }),
+      });
+      const body = (await r.json()) as { order_id: string; amountCents?: number; currency?: string };
+      assert.equal(r.status, 200, `${sku} ${currency ?? JSON.stringify(headers)}`);
+      createdIds.push(String(body.order_id));
+      assert.deepEqual(seen.at(-1), { price: undefined, amount: wantCents, currency: wantCur }, `${sku} ${currency}`);
+    }
   } finally {
     setStripeCheckoutFunctionsForTests();
     if (previousDisabled === undefined) delete process.env.STRIPE_CHECKOUT_DISABLED;

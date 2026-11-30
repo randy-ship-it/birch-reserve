@@ -2,7 +2,7 @@ import { CHECKOUT_TAGLINE } from "./checkoutCopy";
 
 export const RESERVE_CURRENCY = "usd" as const;
 
-/** Currencies a public buyer can pay in. USD is the default for everyone not in Canada. */
+/** Currencies a public buyer can pay in. US visitors default to USD; everyone else to CAD (lib/currency.ts). */
 export const RESERVE_CURRENCIES = ["usd", "cad"] as const;
 export type ReserveCurrency = (typeof RESERVE_CURRENCIES)[number];
 
@@ -15,18 +15,51 @@ export function parseReserveCurrency(value: unknown): ReserveCurrency | null {
 }
 
 /**
- * Local CAD prices for the two public SKUs, in cents. These are rounded local
- * prices (nearest $10), not a live FX conversion, so the page, the Stripe page
- * and the ledger always show the same number.
- * Basis: Bank of Canada FXUSDCAD 1.3993 on 2026-10-23 -> $190 = C$265.87,
- * $490 = C$685.66, rounded to C$270 and C$690.
+ * CAD is the base price for the two public SKUs (Randy, Nov 29 2026 10:05 PM ET: $190 and $490 CAD).
+ * US buyers see and pay the USD equivalent (Randy, Nov 30 2026 9:19 AM ET: "both US and Canadian
+ * visitors get correct pricing with working currency math").
+ *
+ * The USD list price is fixed config, not a live conversion, so the page, the Stripe page and the
+ * ledger always show the same number:
+ *   USD cents = CAD cents / FXUSDCAD (integer math), then rounded to whole dollars.
+ * Rate: Bank of Canada Valet FXUSDCAD 1.4247 CAD per USD, observation date 2026-11-27
+ * (latest published when this was set on 2026-11-30).
+ *   hold-190:    19000 / 1.4247 = 13336.14 cents ($133.36) -> $133 USD
+ *   reserve-490: 49000 / 1.4247 = 34393.21 cents ($343.93) -> $344 USD
+ * To re-price: change PUBLIC_FX below; tests fail until PUBLIC_USD_AMOUNT_CENTS matches.
  */
+export const PUBLIC_FX = {
+  pair: "USDCAD",
+  /** CAD per 1 USD, as published (string keeps the exact digits). */
+  rate: "1.4247",
+  /** The same rate x 10,000, for integer math. */
+  rateX10000: 14_247,
+  date: "2026-11-27",
+  source: "Bank of Canada Valet API, series FXUSDCAD",
+} as const;
+
 export const PUBLIC_CAD_AMOUNT_CENTS = {
-  // Randy, Nov 29 2026 10:05 PM ET: "charge $190 and $490 CAD at checkout" for every buyer,
-  // matching the homepage. Was C$270 / C$690 (FX-rounded) for Canada and USD for everyone else.
   "hold-190": 19_000,
   "reserve-490": 49_000,
 } as const satisfies Record<string, number>;
+
+/** USD list prices in cents (see PUBLIC_FX). Stored explicitly; asserted against the formula in tests. */
+export const PUBLIC_USD_AMOUNT_CENTS = {
+  "hold-190": 13_300,
+  "reserve-490": 34_400,
+} as const satisfies Record<string, number>;
+
+/** Unrounded USD cents for a CAD amount at PUBLIC_FX (integer floor of CAD x 10000 / rateX10000). */
+export function usdCentsFromCadRaw(cadCents: number, rateX10000: number = PUBLIC_FX.rateX10000): number {
+  return Math.floor((cadCents * 10_000) / rateX10000);
+}
+
+/** USD list price for a CAD amount: the exact conversion rounded half-up to whole dollars, in cents. */
+export function usdListCentsFromCad(cadCents: number, rateX10000: number = PUBLIC_FX.rateX10000): number {
+  // Round on the exact rational value (cadCents*10000/rate) in integer math: dollars = round(cadCents*100 / rateX10000).
+  const num = cadCents * 100;
+  return Math.floor((num * 2 + rateX10000) / (rateX10000 * 2)) * 100;
+}
 
 /** Pre-Nov 29 2026 CAD amounts. Recognised on existing orders only; never charged again. */
 export const LEGACY_CAD_AMOUNT_CENTS = {
@@ -34,31 +67,35 @@ export const LEGACY_CAD_AMOUNT_CENTS = {
   "reserve-490": 69_000,
 } as const satisfies Record<string, number>;
 
-/**
- * The 7-day look and the category placement are sold in CAD to every buyer (Randy, Nov 29 2026).
- * Whatever currency a page or caller asks for, these two SKUs price, label and charge in CAD.
- * The $1,900 Starter placement and the sponsor packs keep the visitor's currency.
- */
-export const PUBLIC_OFFER_CURRENCY: ReserveCurrency = "cad";
+/** Pre-Nov 30 2026 USD amounts (US$190 / US$490). Recognised on existing orders only; never charged again. */
+export const LEGACY_USD_AMOUNT_CENTS = {
+  "hold-190": 19_000,
+  "reserve-490": 49_000,
+} as const satisfies Record<string, number>;
 
-export function isCadOnlySku(sku: string): boolean {
+/**
+ * The 7-day look and the category placement: CAD base with a fixed USD equivalent.
+ * The $1,900 Starter placement and the sponsor packs keep their own tables.
+ */
+export function isFxPricedSku(sku: string): boolean {
   return Object.prototype.hasOwnProperty.call(PUBLIC_CAD_AMOUNT_CENTS, sku);
 }
 
-/** The currency a public SKU is charged in, whatever was requested. */
+/** The currency a public SKU is charged in: always the buyer's currency (USD or CAD). */
 export function offerCurrency(
-  offer: { sku: string },
+  _offer: { sku: string },
   requested: ReserveCurrency,
 ): ReserveCurrency {
-  return isCadOnlySku(offer.sku) ? PUBLIC_OFFER_CURRENCY : requested;
+  return requested;
 }
 
 export function offerAmountCents(
   offer: { sku: string; amountCents: number },
   currency: ReserveCurrency,
 ): number {
-  if (isCadOnlySku(offer.sku)) {
-    return (PUBLIC_CAD_AMOUNT_CENTS as Record<string, number>)[offer.sku]!;
+  if (isFxPricedSku(offer.sku)) {
+    const table = currency === "cad" ? PUBLIC_CAD_AMOUNT_CENTS : PUBLIC_USD_AMOUNT_CENTS;
+    return (table as Record<string, number>)[offer.sku]!;
   }
   if (currency === "cad") {
     throw new Error(`No CAD price for ${offer.sku}.`);
@@ -66,36 +103,31 @@ export function offerAmountCents(
   return offer.amountCents;
 }
 
-/** Offer scope text with its dollar figure in the buyer's currency. */
+/** Offer scope text with every look/placement figure in the buyer's currency. */
 export function offerScope(
   offer: { sku: string; amountCents: number; scope: string },
   currency: ReserveCurrency,
 ): string {
-  const cur = offerCurrency(offer, currency);
-  if (cur === RESERVE_CURRENCY) return offer.scope;
-  const usd = `$${offer.amountCents / 100}`;
-  const local = `$${offerAmountCents(offer, cur) / 100} ${cur.toUpperCase()}`;
-  return offer.scope.split(usd).join(local);
+  return localizeReservePriceCopy(offer.scope, currency);
 }
 
 /**
- * Rewrite static USD price copy into CAD. "$490 USD" and bare "$490" become the
- * CAD seat price, "$190 USD" and bare "$190" become the CAD look price.
- * Use on server-rendered pages after the template is built; never on money
- * that is not one of the two public SKUs.
+ * Rewrite look/placement price copy for one currency. "$190", "$190 CAD" and "$190 USD" become the
+ * look label ("$190 CAD" or "$133 USD"); "$490" in any of those forms becomes the placement label.
+ * Never touches other amounts ($1,900, $416.50, ...). Safe to run twice.
  */
 export function localizeReservePriceCopy(
   html: string,
   currency: ReserveCurrency,
 ): string {
-  // The two public SKUs read CAD on every page (Randy, Nov 29 2026), so this always runs.
-  void currency;
   let out = html;
   for (const offer of PUBLIC_RESERVE_OFFERS) {
-    const usd = `$${offer.amountCents / 100}`;
-    const local = offerPriceLabel(offer, currency);
-    out = out.split(`${usd} USD`).join(local);
-    out = out.replace(new RegExp(`\\${usd}(?![0-9,.])`, "g"), local);
+    const base = PUBLIC_CAD_AMOUNT_CENTS[offer.sku] / 100;
+    const label = offerPriceLabel(offer, currency);
+    out = out.replace(
+      new RegExp(`\\$${base}(?![0-9,]|\\.[0-9])(?:\\s?(?:USD|CAD)\\b)?`, "g"),
+      label,
+    );
   }
   return out;
 }
@@ -279,6 +311,11 @@ export function getPayableReserveOffer(
     );
   }
   if (currency !== RESERVE_CURRENCY) return null;
+  const fxUsd = PUBLIC_RESERVE_OFFERS.find(
+    (offer) => offer.offerKey === offerKey && PUBLIC_USD_AMOUNT_CENTS[offer.sku] === amountCents,
+  );
+  if (fxUsd) return fxUsd;
+  // Orders placed before Nov 30 2026 at US$190 / US$490 still match below (amountCents is the old USD figure).
   return (
     PAYABLE_USD_OFFERS.find(
       (offer) => offer.offerKey === offerKey && offer.amountCents === amountCents,
@@ -349,12 +386,11 @@ export function reserveCheckoutLineItem(
       };
       quantity: 1;
     } {
-  // The look and the category placement always charge CAD at $190 / $490 (Randy, Nov 29 2026).
-  // Their saved Stripe Price IDs carry the old amounts (US$190/490, C$270/690), so they are never used:
-  // the line item is built inline from the table above, so the page, Stripe and the ledger agree.
-  const cadOnly = isCadOnlySku(offer.sku);
-  if (cadOnly) currency = PUBLIC_OFFER_CURRENCY;
-  const price = cadOnly ? null : stripePriceIdForSku(offer.sku, currency);
+  // The look and the category placement charge C$190 / C$490 or US$133 / US$344 (PUBLIC_FX).
+  // Their saved Stripe Price IDs carry old amounts (US$190/490, C$270/690), so they are never used:
+  // the line item is built inline from the tables above, so the page, Stripe and the ledger agree.
+  const fxPriced = isFxPricedSku(offer.sku);
+  const price = fxPriced ? null : stripePriceIdForSku(offer.sku, currency);
   if (price) return { price, quantity: 1 };
   return {
     price_data: {

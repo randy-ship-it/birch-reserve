@@ -19,6 +19,7 @@ import {
   sitemapXml,
   withNotFoundDocument,
   withLocalizedOffer,
+  withLocalizedPriceCopy,
   withPayoutRegion,
   withRouteSeo,
 } from "../lib/publicSeo";
@@ -86,21 +87,22 @@ router.get("/", (req, res) => {
   res.setHeader("Vary", "Cookie, x-vercel-ip-country");
   res.set("Cache-Control", "private, max-age=0, must-revalidate");
   if (decision.source === "query") res.append("Set-Cookie", currencyCookieHeader(decision.currency));
-  res.type("html").send(withPayoutRegion(withProofShell(withLocalizedOffer(html, decision.currency), "/"), payoutRegionForCountry(req.headers["x-vercel-ip-country"])));
+  res.type("html").send(withPayoutRegion(withLocalizedPriceCopy(withProofShell(withLocalizedOffer(html, decision.currency), "/"), decision.currency), payoutRegionForCountry(req.headers["x-vercel-ip-country"])));
 });
 
 for (const path of SPA_SHELL_PATHS) {
   router.get(path, (req, res) => {
     let html: string;
     try {
-      html = withPayoutRegion(withProofShell(withRouteSeo(readSpaIndexHtml(), path), path), payoutRegionForCountry(req.headers["x-vercel-ip-country"]));
+      html = withPayoutRegion(withLocalizedPriceCopy(withProofShell(withRouteSeo(readSpaIndexHtml(), path), path), decideCurrency(req).currency), payoutRegionForCountry(req.headers["x-vercel-ip-country"]));
     } catch (error) {
       logger.error({ err: error, path }, "SPA shell for public SEO is missing");
       res.status(500).type("text/plain").send("Page unavailable.");
       return;
     }
-    // Payout figures vary by visitor country: never let a shared cache reuse one country's shell.
+    // Payout figures and prices vary by visitor country and saved currency: never let a shared cache reuse one shell.
     res.vary("x-vercel-ip-country");
+    res.vary("Cookie");
     res.set("Cache-Control", "private, max-age=0, must-revalidate");
     res.type("html").send(html);
   });

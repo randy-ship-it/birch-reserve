@@ -16,6 +16,7 @@ import { FlightReportExample } from "@/components/br/flight-report";
 import { GtmBotTeaser } from "@/components/br/gtm-bot-teaser";
 import { GtmSetup } from "@/components/br/gtm-setup";
 import { isScaleSkin, siteName, skinText } from "@/lib/siteSkin";
+import { priceFor, pricesInLabel, useCurrency } from "@/lib/currency";
 import { PerformanceOnly } from "@/components/br/performance-only";
 import { STREET_TEAM_ONE_LINE } from "../../../../api-server/src/lib/overhaul/streetTeam";
 import { KitCta, KIT_CTA_LABEL, intakeHref } from "@/components/br/kit-cta";
@@ -142,10 +143,17 @@ export default function BrMediaKit() {
   );
   const avail = useAvailability();
   const price = priceLabels(avail);
-  const [seatEx, premLo, premHi] = MEDIA_KIT_EXAMPLES as [ReturnType<typeof kitExample>, ReturnType<typeof kitExample>, ReturnType<typeof kitExample>];
+  // The category placement follows the visitor's currency: C$490 or US$344 (Randy, Nov 30 2026). Blocks stay USD-based.
+  const { currency, prices } = useCurrency();
+  const code = currency.toUpperCase();
+  const seatAmt = priceFor("reserve-490", currency, prices);
+  const examples = MEDIA_KIT_EXAMPLES.map((e) =>
+    e.spend === MEDIA_KIT_OFFERS.seat.spendUsd ? { ...kitExample(seatAmt, e.bonusPct), isSeat: true } : { ...e, isSeat: false },
+  );
+  const [seatEx, premLo, premHi] = examples as unknown as [ReturnType<typeof kitExample>, ReturnType<typeof kitExample>, ReturnType<typeof kitExample>];
   const prem = MEDIA_KIT_OFFERS.premium;
-  const agencySeat = agencyCash(MEDIA_KIT_OFFERS.seat.spendUsd);
-  /** Cents shown when present: 15% off $490 CAD reads $416.50 CAD. */
+  const agencySeat = agencyCash(seatAmt);
+  /** Cents shown when present: 15% off $490 CAD reads $416.50 CAD; 15% off $344 USD reads $292.40 USD. */
   const usd2 = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   const agencyPrem = agencyCash(prem.spendLo);
   const cpm = `~$${MEDIA_KIT_CPM.lo}–${MEDIA_KIT_CPM.hi} CPM`;
@@ -369,10 +377,10 @@ export default function BrMediaKit() {
 
         <h3 className="mt-8 flex items-center gap-2 font-display text-xl">The math <EstimateTag /></h3>
         <div className="mt-3 divide-y divide-border border-y border-border text-sm" data-testid="mk-math">
-          {MEDIA_KIT_EXAMPLES.map((e) => (
+          {examples.map((e) => (
             <div key={e.spend} className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0.5 py-3 sm:grid-cols-[9rem_1fr_auto]">
-              <span className="font-semibold" data-currency-fixed>You prepay {usdK(e.spend)} {e.spend === MEDIA_KIT_OFFERS.seat.spendUsd ? "CAD" : "USD"}</span>
-              <span className="text-right text-foreground/80 sm:text-left" data-currency-fixed><strong>{usd(e.credit)} {e.spend === MEDIA_KIT_OFFERS.seat.spendUsd ? "CAD" : "USD"}</strong> media credit</span>
+              <span className="font-semibold" data-currency-fixed data-testid={e.isSeat ? "mk-math-seat" : undefined}>You prepay {usdK(e.spend)} {e.isSeat ? code : "USD"}</span>
+              <span className="text-right text-foreground/80 sm:text-left" data-currency-fixed><strong>{usd(e.credit)} {e.isSeat ? code : "USD"}</strong> media credit</span>
               <span className="col-span-2 text-muted-foreground sm:col-span-1 sm:text-right">
                 <EstimateTag /> at ${MEDIA_KIT_CPM.lo}–{MEDIA_KIT_CPM.hi} CPM ≈ {impr(e.imprLo)}–{impr(e.imprHi)} impressions
               </span>
@@ -380,7 +388,7 @@ export default function BrMediaKit() {
           ))}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          The $190 look and $490 placement are priced in CAD; blocks are in USD. Effective {cpm} and every impression figure above are modelled estimates, not a guarantee. Impressions = credit ÷ CPM × 1,000. Final rate, currency and term are set on your IO. Premium is inquire-only.
+          {pricesInLabel(currency)}; blocks are quoted in USD. Effective {cpm} and every impression figure above are modelled estimates, not a guarantee. Impressions = credit ÷ CPM × 1,000. Final rate, currency and term are set on your IO. Premium is inquire-only.
         </p>
         <p className="mt-2 text-xs font-semibold text-foreground/70" data-testid="mk-modelled-footer">{MODELLED_FOOTER}</p>
       </Block>
@@ -418,7 +426,7 @@ export default function BrMediaKit() {
           <div className="self-start border border-foreground/20 bg-white p-5" data-testid="mk-agency">
             <p className="text-sm text-foreground/80">Bring a brand into the network. Agencies buy at a standard written {AGENCY_CASH_PCT}% discount off the published rate card. You set your own resale price and handle your own client disclosure. Direct buyers pay the rate card. We do not undercut an agency&apos;s client.</p>
             <p className="mt-3 text-sm" data-currency-fixed>
-              <span className="text-muted-foreground">Illustrative example:</span> on a ${MEDIA_KIT_OFFERS.seat.spendUsd} CAD reserve the agency pays <strong>{usd2(MEDIA_KIT_OFFERS.seat.spendUsd - agencySeat)} CAD</strong>; on a {usdK(prem.spendLo)} USD premium slot, <strong>{usd(prem.spendLo - agencyPrem)} USD</strong>. What you charge the client is yours.
+              <span className="text-muted-foreground">Illustrative example:</span> <span data-testid="mk-agency-seat">on a ${seatAmt} {code} reserve the agency pays <strong>{usd2(Math.round((seatAmt - agencySeat) * 100) / 100)} {code}</strong></span>; on a {usdK(prem.spendLo)} USD premium slot, <strong>{usd(prem.spendLo - agencyPrem)} USD</strong>. What you charge the client is yours.
             </p>
           </div>
           <div data-testid="mk-rules">

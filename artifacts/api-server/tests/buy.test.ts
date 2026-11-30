@@ -9,7 +9,7 @@ import {
   resetBuyLimitsForTests, setBuyStoreForTests, memoryBuyStore, signToken, sniffImage, validPick, verifyToken, findPlan, findFormat, isProductionRuntime, buyStore,
 } from "../src/lib/buyFlow";
 import { CHECKOUT_TAGLINE, STATEMENT_DESCRIPTOR_SUFFIX, birchCheckoutCustomText, birchPaymentIntentBrand } from "../src/lib/checkoutCopy";
-import { PUBLIC_RESERVE_OFFERS, reserveCheckoutLineItem } from "../src/lib/reserveOffers";
+import { PUBLIC_RESERVE_OFFERS, offerPriceLabel, reserveCheckoutLineItem } from "../src/lib/reserveOffers";
 import { PUBLIC_SITEMAP_PATHS } from "../src/lib/publicSeo";
 import { buildAreaLockSession } from "../src/lib/overhaul/checkout";
 
@@ -63,11 +63,11 @@ test("page: Randy's line is the headline, copy rules hold, three steps, honeypot
 });
 
 test("slots: card plans only on self-serve spots, exclusive anywhere; prices come from the live offers", () => {
-  // Randy, Nov 29 2026: the look and the category placement are $190 / $490 CAD for every buyer.
-  for (const o of PUBLIC_RESERVE_OFFERS) assert.ok(BUY_PLANS.some((p) => p.key === o.sku && p.price === `$${o.dueTodayUsd} CAD`), o.sku);
+  // Randy, Nov 30 2026: CAD base $190 / $490; US buyers $133 / $344 USD (BUY_PLANS is the USD list).
+  for (const o of PUBLIC_RESERVE_OFFERS) assert.ok(BUY_PLANS.some((p) => p.key === o.sku && p.price === offerPriceLabel(o, "usd")), o.sku);
   // One price source, visitor currency (Nov 21 2026): CAD table for look / reserve, same $1,900 for the exclusive reserve.
   assert.deepEqual(buyPlans("cad").map((p) => p.price), ["$490 CAD", "$190 CAD", "$1,900 CAD"]);
-  assert.deepEqual(buyPlans("usd").map((p) => p.price), ["$490 CAD", "$190 CAD", "$1,900 USD"]);
+  assert.deepEqual(buyPlans("usd").map((p) => p.price), ["$344 USD", "$133 USD", "$1,900 USD"]);
   assert.match(buyPlans("cad").find((p) => p.key === "exclusive")!.line, /\$5K–\$50K CAD/);
   assert.equal(findPlan("exclusive")!.pay, "reserve");
   const prem = BUY_FORMATS.find((f) => f.premium)!;

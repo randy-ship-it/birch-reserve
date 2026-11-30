@@ -216,6 +216,10 @@ export function buildFridayPayload(lead: Lead, cfg: Pick<FridayConfig, "workspac
   };
   const value = fridayValue(lead);
   if (value !== undefined) payload["value"] = value;
+  // Friday reads the deal currency from the top-level `currency` only (meta.currency is not a Friday meta key),
+  // and defaults Birch to USD. Send it whenever we know it so a C$490 charge is not booked as US$490.
+  const currency = lead.meta.currency?.trim().toUpperCase();
+  if (value !== undefined && (currency === "USD" || currency === "CAD")) payload["currency"] = currency;
   return payload;
 }
 

@@ -180,6 +180,27 @@ test("paid CAD checkout → Friday value is the CAD amount charged, with currenc
   assert.equal((p["meta"] as Record<string, unknown>)["currency"], "CAD");
   assert.match(String(p["message"]), /690 CAD/);
   assert.ok((p["tags"] as string[]).includes("birch:reserve-490"));
+  // Friday reads the deal currency from top-level `currency` (it defaults Birch to USD).
+  assert.equal(p["currency"], "CAD");
+});
+
+test("paid checkouts at the Nov 30 2026 prices → Friday gets value + top-level currency for both (C$490, US$344, C$190, US$133)", async () => {
+  const cases = [
+    ["r-c490", "reserve-490", 49_000, "cad", 490, "CAD"],
+    ["r-u344", "reserve-490", 34_400, "usd", 344, "USD"],
+    ["r-c190", "hold-190", 19_000, "cad", 190, "CAD"],
+    ["r-u133", "hold-190", 13_300, "usd", 133, "USD"],
+  ] as const;
+  for (const [id, sku, cents, cur, value, code] of cases) {
+    reservations.set(id, { id, email: `${id}@brand.example`, brandName: `Brand ${id}`, offerKey: sku, isTest: false, amountCents: cents, currency: cur } as never);
+    const out = await recordPaidCheckoutSafe(session(`cs_${id}`, id, sku));
+    assert.equal(out.status, "recorded", id);
+    const p = buildFridayPayload((await store.get(`checkout:${id}`))!, CFG);
+    assert.equal(p["value"], value, id);
+    assert.equal(p["currency"], code, id);
+    assert.equal((p["meta"] as Record<string, unknown>)["currency"], code, id);
+    assert.match(String(p["message"]), new RegExp(`${value} ${code}`), id);
+  }
 });
 
 test("paid checkout from QA (qa+ email / QA name / reservation is_test) is stored but never pushed", async () => {

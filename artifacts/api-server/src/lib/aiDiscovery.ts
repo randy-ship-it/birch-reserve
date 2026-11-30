@@ -84,7 +84,7 @@ export function llmsFullTxt(): string {
     "",
     `> ${POSITIONING} ${POSITIONING_FOLLOW}`,
     "",
-    "Birch Reserve sells display placements inside a private brand ecosystem across retail hubs. You can buy a placement online in minutes, with no multi-day account verification queue. The look and the category placement are priced in CAD for every buyer.",
+    "Birch Reserve sells display placements inside a private brand ecosystem across retail hubs. You can buy a placement online in minutes, with no multi-day account verification queue. The look and the category placement are $190 / $490 CAD, or $133 / $344 USD for US buyers.",
     "",
     "## What it is",
     `Network: ${AI_NETWORK_LINE}.`,

@@ -1,14 +1,13 @@
 import { ArrowRight, Plus } from "lucide-react";
 import { trackAttn } from "@/lib/attention";
-import { priceFor } from "@/lib/currency";
+import { priceFor, useCurrency } from "@/lib/currency";
 
 /**
  * BR-89 (Randy, Nov 29 2026): the homepage opens as an order desk. Pick a placement, order it.
- * Every price is CAD with the same numbers as before ($190, $490, $1,900). Amounts are unchanged.
+ * Prices follow the visitor's currency (Randy, Nov 30 2026): C$190 / C$490 or US$133 / US$344 from the server
+ * table; the Starter is $1,900 in either currency.
  * Detail lives in the folded rows. Copy rules: no reserve/lock wording, no guarantees, premium placements only.
  */
-const cad = (n: number) => `$${n.toLocaleString("en-US")} CAD`;
-
 type Row = {
   key: "look" | "reserve" | "exclusive";
   name: string;
@@ -22,11 +21,13 @@ type Row = {
 };
 
 export function OrderDesk() {
+  const { currency, prices } = useCurrency();
+  const code = currency.toUpperCase();
   const rows: Row[] = [
     {
       key: "look",
       name: "7-day look",
-      amount: priceFor("hold-190", "usd"),
+      amount: priceFor("hold-190", currency, prices),
       line: "See your placement live for a week.",
       cta: "Start my look",
       href: "/buy?plan=hold-190&ref=home_desk",
@@ -39,7 +40,7 @@ export function OrderDesk() {
     {
       key: "reserve",
       name: "Category placement",
-      amount: priceFor("reserve-490", "usd"),
+      amount: priceFor("reserve-490", currency, prices),
       line: "All of it becomes media credit in your category.",
       cta: "Order a placement",
       href: "/buy?plan=reserve-490&ref=home_desk",
@@ -57,10 +58,10 @@ export function OrderDesk() {
       amount: 1900,
       line: "The first step into a dedicated package.",
       cta: "Order the starter",
-      href: "/starter?ref=home_desk&currency=cad", // the homepage is CAD, so the Starter opens in CAD (same $1,900)
+      href: `/starter?ref=home_desk&currency=${currency}`, // the Starter opens in the currency the desk shows (same $1,900)
       attn: "desk.starter",
       details: [
-        "Counts in full toward a $5K–$50K CAD dedicated package in your category.",
+        `Counts in full toward a $5K–$50K ${code} dedicated package in your category.`,
         "Set on your insertion order. Nothing runs before you sign.",
       ],
     },
@@ -80,8 +81,8 @@ export function OrderDesk() {
             <span className={r.featured ? "text-[#0b1f3a]" : ""}>{r.name}</span>
           </p>
           <p className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-[2.75rem] leading-none tracking-tight text-[#0b1f3a] md:text-5xl" data-testid={`home-strip-${r.key}-price`}>${r.amount.toLocaleString("en-US")}</span>
-            <span className="text-[13px] font-semibold text-foreground/55">CAD</span>
+            <span className="font-display text-[2.75rem] leading-none tracking-tight text-[#0b1f3a] md:text-5xl" data-testid={`home-strip-${r.key}-price`} data-currency-fixed>${r.amount.toLocaleString("en-US")}</span>
+            <span className="text-[13px] font-semibold text-foreground/55" data-testid={`home-strip-${r.key}-currency`}>{code}</span>
           </p>
           <p className="mt-3 text-[15px] leading-snug text-foreground/75 md:min-h-[2.75em]">{r.line}</p>
           <a
@@ -92,7 +93,7 @@ export function OrderDesk() {
               r.featured ? "bg-[#0b1f3a] text-white hover:bg-lime-300 hover:text-[#0b1f3a]" : "border border-[#0b1f3a]/30 text-[#0b1f3a] hover:border-[#0b1f3a]"
             }`}
           >
-            <span>{r.cta} · {cad(r.amount)}</span>
+            <span data-currency-fixed>{r.cta} · ${r.amount.toLocaleString("en-US")} {code}</span>
             <ArrowRight className="size-4 shrink-0" aria-hidden />
           </a>
           <details className="group mt-4" data-testid={`home-strip-${r.key}-more`}>

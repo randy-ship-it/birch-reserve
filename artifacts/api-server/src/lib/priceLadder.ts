@@ -4,7 +4,7 @@
  *
  * The same three steps everywhere, in the visitor's currency:
  *   $190 7-day look → $490 category placement → $1,900 starter placement that holds a $5K–$50K dedicated package.
- * Look and reserve use the existing CAD table ($270 / $690 CAD, reserveOffers.ts). The $1,900 starter placement has no
+ * Look and reserve: C$190 / C$490 or US$133 / US$344 (reserveOffers.ts PUBLIC_FX). The $1,900 starter placement has no
  * CAD/USD table, so it is the same number in both. $25,000–$1.5M premium slots stay inquire-only at the top.
  *
  * Pure module: safe for the API and the browser bundle (no Node or Express imports).

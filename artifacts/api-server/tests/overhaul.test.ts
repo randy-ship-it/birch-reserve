@@ -145,17 +145,17 @@ import { agentCatalog, agentQuote, agentOpenApi, agentCard, slotOffers } from ".
 import { createAgentRouter } from "../src/routes/agent";
 import { llmsTxt, slotProductsJsonLd } from "../src/lib/overhaul/seo";
 
-test("agent catalog: the two media-kit offers in CAD for every buyer, only live hubs, agent checkout held", () => {
+test("agent catalog: the two media-kit offers in CAD with the fixed USD price, only live hubs, agent checkout held", () => {
   const c = agentCatalog();
-  assert.deepEqual(c.offers.map((o) => [o.offer_key, o.price_cad]), [["hold-190", 190], ["reserve-490", 490]]);
-  assert.deepEqual(c.currencies, ["CAD"]);
+  assert.deepEqual(c.offers.map((o) => [o.offer_key, o.price_cad, o.price_usd]), [["hold-190", 190, 133], ["reserve-490", 490, 344]]);
+  assert.deepEqual(c.currencies, ["CAD", "USD"]);
   assert.equal(c.inventory.surfaces.length, 4);
   assert.deepEqual(c.inventory.live_hubs.map((h) => h.name), ["DR-HO'S physio", "SOLE", "Dima-lates", "Calm Joints"]);
   assert.equal(c.agency.discount_pct_off_rate_card, 15); // standard 15% (Randy, Nov 24 2026)
   assert.equal(c.agency.resale_price, "set_by_agency");
   assert.equal(c.agency.undercut_agency_clients, false);
   assert.equal(c.checkout_status.agent_checkout, "held");
-  assert.doesNotMatch(JSON.stringify(c), /USD|sponsor-|area-lock|live inventory/);
+  assert.doesNotMatch(JSON.stringify(c), /sponsor-|area-lock|live inventory/);
   assert.equal(slotProductsJsonLd().length, SLOT_LADDER.length);
   void slotOffers;
 });

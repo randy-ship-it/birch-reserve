@@ -187,7 +187,7 @@ export function loadVoiceCloserSystemPrompt(force = false): string {
 
 ---
 ## RUNTIME HARD LOCKS (api-server)
-- Public SKUs only: hold-190 ($190 CAD), reserve-490 ($490 CAD). Quote CAD for every buyer, including US buyers (Randy, Nov 29 2026); the checkout charges these two in CAD for everyone. Never hero $899 / reserve-899.
+- Public SKUs only: hold-190 ($190 CAD), reserve-490 ($490 CAD). Quote CAD by default; US buyers see and pay $133 USD and $344 USD (Randy, Nov 30 2026). The checkout charges the currency shown on the page. Never hero $899 / reserve-899.
 ${checkoutLockLines(siteCheckoutState())}
 - Routing: only URLs in the routing table above or in these locks; one per reply.
 - You handle buyers yourself: close slots on the Reserve List (https://birchreserve.net/inventory) and the $490 category prepay, never hold or lock a category; for partnerships or bigger deals take intake in chat and say the team will call back. Offer the AI call or a callback. Never promote the calendar; https://cal.com/randy-gilling/30min only if the visitor insists on a set time.

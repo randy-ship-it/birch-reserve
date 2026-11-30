@@ -1,8 +1,9 @@
 /**
  * Page-wide price text in the visitor's currency (BR-15 move 4 follow-up, Nov 21 2026).
- * Randy's rule: a Canadian visitor sees every price in CAD, everyone else USD; the same number in both currencies
- * unless a CAD table exists. Many pages carry hard-coded USD copy, so when the visitor's currency is CAD this:
- *   - rewrites $190 / $490 to the CAD table ($270 / $690 CAD, from the same /api/currency source);
+ * Randy's rule: the look and the category placement show the server table in the visitor's currency
+ * ($190 / $490 CAD or $133 / $344 USD, Nov 30 2026); other prices keep the same number in both currencies
+ * unless a CAD table exists. When the visitor's currency is CAD this:
+ *   - rewrites $190 / $490 to the CAD labels (from the same /api/currency source);
  *   - relabels every other USD label as CAD with the same number (no CAD table exists for those);
  * and restores the original text when the visitor switches back to USD.
  * Facts that are not our prices (third-party benchmarks, signed-contract values, data inputs) opt out with
@@ -14,7 +15,7 @@ import { localizePrices, useCurrency } from "@/lib/currency";
 
 const SKIP_PATHS = /^\/(terms|privacy|sample-io)(\/|$)/;
 const SKIP_SEL = "script,style,textarea,input,[role=group],[data-testid^=currency],[data-currency-fixed],[contenteditable]";
-const HAS_PRICE = /\$(190|490)(?![0-9,]|\.[0-9])|\bUSD\b/;
+const HAS_PRICE = /\$(190|490)(?![0-9,]|\.[0-9])|\b(?:USD|CAD)\b/;
 
 const AMT = String.raw`\$[0-9][0-9,]*(?:\.[0-9]{2})?`;
 /** "$490 USD (or $690 CAD if you're in Canada)", "$190 USD ($270 CAD in Canada)", "$490 USD / $690 CAD", "$490 USD (CAD $690)":
@@ -52,11 +53,10 @@ export function CurrencyText() {
     if (typeof document === "undefined") return;
     const originals = new Map<Text, string>();
     const localize = (node: Text, base: string): string => {
-      // Outside Canada only the look and the category placement change (they are CAD for every buyer, Nov 29 2026).
+      // The look and the category placement read "$190 CAD" / "$133 USD" from the server table (Randy, Nov 30 2026).
       let next = currency === "cad" ? toCadText(base, prices) : localizePrices(base, "usd", prices);
-      // "$490" became "$690 CAD" and a separate "USD" node follows it: drop the duplicate label.
-      if (/^\s*USD\b/.test(base) && /CAD\s*$/.test(textBefore(node))) next = next.replace(/^(\s*)CAD\b\s?/, "$1");
-      if (currency !== "cad" && /^\s*USD\b/.test(base) && /\$(190|490) CAD\s*$/.test(textBefore(node))) next = next.replace(/^(\s*)USD\b\s?/, "$1");
+      // "$490" became "$344 USD" (or "$490 CAD") and a separate currency node follows it: drop the duplicate label.
+      if (/^\s*(?:USD|CAD)\b/.test(base) && /\$[0-9][0-9,]*(?:\.[0-9]{2})? (?:USD|CAD)\s*$/.test(textBefore(node))) next = next.replace(/^(\s*)(?:USD|CAD)\b\s?/, "$1");
       return next;
     };
     const fix = (node: Text) => {
