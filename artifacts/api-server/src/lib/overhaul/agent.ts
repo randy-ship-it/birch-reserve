@@ -15,11 +15,11 @@ export type AgentOfferKey = "hold-190" | "reserve-490";
 /** Live hubs anyone can open today (media kit, Nov 17 2026). */
 export const AGENT_LIVE_HUBS = liveHubs().map((h) => ({ name: h.name, type: h.key === "calm-joints" ? "digital physio layer" : "brand clinic layer", status: "live" as const }));
 
-/** The two public offers, same as the media kit. USD only. Humans pay on the Stripe-hosted /buycalc page. */
+/** The two public offers, same as the media kit. CAD for every buyer (Randy, Nov 29 2026). Humans pay on the Stripe-hosted /buycalc page. */
 export function publicOffers() {
   return [
-    { offer_key: "hold-190", name: "7-day category look", price_usd: 190, currency: "USD", terms: "Hold your category for 7 days. Converts in full to the $490 USD category placement within 7 days, or refunded. Does not lock in a slot.", human_checkout: `${SITE}/buycalc?sku=hold-190` },
-    { offer_key: "reserve-490", name: "Category placement", price_usd: 490, currency: "USD", terms: "Reserve display space across the clinic layer network. Media credit, fully refundable until 14 days before the launch date on the IO, usable for 12 months. Nothing runs before the buyer approves an insertion order.", human_checkout: `${SITE}/buycalc?sku=reserve-490` },
+    { offer_key: "hold-190", name: "7-day category look", price_cad: 190, currency: "CAD", terms: "Hold your category for 7 days. Converts in full to the $490 CAD category placement within 7 days, or refunded. Does not lock in a slot.", human_checkout: `${SITE}/buycalc?sku=hold-190` },
+    { offer_key: "reserve-490", name: "Category placement", price_cad: 490, currency: "CAD", terms: "Reserve display space across the clinic layer network. Media credit, fully refundable until 14 days before the launch date on the IO, usable for 12 months. Nothing runs before the buyer approves an insertion order.", human_checkout: `${SITE}/buycalc?sku=reserve-490` },
   ];
 }
 
@@ -80,8 +80,8 @@ export function agentCatalog(_status?: unknown) {
     catalog_version: AGENT_CATALOG_VERSION,
     seller: { name: "Birch Reserve", legal_name: "Silver Birch Growth Inc.", url: SITE, email: HANDOFF_EMAIL, address: "Toronto, Ontario, Canada" },
     what_you_buy: `Display space inside private health and wellness clinic layers, on four placements: ${PLACEMENT_LABELS.join(", ")}.`,
-    currencies: ["USD"],
-    currency_rule: "USD for every buyer, including Canadian brands.",
+    currencies: ["CAD"],
+    currency_rule: "CAD for every buyer, including US brands.",
     inventory: {
       live_hubs: AGENT_LIVE_HUBS,
       note: "More clinic layers launch over time; placements are curated as each one goes live. Audience and view figures are modelled estimates, not measured delivery.",
@@ -119,14 +119,14 @@ export function agentQuote(input: AgentQuoteInput) {
   const offer = String(input.offer ?? "").trim();
   const o = publicOffers().find((x) => x.offer_key === offer);
   if (!o) return { ok: false as const, error: "Unknown offer. Use one of: hold-190, reserve-490." };
-  return { ok: true as const, offer: o.offer_key, name: o.name, currency: "usd" as const, amount: o.price_usd, terms: o.terms, human_checkout: o.human_checkout, agent_checkout: "held" as const };
+  return { ok: true as const, offer: o.offer_key, name: o.name, currency: "cad" as const, amount: o.price_cad, terms: o.terms, human_checkout: o.human_checkout, agent_checkout: "held" as const };
 }
 
 export function agentCard() {
   return {
     schema_version: "agent-card/0.1",
     name: "Birch Reserve ad buying",
-    description: "Display space inside private health & wellness clinic layers: a $190 USD 7-day look or a $490 USD category placement. Machine-readable catalog and quotes; buyers pay on a Stripe-hosted page.",
+    description: "Display space inside private health & wellness clinic layers: a $190 CAD 7-day look or a $490 CAD category placement. Machine-readable catalog and quotes; buyers pay on a Stripe-hosted page.",
     url: SITE,
     provider: { organization: "Silver Birch Growth Inc.", url: SITE, email: HANDOFF_EMAIL },
     documentation: `${SITE}/buyers`,
@@ -149,7 +149,7 @@ export function agentOpenApi() {
   const offerEnum = ["hold-190", "reserve-490"];
   return {
     openapi: "3.1.0",
-    info: { title: "Birch Reserve buying API", version: AGENT_CATALOG_VERSION, description: "Catalog and quotes for the two public offers ($190 USD look, $490 USD category placement). Agent checkout is on hold: requests are saved with no charge; buyers pay on the Stripe-hosted human_checkout page. Audience figures are modelled.", contact: { email: HANDOFF_EMAIL } },
+    info: { title: "Birch Reserve buying API", version: AGENT_CATALOG_VERSION, description: "Catalog and quotes for the two public offers ($190 CAD look, $490 CAD category placement). Agent checkout is on hold: requests are saved with no charge; buyers pay on the Stripe-hosted human_checkout page. Audience figures are modelled.", contact: { email: HANDOFF_EMAIL } },
     servers: [{ url: SITE }],
     paths: {
       "/v1/agent/catalog.json": { get: { operationId: "getCatalog", summary: "Inventory, surfaces, offers and checkout status", responses: { "200": { description: "Catalog" } } } },

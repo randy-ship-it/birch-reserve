@@ -81,7 +81,7 @@ function ZoomFit({ children }: { children: ReactNode }) {
 const RULES = [
   "Media credit until IO. Your payment is media credit; nothing runs until an insertion order names the clinic layer and surface.",
   "A share of display space across the clinic layer network, curated as clinic layers launch. Premium slots add a larger display share and priority placement.",
-  "The $490 USD category placement is fully refundable until 14 days before your launch date; credit is usable 12 months. The $190 USD look converts in full to the category placement within 7 days, or is refunded.",
+  "The $490 CAD category placement is fully refundable until 14 days before your launch date; credit is usable 12 months. The $190 CAD look converts in full to the category placement within 7 days, or is refunded.",
   "Modelled volumes. Views and impressions are estimates, not measured delivery.",
   "Aggregate UTM reporting only. No personal data is shared.",
   "No impression guarantees, and no guarantees of reach, clicks or sales.",
@@ -89,7 +89,7 @@ const RULES = [
 
 const HOW_TO_START = [
   { n: "1", t: "Category placement", d: "Get a share of display space across our growing clinic layer network. Placements are curated clinic layer by clinic layer." },
-  { n: "2", t: "Pay by card", d: "$490 USD category placements your space, or take a $190 USD 7-day look first. Stripe checkout, no login." },
+  { n: "2", t: "Pay by card", d: "$490 CAD category placements your space, or take a $190 CAD 7-day look first. Stripe checkout, no login." },
   { n: "3", t: "Approve the IO", d: "We send an insertion order naming the clinic layer and surface. Nothing runs before you approve it." },
 ];
 
@@ -138,13 +138,15 @@ const HERO_BTN = "w-full sm:w-auto rounded-full whitespace-nowrap h-11! px-5!";
 export default function BrMediaKit() {
   usePageMeta(
     "Media kit | Birch Reserve",
-    "Display space across a growing network of private health and wellness clinic layers. $490 USD to reserve or a $190 USD 7-day look, self-serve; blocks from $25,000 to $1.5M USD, inquire only. Media credit until IO. Modelled volumes, no guarantees.",
+    "Display space across a growing network of private health and wellness clinic layers. $490 CAD to reserve or a $190 CAD 7-day look, self-serve; blocks from $25,000 to $1.5M USD, inquire only. Media credit until IO. Modelled volumes, no guarantees.",
   );
   const avail = useAvailability();
   const price = priceLabels(avail);
   const [seatEx, premLo, premHi] = MEDIA_KIT_EXAMPLES as [ReturnType<typeof kitExample>, ReturnType<typeof kitExample>, ReturnType<typeof kitExample>];
   const prem = MEDIA_KIT_OFFERS.premium;
   const agencySeat = agencyCash(MEDIA_KIT_OFFERS.seat.spendUsd);
+  /** Cents shown when present: 15% off $490 CAD reads $416.50 CAD. */
+  const usd2 = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   const agencyPrem = agencyCash(prem.spendLo);
   const cpm = `~$${MEDIA_KIT_CPM.lo}–${MEDIA_KIT_CPM.hi} CPM`;
 
@@ -369,8 +371,8 @@ export default function BrMediaKit() {
         <div className="mt-3 divide-y divide-border border-y border-border text-sm" data-testid="mk-math">
           {MEDIA_KIT_EXAMPLES.map((e) => (
             <div key={e.spend} className="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-0.5 py-3 sm:grid-cols-[9rem_1fr_auto]">
-              <span className="font-semibold">You prepay {usdK(e.spend)} USD</span>
-              <span className="text-right text-foreground/80 sm:text-left"><strong>{usd(e.credit)} USD</strong> media credit</span>
+              <span className="font-semibold" data-currency-fixed>You prepay {usdK(e.spend)} {e.spend === MEDIA_KIT_OFFERS.seat.spendUsd ? "CAD" : "USD"}</span>
+              <span className="text-right text-foreground/80 sm:text-left" data-currency-fixed><strong>{usd(e.credit)} {e.spend === MEDIA_KIT_OFFERS.seat.spendUsd ? "CAD" : "USD"}</strong> media credit</span>
               <span className="col-span-2 text-muted-foreground sm:col-span-1 sm:text-right">
                 <EstimateTag /> at ${MEDIA_KIT_CPM.lo}–{MEDIA_KIT_CPM.hi} CPM ≈ {impr(e.imprLo)}–{impr(e.imprHi)} impressions
               </span>
@@ -378,7 +380,7 @@ export default function BrMediaKit() {
           ))}
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          All prices in USD. Effective {cpm} and every impression figure above are modelled estimates, not a guarantee. Impressions = credit ÷ CPM × 1,000. Final rate, currency and term are set on your IO. Premium is inquire-only.
+          The $190 look and $490 placement are priced in CAD; blocks are in USD. Effective {cpm} and every impression figure above are modelled estimates, not a guarantee. Impressions = credit ÷ CPM × 1,000. Final rate, currency and term are set on your IO. Premium is inquire-only.
         </p>
         <p className="mt-2 text-xs font-semibold text-foreground/70" data-testid="mk-modelled-footer">{MODELLED_FOOTER}</p>
       </Block>
@@ -416,7 +418,7 @@ export default function BrMediaKit() {
           <div className="self-start border border-foreground/20 bg-white p-5" data-testid="mk-agency">
             <p className="text-sm text-foreground/80">Bring a brand into the network. Agencies buy at a standard written {AGENCY_CASH_PCT}% discount off the published rate card. You set your own resale price and handle your own client disclosure. Direct buyers pay the rate card. We do not undercut an agency&apos;s client.</p>
             <p className="mt-3 text-sm" data-currency-fixed>
-              <span className="text-muted-foreground">Illustrative example, in USD:</span> on a ${MEDIA_KIT_OFFERS.seat.spendUsd} USD reserve the agency pays <strong>{usd(MEDIA_KIT_OFFERS.seat.spendUsd - agencySeat)} USD</strong>; on a {usdK(prem.spendLo)} USD premium slot, <strong>{usd(prem.spendLo - agencyPrem)} USD</strong>. What you charge the client is yours.
+              <span className="text-muted-foreground">Illustrative example:</span> on a ${MEDIA_KIT_OFFERS.seat.spendUsd} CAD reserve the agency pays <strong>{usd2(MEDIA_KIT_OFFERS.seat.spendUsd - agencySeat)} CAD</strong>; on a {usdK(prem.spendLo)} USD premium slot, <strong>{usd(prem.spendLo - agencyPrem)} USD</strong>. What you charge the client is yours.
             </p>
           </div>
           <div data-testid="mk-rules">

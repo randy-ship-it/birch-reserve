@@ -51,13 +51,13 @@ export function createAgentRouter(deps: { createSession?: CreateSession; log?: (
         company: str(body.brand, 160) || undefined,
         website: str(body.website, 200) || undefined,
         path: "/v1/agent/checkout",
-        meta: { offer: offer.offer_key, agent: str(body.agent, 120) || undefined, checkout_open: false, amount: offer.price_usd, currency: "usd", channel: "ai_agent" },
+        meta: { offer: offer.offer_key, agent: str(body.agent, 120) || undefined, checkout_open: false, amount: offer.price_cad, currency: "cad", channel: "ai_agent" },
       });
       stored = friday.status;
     } catch (err) {
       log("agent checkout intake failed", err);
     }
-    res.status(202).json({ status: "held", offer: offer.offer_key, amount: offer.price_usd, currency: "usd", human_checkout: offer.human_checkout, message: `Agent checkout is on hold. Request recorded; we'll reply from ${HANDOFF_EMAIL}. No charge was made. The buyer can pay now at human_checkout.`, stored });
+    res.status(202).json({ status: "held", offer: offer.offer_key, amount: offer.price_cad, currency: "cad", human_checkout: offer.human_checkout, message: `Agent checkout is on hold. Request recorded; we'll reply from ${HANDOFF_EMAIL}. No charge was made. The buyer can pay now at human_checkout.`, stored });
   });
 
   return router;
