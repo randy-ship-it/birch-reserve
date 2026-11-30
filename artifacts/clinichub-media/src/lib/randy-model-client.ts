@@ -172,7 +172,7 @@ async function stubRandyReply(
 
   if (/\b(190|490|hold|reserve|seat|price|pricing|buy|checkout)\b/i.test(lastUser?.content ?? "")) {
     return {
-      text: "Start with a $490 CAD category placement (100% media credit until the IO) or take a $190 CAD 7-day look at https://birchreserve.net/buycalc. The look and the category placement are priced in CAD for every buyer. Want to pay there or keep going here?",
+      text: "Start with a $490 CAD category placement (100% media credit until the IO) or take a $190 CAD 7-day look at https://birchreserve.net/buycalc. Want to pay there or keep going here?",
       source: "stub",
       offerHandoff: true,
     };

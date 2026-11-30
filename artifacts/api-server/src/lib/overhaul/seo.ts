@@ -124,7 +124,7 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   },
 };
 
-/** The two public offers (media kit, Nov 2026): CAD for every buyer (Randy, Nov 29 2026), card checkout on the Stripe-hosted /buycalc page. */
+/** The two public offers (media kit, Nov 2026): CAD base, USD for US buyers (Randy, Nov 30 2026), card checkout on the Stripe-hosted /buycalc page. */
 export function buyersOffersJsonLd(): Record<string, unknown>[] {
   return [
     { sku: "hold-190", name: "7-day category look", price: 190, description: "Hold your category for 7 days. Converts in full to the $490 CAD category placement within 7 days, or refunded. Does not lock in a slot." },
@@ -222,12 +222,12 @@ export function llmsTxt(): string {
     "",
     `> ${POSITIONING} ${POSITIONING_FOLLOW}`,
     "",
-    `Display space inside private health and wellness clinic layers, on four placements: ${PLACEMENT_LABELS.join(", ")}. The 7-day look and the category placement are priced in CAD for every buyer; blocks are quoted in USD.`,
+    `Display space inside private health and wellness clinic layers, on four placements: ${PLACEMENT_LABELS.join(", ")}. The 7-day look and the category placement are $190 / $490 CAD, or $133 / $344 USD for US buyers; blocks are quoted in USD.`,
     "",
     "## Offers (same as the media kit)",
     "Prepay your category. Not an open auction.",
-    "- hold-190 · $190 CAD (every buyer) · 7-day category look · converts in full to the $490 CAD category placement within 7 days, or refunded · does not lock in a slot · pay: https://birchreserve.net/buycalc?sku=hold-190",
-    "- reserve-490 · $490 CAD (every buyer) · category placement · media credit, fully refundable until 14 days before the launch date on the IO, usable for 12 months · pay: https://birchreserve.net/buycalc?sku=reserve-490",
+    "- hold-190 · $190 CAD ($133 USD for US buyers) · 7-day category look · converts in full to the $490 CAD category placement within 7 days, or refunded · does not lock in a slot · pay: https://birchreserve.net/buycalc?sku=hold-190",
+    "- reserve-490 · $490 CAD ($344 USD for US buyers) · category placement · media credit, fully refundable until 14 days before the launch date on the IO, usable for 12 months · pay: https://birchreserve.net/buycalc?sku=reserve-490",
     "- starter-placement-1900-cad · $1,900 CAD · starter placement · holds a $5K–$50K CAD dedicated package in one category pending the IO · package rate set on the IO, at or below the rate card · all $1,900 counts toward it · refunded if you are bumped by another advertiser before you have finalized payment, and refundable until 14 days before the IO launch date · nothing runs before a signed IO · pay: https://birchreserve.net/starter · terms: https://birchreserve.net/terms#exclusive",
     "- starter-placement-1900-usd · $1,900 USD · starter placement (visitors outside Canada; Canada sees the CAD line above) · holds a $5K–$50K USD dedicated package in one category pending the IO · package rate set on the IO, at or below the rate card · all $1,900 counts toward it · refunded if you are bumped by another advertiser before you have finalized payment, and refundable until 14 days before the IO launch date · nothing runs before a signed IO · pay: https://birchreserve.net/starter · terms: https://birchreserve.net/terms#exclusive",
     "- Premium slots (larger share, priority placement, area placements): inquire-only · https://birchreserve.net/media-kit#premium",

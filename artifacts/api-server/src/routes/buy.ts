@@ -27,7 +27,7 @@ import { logger } from "../lib/logger";
 import { coarseRegion, recordPulse } from "../lib/activityPulse";
 import { isReserveCheckoutConfigured } from "../lib/checkoutState";
 import { decideCurrency, pageCurrency } from "../lib/currency";
-import { offerCurrency, parseReserveCurrency, type ReserveCurrency } from "../lib/reserveOffers";
+import { localizeReservePriceCopy, offerCurrency, parseReserveCurrency, type ReserveCurrency } from "../lib/reserveOffers";
 import { currencyHref, currencyToggleHtml, PRICE_LADDER_CSS } from "../lib/priceLadder";
 
 const router: IRouter = Router();
@@ -192,7 +192,7 @@ router.post("/v1/buy/order", express.json({ limit: "16kb" }), async (req, res): 
     logger.warn({ err }, "buy sales alert failed"),
   );
   // Charge the currency the page showed (sent by the page), else the visitor's geo currency.
-  // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026); the Starter keeps the visitor's currency.
+  // Every plan charges the currency the page showed (look/placement: C$190 / C$490 or US$133 / US$344).
   const currency: ReserveCurrency = offerCurrency({ sku: plan!.key }, parseReserveCurrency(body.currency) ?? decideCurrency(req).currency);
   if (plan!.pay === "reserve") {
     void sendIntake({
@@ -434,7 +434,8 @@ router.get(["/buy", "/buy/"], (req, res): void => {
     res.setHeader("Referrer-Policy", "no-referrer");
   } else res.setHeader("Cache-Control", "private, no-cache");
   const currency = pageCurrency(req, res).currency;
-  res.type("html").send(renderBuyPage({ checkoutLive: isReserveCheckoutConfigured(), plan: req.query.plan, prefill, currency, query: req.query as Record<string, unknown> }));
+  // Static copy ("The $490 category placement…") follows the page currency too: C$490 or US$344.
+  res.type("html").send(localizeReservePriceCopy(renderBuyPage({ checkoutLive: isReserveCheckoutConfigured(), plan: req.query.plan, prefill, currency, query: req.query as Record<string, unknown> }), currency));
 });
 
 export default router;

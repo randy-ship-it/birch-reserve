@@ -1,13 +1,13 @@
 /**
- * Visitor currency for the public prices: CAD for Canada, USD elsewhere, switchable.
+ * Visitor currency for the public prices: USD for the US, CAD for Canada and everyone else, switchable.
  *
  * The server decides (GET /api/currency: ?currency, then the br_currency
- * cookie, then Canada -> CAD, else USD). A visible toggle lets anyone switch;
+ * cookie, then US -> USD, Canada -> CAD, else CAD; no country -> browser locale). A visible toggle lets anyone switch;
  * the choice is saved in a cookie and localStorage so no one is stuck.
  * The currency a visitor sees is sent with the checkout request, so the page
  * and the Stripe page always agree.
  */
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 
 export type Currency = "usd" | "cad";
 /**
@@ -20,18 +20,27 @@ export const CURRENCY_COOKIE = "br_currency";
 
 type Prices = Record<string, Record<Currency, number>>;
 
-/** Fallback only. The live numbers come from the server (single source of truth). */
+/**
+ * Fallback only. The live numbers come from the server (single source of truth: api-server reserveOffers
+ * PUBLIC_CAD_AMOUNT_CENTS / PUBLIC_USD_AMOUNT_CENTS). CAD is the base price; USD is CAD / FXUSDCAD 1.4247
+ * (Bank of Canada, Nov 27 2026) rounded to whole dollars (Randy, Nov 30 2026).
+ */
 const DEFAULT_PRICES: Prices = {
-  "hold-190": { usd: 190, cad: 190 },
-  "reserve-490": { usd: 490, cad: 490 },
+  "hold-190": { usd: 133, cad: 190 },
+  "reserve-490": { usd: 344, cad: 490 },
 };
 
-/**
- * Randy, Nov 29 2026 10:05 PM ET: "charge $190 and $490 CAD at checkout" for every buyer. The 7-day look and the
- * category placement price, label and charge in CAD whatever the visitor's currency; the visitor's currency still
- * decides every other price (the Starter, sponsor packs, blocks).
- */
-export const CAD_ONLY_SKUS: ReadonlySet<string> = new Set(["hold-190", "reserve-490"]);
+/** The look and the category placement: CAD base with a fixed USD price. Copy names them by their CAD amount. */
+export const FX_PRICED_SKUS: ReadonlyArray<readonly [sku: string, cadAmount: number]> = [
+  ["hold-190", 190],
+  ["reserve-490", 490],
+];
+
+/** No server answer about the country (local dev, missing header): a US browser locale picks USD, else CAD. */
+export function localeCurrency(languages: readonly string[] | undefined): Currency {
+  const first = (languages ?? []).find((l) => typeof l === "string" && l.length > 0) ?? "";
+  return /-US$/i.test(first) ? "usd" : "cad";
+}
 
 export function parseCurrency(value: unknown): Currency | null {
   const v = typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -64,7 +73,7 @@ function persist(currency: Currency): void {
 }
 
 type State = { currency: Currency; prices: Prices };
-let state: State = { currency: "usd", prices: DEFAULT_PRICES };
+let state: State = { currency: "cad", prices: DEFAULT_PRICES };
 let started = false;
 const listeners = new Set<() => void>();
 
@@ -88,15 +97,17 @@ function start(): void {
     .then((r) => (r.ok ? r.json() : null))
     .then((data: unknown) => {
       if (!data || typeof data !== "object") return;
-      const d = data as { currency?: unknown; prices?: Record<string, Record<string, { dueToday?: number }>> };
+      const d = data as { currency?: unknown; country?: unknown; source?: unknown; prices?: Record<string, Record<string, { dueToday?: number }>> };
       const prices: Prices = { ...state.prices };
       for (const [sku, byCurrency] of Object.entries(d.prices ?? {})) {
         const usd = byCurrency?.["usd"]?.dueToday;
         const cad = byCurrency?.["cad"]?.dueToday;
-        if (typeof usd === "number") prices[sku] = { usd, cad: typeof cad === "number" ? cad : usd };
+        if (typeof usd === "number" && typeof cad === "number") prices[sku] = { usd, cad };
       }
-      // A saved choice wins over geography; otherwise take the server's decision.
-      const next = readStored() ?? parseCurrency(d.currency) ?? state.currency;
+      // A saved choice wins over geography; then the server's country decision; with no country, the browser locale.
+      const noCountry = d.source === "default" && !d.country;
+      const fromServer = noCountry ? localeCurrency(typeof navigator === "undefined" ? undefined : navigator.languages) : parseCurrency(d.currency);
+      const next = readStored() ?? fromServer ?? state.currency;
       emit({ currency: next, prices });
     })
     .catch(() => undefined);
@@ -126,50 +137,36 @@ export function useCurrency(): { currency: Currency; setCurrency: (c: Currency) 
 }
 
 export function priceFor(sku: string, currency: Currency, prices: Prices = state.prices): number {
-  const cur: Currency = CAD_ONLY_SKUS.has(sku) ? "cad" : currency;
-  return (prices[sku] ?? DEFAULT_PRICES[sku] ?? DEFAULT_PRICES["reserve-490"]!)[cur];
+  return (prices[sku] ?? DEFAULT_PRICES[sku] ?? DEFAULT_PRICES["reserve-490"]!)[currency];
 }
 
-/** "$190 CAD" / "$490 CAD" for every visitor (the look and the category placement are CAD-only). */
+/** "$190 CAD" / "$133 USD": the exact label, in the visitor's currency. */
 export function priceLabel(sku: string, currency: Currency, prices?: Prices): string {
-  const cur: Currency = CAD_ONLY_SKUS.has(sku) ? "cad" : currency;
-  return `$${priceFor(sku, cur, prices).toLocaleString("en-US")} ${cur.toUpperCase()}`;
+  return `$${priceFor(sku, currency, prices).toLocaleString("en-US")} ${currency.toUpperCase()}`;
 }
 
 /**
- * Rewrite hard-coded USD price copy for the visitor's currency. "$490 USD" and a
- * bare "$490" become the CAD seat price; "$190" likewise. USD copy is unchanged.
+ * Rewrite look/placement price copy for the visitor's currency. Copy states the CAD base ("$190 CAD",
+ * "$490", "$490 USD" in older strings); each form becomes the label in the visitor's currency
+ * ("$190 CAD" or "$133 USD"). No other amount is touched. Safe to run twice.
  */
 export function localizePrices(text: string, currency: Currency, prices: Prices = state.prices): string {
-  // Nov 29 2026: the look and the category placement read CAD for every visitor, so both currencies get the CAD labels.
-  void currency;
   let out = text;
-  for (const [sku, usd] of [["hold-190", 190], ["reserve-490", 490]] as const) {
+  for (const [sku, cad] of FX_PRICED_SKUS) {
     const label = priceLabel(sku, currency, prices);
-    out = out.split(`$${usd} USD`).join(label);
-    // "(?! CAD)": an amount already labelled CAD is left alone.
-    out = out.replace(new RegExp(`\\$${usd}(?![0-9,]|\\.[0-9]| CAD)`, "g"), label);
+    out = out.replace(new RegExp(`\\$${cad}(?![0-9,]|\\.[0-9])(?:\\s?(?:USD|CAD)\\b)?`, "g"), label);
   }
   return out;
 }
 
-/**
- * BR-89 (Randy, Nov 29 2026): the homepage order desk shows every price in CAD with the same numbers
- * ($190, $490, $1,900 become $190 CAD, $490 CAD, $1,900 CAD). Amounts are unchanged; only the label moves.
- */
-export const CadSameNumbersContext = createContext(false);
-
-export function cadSameNumbers(text: string): string {
-  return text
-    .replace(/\$(190|490|1,900)(?:\s?USD)(?![A-Z])/g, "$$$1 CAD")
-    .replace(/\$(190|490|1,900)(?![0-9,]|\.[0-9]| CAD| USD)/g, "$$$1 CAD");
+/** "Prices in CAD" / "Prices in USD" for the visitor's currency. */
+export function pricesInLabel(currency: Currency): string {
+  return `Prices in ${currency.toUpperCase()}`;
 }
 
 /** Hook form: `const t = usePriceText(); t("Reserve — $490")`. */
 export function usePriceText(): (text: string) => string {
   const { currency, prices } = useCurrency();
-  const cad = useContext(CadSameNumbersContext);
-  if (cad) return cadSameNumbers;
   return (text: string) => localizePrices(text, currency, prices);
 }
 

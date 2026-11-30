@@ -13,7 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import { ArrowRight, BookOpen, Building2, ChevronDown, FileText, Handshake, LayoutGrid, Package, Sparkles, Store, Users } from "lucide-react";
 import { DoorRoute } from "@/components/br/door-route";
 import { FounderNote } from "@/components/br/prime-hero";
-import { CadSameNumbersContext, priceFor } from "@/lib/currency";
+import { priceLabel, pricesInLabel, useCurrency } from "@/lib/currency";
 import { MediaKitPdfLink, ProofStrip, SalesContact, TRUST_FAQ, TrustBand, TrustFaq } from "@/components/br/trust";
 import { HowWeGotHere } from "@/components/br/how-we-got-here";
 import { TrackRecord } from "@/components/br/track-record";
@@ -87,8 +87,10 @@ function Expand({ title, sub, children, testId, open = false }: { title: string;
 export default function BrHome() {
   useAttention({ audience: "[data-testid=home-stats]", hubs: "#proof-live", ladder: "[data-testid=home-offer-stairs]", street: "[data-testid=home-street-team]", details: "#more", end: "[data-testid=home-close]" });
   usePageMeta("Birch Reserve | Display space across private health & wellness clinic layers", "Put your brand in post-purchase moments and inside health and wellness member clinic layers: ~128MM modelled page views a month (estimate), 200+ retail locations (500+ soon) with 1MM+ captive recovery consumers, and 1MM+ consumers now through our provider network and Street Team, expanding to an estimated 3MM+ in 2027. Get a free Monetization Kit. Prices in USD; figures are modelled estimates from listed partners: reach and audience, not delivered impressions.");
-  // BR-89 (Randy, Nov 29 2026): homepage prices are CAD with the same numbers.
-  const price = { look: `$${priceFor("hold-190", "usd")} CAD`, seat: `$${priceFor("reserve-490", "usd")} CAD` };
+  // Prices follow the visitor's currency (Randy, Nov 30 2026): C$190 / C$490 or US$133 / US$344.
+  const { currency, prices } = useCurrency();
+  const code = currency.toUpperCase();
+  const price = { look: priceLabel("hold-190", currency, prices), seat: priceLabel("reserve-490", currency, prices) };
   // Phones: the floating chat + voice buttons stay out of the hero preview until the visitor scrolls past it.
   useEffect(() => {
     // BR-89: the order desk is the first screen now, so it counts as the hero too.
@@ -118,7 +120,7 @@ export default function BrHome() {
     return () => window.removeEventListener("hashchange", openHash);
   }, []);
   return (
-    <CadSameNumbersContext.Provider value={true}>
+    <>
     <div className="w-full overflow-x-hidden bg-[#FAF8F3]" data-testid="br-home">
       <JsonLd
         data={{
@@ -135,7 +137,7 @@ export default function BrHome() {
       />
 
       <style>{`@media (max-width: 767px){html.br-hero-in-view .birch-dock-squirrel{visibility:hidden!important;pointer-events:none!important}html.br-hero-in-view [data-testid=sticky-kit-cta]{display:none!important}}`}</style>
-      {/* 1. Order desk (BR-89, Randy Nov 29 2026): pick a placement and order it, right at the top. Prices in CAD, same numbers. */}
+      {/* 1. Order desk (BR-89, Randy Nov 29 2026): pick a placement and order it, right at the top. Prices follow the CAD/USD switch. */}
       <section className="border-b border-[#0b1f3a]/10" id="order" data-testid="home-order-desk">
         {/* Mobile first screen (Randy, Nov 21 2:26 PM): one slim line of real recent activity above the headline. In flow, never over the desk. */}
         <div className="container mx-auto min-h-[5.25rem] max-w-6xl px-4 pt-3 md:hidden" data-testid="home-pulse-slim"><ActivityPulse mode="inline" slim /></div>
@@ -147,7 +149,7 @@ export default function BrHome() {
             </div>
             <div className="md:pb-2">
               <p className="max-w-[26rem] text-[15px] leading-relaxed text-foreground/70 md:text-base" data-testid="home-desk-sub">Premium placements inside private clinic layers: after checkout, on a plan or at a booking. Not in a feed.</p>
-              <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.18em] text-foreground/50" data-testid="home-desk-currency">Prices in CAD</p>
+              <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.18em] text-foreground/50" data-testid="home-desk-currency">{pricesInLabel(currency)}</p>
             </div>
           </div>
           <div className="mt-6 md:mt-10"><OrderDesk /><OrderAfter /></div>
@@ -161,7 +163,7 @@ export default function BrHome() {
           <details className="group mt-5 border-t border-[#0b1f3a]/10" data-testid="home-desk-blocks">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 pt-2 text-[13px] font-semibold text-[#0b1f3a] [&::-webkit-details-marker]:hidden">Bigger plans and agencies<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
             <div className="grid gap-4 pb-2 pt-2 md:grid-cols-2">
-              <p className="text-[14px] leading-relaxed text-foreground/70">Premium blocks run from $25,000 to $1.5M CAD, by inquiry or offer. Nothing runs until an insertion order names the clinic layer.</p>
+              <p className="text-[14px] leading-relaxed text-foreground/70">Premium blocks run from $25,000 to $1.5M {code}, by inquiry or offer. Nothing runs until an insertion order names the clinic layer.</p>
               {/* Agencies get their own door (Randy, Nov 24 2026 12:57 PM ET, t543u). */}
               <a href="/agencies?ref=home_strip" data-testid="home-strip-agencies" onClick={() => trackAttn("strip.agencies")} className="group/a block text-[14px] leading-relaxed text-foreground/70">
                 <span className="font-semibold text-[#0b1f3a]">For agencies &amp; brokers:</span> a standard 15% agency commission off the gross rate card. You set the resale price. We do not undercut your clients. <span className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover/a:decoration-[#0b1f3a]">See agency terms →</span>
@@ -259,7 +261,7 @@ export default function BrHome() {
               </div>
               <div className="rounded-xl p-4 text-white" style={{ background: NAVY }}>
                 <p className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-lime-300">Premium slots · the main event</p>
-                <p className="mt-1 font-display text-2xl" data-currency-fixed>Blocks from $25,000 to $1.5M CAD</p>
+                <p className="mt-1 font-display text-2xl" data-currency-fixed>Blocks from $25,000 to $1.5M {code}</p>
                 <p className="mt-1 text-[11px] font-bold uppercase tracking-[0.18em] text-lime-300">Inquire only</p>
                 <p className="mt-2 text-sm text-white/75">A larger display share and priority placement. No card purchase: we write the insertion order.</p>
                 <a href="/media-kit#premium" data-testid="home-cta-premium" className="mt-4 inline-flex h-11 items-center gap-1.5 rounded-full bg-lime-300 px-5 text-sm font-bold text-[#0b1f3a] hover:bg-white">Inquire about premium <ArrowRight className="size-4" aria-hidden /></a>
@@ -319,7 +321,7 @@ export default function BrHome() {
           <div className="flex flex-wrap items-center gap-3 pt-6">
             <a href="/terms" className="inline-flex items-center gap-1 text-sm text-foreground/60 underline underline-offset-4"><FileText className="size-4" aria-hidden />Terms</a>
           </div>
-          <p className="text-[12px] text-foreground/50">Prices in CAD. Audience and reach figures are modelled estimates from listed partners, not measured delivery.</p>
+          <p className="text-[12px] text-foreground/50" data-testid="home-foot-currency">{pricesInLabel(currency)}. Audience and reach figures are modelled estimates from listed partners, not measured delivery.</p>
         </div>
       </section>
 
@@ -333,6 +335,6 @@ export default function BrHome() {
 
       <JsonLd data={{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [...TRUST_FAQ, ...FAQ].map((it) => ({ "@type": "Question", name: it.q, acceptedAnswer: { "@type": "Answer", text: it.a } })) }} />
     </div>
-    </CadSameNumbersContext.Provider>
+    </>
   );
 }

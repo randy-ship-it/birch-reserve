@@ -263,7 +263,7 @@ test("buycalc HTML is one short, clean buy path with broad network copy and no p
   const live = renderBuycalcHtml({ seatsOpen: 3, seatsTotal: 8, sku: "reserve-490", checkoutLive: true });
   assert.match(live, /Continue to secure checkout · \$490 CAD/);
   const cad = renderBuycalcHtml({ seatsOpen: 3, seatsTotal: 8, sku: "reserve-490", currency: "cad" });
-  assert.match(cad, /\$690 CAD/);
+  assert.match(cad, /one category seat is still \$490 CAD/);
   assert.match(cad, /\$270 CAD/);
   assert.doesNotMatch(cad, /\$490|\$190/);
 });
@@ -391,14 +391,14 @@ function homeOffer(html: string): { price: string; priceCurrency: string } {
   return { price: o.price, priceCurrency: o.priceCurrency };
 }
 
-test("GET / serves the Offer JSON-LD in CAD for every visitor (Randy, Nov 29 2026) (Canada, CAD cookie and ?currency=cad too)", async () => {
+test("GET / serves the Offer JSON-LD and shell copy in the visitor's currency (Randy, Nov 30 2026): US USD, else CAD; cookie and ?currency win", async () => {
   const cases: Array<[string, Record<string, string>, string, string]> = [
     ["/", { "x-vercel-ip-country": "CA" }, "490", "CAD"],
-    ["/", { "x-vercel-ip-country": "US" }, "490", "CAD"],
+    ["/", { "x-vercel-ip-country": "US" }, "344", "USD"],
     ["/", {}, "490", "CAD"],
     ["/?currency=cad", { "x-vercel-ip-country": "US" }, "490", "CAD"],
-    ["/", { "x-vercel-ip-country": "CA", cookie: "br_currency=cad" }, "490", "CAD"],
-    ["/?currency=usd", { "x-vercel-ip-country": "CA" }, "490", "CAD"],
+    ["/", { "x-vercel-ip-country": "US", cookie: "br_currency=cad" }, "490", "CAD"],
+    ["/?currency=usd", { "x-vercel-ip-country": "CA" }, "344", "USD"],
   ];
   for (const [path, headers, price, cur] of cases) {
     const res = await fetch(`${origin}${path}`, { headers });
@@ -409,6 +409,9 @@ test("GET / serves the Offer JSON-LD in CAD for every visitor (Randy, Nov 29 202
     assert.equal(offer.price, price, `${path} ${JSON.stringify(headers)}`);
     assert.equal(offer.priceCurrency, cur);
     assert.doesNotMatch(html, /early placement/i);
+    // The no-JS shell never mixes currencies.
+    assert.match(html, new RegExp(`Prices in ${cur}`));
+    assert.doesNotMatch(html, cur === "USD" ? /\$190 CAD|\$490 CAD|Prices in CAD|Priced in/ : /\$133 USD|\$344 USD|Prices in USD|Priced in/);
   }
 });
 
@@ -433,13 +436,14 @@ test("the volume-bonus draft renders only with the draft flag, in the page curre
   assert.match(cad, /\$2,100 CAD/);
   assert.match(cad, /\$2,205 CAD/);
   assert.match(cad, /\$9,660 CAD/);
-  assert.match(cad, /\$690 CAD/);
+  assert.match(cad, /one category seat is still \$490 CAD/);
   assert.match(cad, /<meta name="robots" content="noindex">/);
   const usd = renderBuycalcHtml({ seatsOpen: 8, seatsTotal: 8, currency: "usd", draftBonus: true });
   assert.match(usd, /\$1,575 USD/);
   assert.match(usd, /\$6,900 USD/);
   assert.match(usd, /13\.0%/);
-  assert.match(usd, /\$490 CAD/);
+  assert.match(usd, /one category seat is still \$344 USD/);
+  assert.doesNotMatch(usd, /\$490 CAD|\$190 CAD|\$490 USD/);
 });
 
 test("GET /for/rad-roller is a public noindex shell and is not in the sitemap", async () => {

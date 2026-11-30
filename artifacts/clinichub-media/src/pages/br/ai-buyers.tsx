@@ -8,7 +8,7 @@ import { buyersOffersJsonLd } from "../../../../api-server/src/lib/overhaul/seo"
 /**
  * /buyers (and legacy /ai-buyers): for human media buyers and agencies first
  * (Randy, Nov 17 2026). Same offer as the media kit: a $190 CAD 7-day look or a
- * $490 CAD category placement, paid on a Stripe-hosted page. CAD for every buyer.
+ * $490 CAD category placement, paid on a Stripe-hosted page. US buyers pay $133 / $344 USD.
  * Agent/API material is a small secondary section at the bottom.
  */
 
@@ -120,7 +120,7 @@ export default function BrAiBuyers() {
       <Section>
         <Faq
           items={[
-            { q: "What currency do you charge in?", a: "USD for every buyer, including Canadian brands: $190 CAD for the 7-day look and $490 CAD for the category placement." },
+            { q: "What currency do you charge in?", a: "CAD for Canada and everywhere outside the US, USD for US visitors. Use the CAD/USD switch at the top of the page; the currency you see is the currency you are charged." },
             { q: "Which clinic layers are live?", a: `${hubs}. More clinic layers launch over time, and placements are curated as each one goes live.` },
             { q: "Are the view numbers real?", a: "Volumes in the media kit are modelled estimates, labelled as such. There are no impression, reach, click or sales guarantees." },
             { q: "What happens after I pay?", a: "Your payment is media credit. We send an insertion order naming the clinic layer and placement, and nothing runs until you approve it." },

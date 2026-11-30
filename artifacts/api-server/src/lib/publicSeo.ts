@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OVERHAUL_OG_IMAGE, OVERHAUL_ROUTES } from "./overhaul/seo";
-import { PUBLIC_RESERVE_OFFERS, offerAmountCents, offerCurrency } from "./reserveOffers";
+import { PUBLIC_RESERVE_OFFERS, localizeReservePriceCopy, offerAmountCents, offerCurrency } from "./reserveOffers";
 import type { ReserveCurrency } from "./reserveOffers";
 import { mdAlternateLink } from "./aiMarkdown";
 
@@ -357,6 +357,15 @@ export function homeOfferJsonLd(currency: ReserveCurrency): string {
     ],
   };
   return JSON.stringify(data).replaceAll("<", "\\u003c");
+}
+
+/**
+ * Shell copy in the visitor's currency: the look/placement prices ("$190 CAD" -> "$133 USD") and the
+ * "Prices in CAD" line follow the same decision as the toggle, so the no-JS shell never mixes currencies.
+ */
+export function withLocalizedPriceCopy(html: string, currency: ReserveCurrency): string {
+  const cur = currency.toUpperCase();
+  return localizeReservePriceCopy(html, currency).replace(/\bPrice[sd] in (?:USD|CAD)\b/g, `Prices in ${cur}`);
 }
 
 export function withLocalizedOffer(html: string, currency: ReserveCurrency): string {

@@ -52,6 +52,7 @@ import {
   RESERVE_CURRENCY,
   localizeReservePriceCopy,
   offerAmountCents,
+  PUBLIC_FX,
   offerPriceLabel,
   offerScope,
   parseReserveCurrency,
@@ -570,10 +571,11 @@ router.get("/llms.txt", (_req, res) => {
 router.get("/v1/catalog.json", (_req, res) => {
   res.json({
     catalog_version: "2026-09-24",
-    // Randy, Nov 29 2026: the look and the category placement are priced and charged in CAD for every buyer.
+    // CAD is the base price (Randy, Nov 29 2026); USD is the fixed equivalent at fx (Randy, Nov 30 2026).
     currency: "CAD",
-    currencies: ["CAD"],
-    currency_note: "Priced in CAD for every buyer. amount_cents and due_today are CAD.",
+    currencies: ["CAD", "USD"],
+    currency_note: "amount_cents and due_today are CAD (base price). prices.USD is the USD price; pass currency usd or cad to /v1/checkout and you are charged exactly that amount.",
+    fx: publicFxJson(),
     default_sku: DEFAULT_RESERVE_OFFER.sku,
     inventory_model: "shared_reserve_pool",
     offers: PUBLIC_RESERVE_OFFERS.map((offer) => ({
@@ -581,10 +583,10 @@ router.get("/v1/catalog.json", (_req, res) => {
       sku: offer.sku,
       name: offer.name,
       offer_type: offer.offerType,
-      amount_cents: offer.amountCents,
-      due_today: offer.dueTodayUsd,
+      amount_cents: offerAmountCents(offer, "cad"),
+      due_today: offerAmountCents(offer, "cad") / 100,
       prices: priceTable(offer),
-      media_credit_cents: offer.amountCents,
+      media_credit_cents: offerAmountCents(offer, "cad"),
       scope: offer.scope,
       best_for: offer.bestFor,
       requires_insertion_order: true,
@@ -639,11 +641,23 @@ function catalogExclusiveOffer() {
   };
 }
 
+/** The fixed exchange rate behind the USD prices, for feeds. */
+function publicFxJson() {
+  return {
+    pair: PUBLIC_FX.pair,
+    rate: PUBLIC_FX.rate,
+    rate_date: PUBLIC_FX.date,
+    source: PUBLIC_FX.source,
+    base_currency: "CAD",
+    method: "USD = CAD / rate, rounded to whole dollars",
+  };
+}
+
 /** Exact due-today price in every payable currency for one public SKU. */
 function priceTable(offer: PublicReserveOffer) {
-  // CAD only: the look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
+  // CAD base and the fixed USD equivalent (PUBLIC_FX): exactly what /v1/checkout charges in each currency.
   return Object.fromEntries(
-    (["cad"] as const).map((c) => [
+    (["cad", "usd"] as const).map((c) => [
       c.toUpperCase(),
       {
         amount_cents: offerAmountCents(offer, c),
@@ -669,6 +683,7 @@ async function sendAvailabilityJson(
     prices: Object.fromEntries(
       PUBLIC_RESERVE_OFFERS.map((offer) => [offer.sku, priceTable(offer)]),
     ),
+    fx: publicFxJson(),
     default_sku: DEFAULT_RESERVE_OFFER.sku,
     skus: PUBLIC_RESERVE_OFFERS.map((offer) => offer.sku),
     inventory_model: "shared_reserve_pool",
@@ -697,7 +712,7 @@ router.get("/v1/availability.json", async (req, res): Promise<void> => {
 });
 
 // Which currency this visitor sees. The site calls this once on load.
-// Order: ?currency, then the br_currency cookie, then Canada -> CAD, else USD.
+// Order: ?currency, then the br_currency cookie, then US -> USD, Canada -> CAD, else CAD.
 router.get("/api/currency", (req, res): void => {
   const decision = decideCurrency(req);
   res.setHeader("Cache-Control", "private, no-store");
@@ -706,6 +721,7 @@ router.get("/api/currency", (req, res): void => {
     currency: decision.currency,
     country: decision.country,
     source: decision.source,
+    fx: publicFxJson(),
     prices: Object.fromEntries(
       PUBLIC_RESERVE_OFFERS.map((offer) => [
         offer.sku,
@@ -794,12 +810,12 @@ async function handleMachineCheckout(
     body.category === undefined
       ? undefined
       : BUYCALC_CATEGORIES.find((c) => c.slug === body.category);
-  // Omitted currency: geo default (x-vercel-ip-country CA -> CAD, else USD). An explicit
+  // Omitted currency: geo default (US -> USD, else CAD). An explicit
   // currency always wins; an unsupported explicit value still falls back to USD (and is
   // rejected below as invalid input).
   const requestedCurrency =
     body.currency === undefined ? decideCurrency(req).currency : parseReserveCurrency(body.currency);
-  // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
+  // Charged in exactly the requested currency: C$190 / C$490 or US$133 / US$344.
   const currency: ReserveCurrency = offer && requestedCurrency ? offerCurrency(offer, requestedCurrency) : requestedCurrency ?? RESERVE_CURRENCY;
   const amountCents = offer ? offerAmountCents(offer, currency) : 0;
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -2367,7 +2383,7 @@ function currencyToggleHtml(
     return `<a href="/buycalc?${params.toString()}#reserve" data-currency="${target}" rel="nofollow" aria-pressed="${active}">${target.toUpperCase()}</a>`;
   };
   // USD only until the CAD checkout is tested (Randy, Nov 16 2026): label, no toggle.
-  // Since Nov 29 2026 the look and the category placement read CAD whatever this says; the switch only moves the Starter.
+  // The switch moves every price: look/placement C$190 / C$490 or US$133 / US$344 (Randy, Nov 30 2026).
   if (!PUBLIC_CAD_ENABLED) return `<span class="currency-toggle" data-testid="currency-note">Prices in USD</span>`;
   return `<span class="currency-toggle" data-testid="currency-toggle" role="group" aria-label="Currency"><span>Prices in</span> ${link("usd")} ${link("cad")}</span>`;
 }
@@ -2515,7 +2531,7 @@ refresh();if(location.hash==="#reserve"&&/[?&]format=/.test(location.search)){se
 
 router.get("/buycalc", async (req, res): Promise<void> => {
   const availability = await reserveCounts();
-  // The look and the category placement price in CAD whatever this decides (Randy, Nov 29 2026); it only moves the Starter.
+  // US -> USD, Canada and everyone else -> CAD; the look/placement charge exactly the shown amount (Randy, Nov 30 2026).
   const decision = decideCurrency(req);
   // A visible choice (?currency=) is remembered so nobody is stuck.
   if (decision.source === "query") {

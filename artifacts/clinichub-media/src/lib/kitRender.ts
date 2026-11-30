@@ -2,6 +2,7 @@
  * Two-sided personalized media kit: one SVG per side (1200×1600), shown on screen as-is and exported to
  * PNG (both sides, side by side) and a 2-page PDF. No dependencies: canvas + a minimal JPEG-in-PDF writer.
  */
+import { currentCurrency, priceLabel } from "@/lib/currency";
 import { isScaleSkin } from "./siteSkin";
 import { KIT_FIT_FINE } from "../../../api-server/src/lib/overhaul/brandIntake";
 import type { KitView } from "./kitView";
@@ -78,7 +79,7 @@ export function kitSideA(d: KitData): string {
   <text x="72" y="490" font-family="${SERIF}" font-size="120" fill="#fff">${esc(c.ltvGp ? $r(c.ltvGp) : "Needs inputs")}</text>
   <text x="72" y="532" font-family="${SANS}" font-size="20" fill="#fff" opacity=".7">${esc(c.ltvNote.slice(0, 96))}</text>
   <rect x="72" y="580" width="1056" height="300" rx="28" fill="#ffffff" fill-opacity=".07" stroke="#fff" stroke-opacity=".15"/>
-  <text x="112" y="640" font-family="${SANS}" font-size="20" font-weight="700" letter-spacing="2" fill="#fff" opacity=".75">FROM A ${esc($(c.scale.spendUsd))} ${c.scale.spendUsd === 490 ? "CAD" : "USD"} SCALE TEST</text>
+  <text x="112" y="640" font-family="${SANS}" font-size="20" font-weight="700" letter-spacing="2" fill="#fff" opacity=".75">FROM A ${esc(c.scale.spendUsd === 490 ? priceLabel("reserve-490", currentCurrency()) : `${$(c.scale.spendUsd)} USD`)} SCALE TEST</text>
   <text x="112" y="740" font-family="${SERIF}" font-size="76" fill="${LIME}">${esc($r(c.revenueOpp))}</text>
   <text x="112" y="784" font-family="${SANS}" font-size="20" fill="#fff" opacity=".75">revenue opportunity from Scale-driven demand</text>
   <text x="112" y="842" font-family="${SANS}" font-size="24" fill="#fff">${esc(c.gpOpp && c.breakEven ? `Gross profit ${$r(c.gpOpp)} · break-even at ${n(c.breakEven[0])}–${n(c.breakEven[1])} new customers` : "Gross profit shown once LTV inputs are complete")}</text>

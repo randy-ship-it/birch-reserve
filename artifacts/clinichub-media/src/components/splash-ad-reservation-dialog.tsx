@@ -81,9 +81,8 @@ export function SplashAdReservationDialog({
 
   const selectedOfferKey = form.watch("offer") as ReserveOfferKey;
   const selectedOffer = getReserveOffer(selectedOfferKey);
-  // The look and the category placement are CAD for every buyer (Randy, Nov 29 2026).
-  useCurrency();
-  const currency = "cad" as const;
+  // The look and the category placement: CAD base, fixed USD equivalent (Randy, Nov 30 2026).
+  const { currency } = useCurrency();
   const priceText = usePriceText();
   const selectedAmountCents = reserveOfferAmountCents(selectedOfferKey, currency);
   const formattedPrice = `${formatReserveAmount(selectedAmountCents, currency)} ${currency.toUpperCase()}`;
@@ -116,8 +115,8 @@ export function SplashAdReservationDialog({
             websiteUrl: values.websiteUrl || undefined,
             buyerPath: values.buyerPath,
             expectedAmountCents: reserveOfferAmountCents(values.offer as ReserveOfferKey, currency),
-            // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
-            expectedCurrency: "cad",
+            // Charged in the visitor's currency, exactly as shown.
+            expectedCurrency: currency,
             offer: values.offer,
           },
           honeypotRef,

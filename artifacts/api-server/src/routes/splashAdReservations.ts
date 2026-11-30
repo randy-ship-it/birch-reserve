@@ -56,7 +56,6 @@ import {
   type ReserveCurrency,
   type ReserveOffer,
   offerCurrency,
-  isCadOnlySku,
 } from "../lib/reserveOffers";
 import {
   getAuthorizedSalesStaff,
@@ -704,15 +703,14 @@ router.post(
     }
     const capturedAt = new Date();
     const offer = getPublicReserveOfferByKey(parsed.data.offer);
-    // The look and the category placement charge CAD for every buyer (Randy, Nov 29 2026).
+    // The look and the category placement charge C$190 / C$490 or US$133 / US$344 (reserveOffers PUBLIC_FX).
     const requestedCurrency: ReserveCurrency =
       parseReserveCurrency(parsed.data.expectedCurrency) ?? RESERVE_CURRENCY;
     const currency: ReserveCurrency = offer ? offerCurrency(offer, requestedCurrency) : requestedCurrency;
     if (
       !offer ||
       parsed.data.expectedAmountCents !== offerAmountCents(offer, currency) ||
-      // A page loaded before Nov 29 2026 may still send "usd" with the same $190 / $490 number: that is the same price.
-      (parsed.data.expectedCurrency !== currency && !isCadOnlySku(offer.sku))
+      parsed.data.expectedCurrency !== currency
     ) {
       res.status(409).json({
         error: "The offer changed. Review the current price and submit again.",

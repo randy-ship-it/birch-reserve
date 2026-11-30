@@ -7,6 +7,9 @@ import {
 
 export const CURRENCY_COOKIE = "br_currency";
 
+/** Currency for visitors outside the US and Canada, or with no country header (CAD is the base price). */
+export const DEFAULT_PUBLIC_CURRENCY: ReserveCurrency = "cad";
+
 /**
  * Randy, Mon Nov 16 2026 8:48 AM ET: USD for everyone until the CAD checkout was tested.
  * Randy, Sat Nov 21 2026 3:34 PM ET: "it is based on where you are coming from". Currency follows the
@@ -66,8 +69,8 @@ export function readCurrencyCookie(req: Pick<Request, "headers">): ReserveCurren
 }
 
 /**
- * Visible choice wins (query, then cookie), then Canada -> CAD, everyone else
- * (and unknown country) -> USD. While PUBLIC_CAD_ENABLED is false, always USD.
+ * Visible choice wins (query, then cookie), then US -> USD, Canada -> CAD, everyone else
+ * (and unknown country) -> CAD. While PUBLIC_CAD_ENABLED is false, always USD.
  */
 export function decideCurrency(req: Pick<Request, "headers" | "query">): CurrencyDecision {
   const country = visitorCountry(req);
@@ -80,8 +83,10 @@ export function decideCurrency(req: Pick<Request, "headers" | "query">): Currenc
   if (query) return { currency: query, country, source: "query" };
   const cookie = readCurrencyCookie(req);
   if (cookie) return { currency: cookie, country, source: "cookie" };
+  // Randy, Nov 30 2026: CAD is the base price. US -> USD, Canada -> CAD, everyone else (and unknown) -> CAD.
+  if (country === "US") return { currency: "usd", country, source: "country" };
   if (country === "CA") return { currency: "cad", country, source: "country" };
-  return { currency: RESERVE_CURRENCY, country, source: "default" };
+  return { currency: DEFAULT_PUBLIC_CURRENCY, country, source: "default" };
 }
 
 export function currencyCookieHeader(currency: ReserveCurrency): string {
