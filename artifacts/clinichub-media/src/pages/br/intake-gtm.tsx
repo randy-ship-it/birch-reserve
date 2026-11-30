@@ -25,7 +25,7 @@ export default function BrIntakeGtm() {
             testId="form-gtm"
             submitLabel="Leave a strategic note"
             done={<p>Thanks. We received your note.</p>}
-            next={<p>Silver Birch Growth takes on only rare strategic projects — if there is a fit, we will reply by email. <a href="/" className="font-semibold underline">Back to the home page</a> or <a href={lookHref("intake_gtm_look")} className="font-semibold underline">see the $190 USD 7-day look</a>.</p>}
+            next={<p>Silver Birch Growth takes on only rare strategic projects — if there is a fit, we will reply by email. <a href="/" className="font-semibold underline">Back to the home page</a> or <a href={lookHref("intake_gtm_look")} className="font-semibold underline">see the $190 CAD 7-day look</a>.</p>}
             fields={[
               { name: "name", label: "Your name", required: true },
               { name: "company", label: "Company", required: true },

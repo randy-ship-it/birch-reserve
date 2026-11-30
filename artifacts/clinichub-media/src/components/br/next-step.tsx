@@ -312,7 +312,7 @@ export function NextStep({ where, brand = "", anchor = true, yieldToPostKit = fa
     window.addEventListener(POST_KIT_EVENT, on);
     return () => window.removeEventListener(POST_KIT_EVENT, on);
   }, [where, yieldToPostKit]);
-  const lookPrice = usePriceText()("$190 USD");
+  const lookPrice = usePriceText()("$190 CAD");
   if (hidden) return null;
   return (
     <section id={anchor ? "next-step" : undefined} className="scroll-mt-20" data-testid="next-step" data-where={where}>

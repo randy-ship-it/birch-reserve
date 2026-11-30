@@ -175,8 +175,8 @@ export const QUALIFY_QUESTIONS: ReadonlyArray<{ key: QualifyKey; prompt: string 
 
 export function qualifyDoneMessage(company?: string): string {
   const who = company?.trim() ? `Perfect, ${company.trim()}.` : "Perfect.";
-  return `${who} Fastest next step: reserve at birchreserve.net/buycalc ($490 USD, 100% media credit until the IO) or take the $190 USD 7-day look.`;
+  return `${who} Fastest next step: reserve at birchreserve.net/buycalc ($490 CAD, 100% media credit until the IO) or take the $190 CAD 7-day look.`;
 }
 
 export const TALK_HUMAN_REPLY =
-  "Easiest is to buy ads now: start with a $490 USD category placement (100% media credit until the IO) or take the $190 USD 7-day look, both at birchreserve.net/buycalc. Or grab the media kit and rate card." as const;
+  "Easiest is to buy ads now: start with a $490 CAD category placement (100% media credit until the IO) or take the $190 CAD 7-day look, both at birchreserve.net/buycalc. Or grab the media kit and rate card." as const;

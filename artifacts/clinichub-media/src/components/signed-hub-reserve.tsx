@@ -34,13 +34,13 @@ export function SignedHubHero({ reserveHref, lookHref, cardsLive = true, eyebrow
         <p className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: PURPLE }}>{eyebrow}</p>
         <h1 className="mt-4 max-w-3xl text-4xl font-bold leading-[1.05] tracking-tight md:text-6xl">Prepay your category's display space. One brand. No bidding.</h1>
         <div className="mt-8 max-w-xl rounded-lg bg-white p-6 text-[#0A1D56]" data-testid="prepay-offer">
-          <p className="text-4xl font-bold tracking-tight" data-testid="prepay-price">{t("$490 USD")}</p>
+          <p className="text-4xl font-bold tracking-tight" data-testid="prepay-price">{t("$490 CAD")}</p>
           <p className="mt-2 text-base font-semibold">Prepay once. All of it becomes display credit in your category.</p>
           <p className="mt-1 text-sm" data-testid="prepay-refund">Fully refundable until {PREPAY_REFUND_CUTOFF_DAYS} days before your launch date.</p>
           <p className="mt-3 text-sm" data-testid="prepay-why">Why it beats Meta: Meta sells you a cold click in an auction. Here you pay once and your offer meets customers right after they have bought.</p>
-          <a href={reserveHref} className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-md px-5 text-base font-semibold text-white" style={{ background: NAVY }} data-testid="cta-lock-category">{t("Prepay your category · $490 USD")}</a>
+          <a href={reserveHref} className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-md px-5 text-base font-semibold text-white" style={{ background: NAVY }} data-testid="cta-lock-category">{t("Prepay your category · $490 CAD")}</a>
           <p className="mt-4 text-sm">
-            Not ready? <a href={lookHref} className="font-semibold underline underline-offset-4" data-testid="cta-look">{t("Take a 7-day look for $190 USD")}</a>. It converts in full to the prepay, or it is refunded.
+            Not ready? <a href={lookHref} className="font-semibold underline underline-offset-4" data-testid="cta-look">{t("Take a 7-day look for $190 CAD")}</a>. It converts in full to the prepay, or it is refunded.
           </p>
         </div>
         {!cardsLive && <p className="mt-3 text-sm text-white/80">Card checkout is not live yet. Reserve by email and we invoice in USD.</p>}

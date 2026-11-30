@@ -39,7 +39,7 @@ const copy = () =>
 
 test("hard rules: no private partners, banned names, counts, guarantees or deposit wording", () => {
   const c = copy();
-  for (const bad of [/medvibe/i, /clairvoyant/i, /\bAlign\b/, /alignwellness/i, /alset/i, /80 locations/i, /\bdeposit\b/i, /\bsigned (partners|hubs)\b/i, /\b\d+\s+(booked|sold|signed)\b/i, /guaranteed (views|clicks|impressions|roas)/i, /\bCAD\b/]) {
+  for (const bad of [/medvibe/i, /clairvoyant/i, /\bAlign\b/, /alignwellness/i, /alset/i, /80 locations/i, /\bdeposit\b/i, /\bsigned (partners|hubs)\b/i, /\b\d+\s+(booked|sold|signed)\b/i, /guaranteed (views|clicks|impressions|roas)/i, /(?<!\$(?:190|490) )\bCAD\b/]) {
     assert.ok(!bad.test(c), `found ${bad}`);
   }
   assert.ok(!/exclusive/i.test(c.replace(/not exclusive/gi, "")), "only 'not exclusive' may appear");
@@ -91,7 +91,7 @@ test("sponsor: existing SKUs and prices only, existing Stripe paths, area lock i
   assert.equal(area.priceUsd, AREA_LOCK.priceUsd);
   assert.equal(area.priceUsd, 3500);
   assert.equal(area.href, "/advertise/local");
-  assert.ok(SPONSOR_OFFERS.every((o) => o.priceLabel.endsWith("USD")));
+  assert.ok(SPONSOR_OFFERS.every((o) => o.priceLabel.endsWith(o.key === "hold-190" || o.key === "reserve-490" ? "CAD" : "USD")));
 });
 
 test("channel tiles: Randy's figures labelled network figures / targets; Calm Joints shows none", () => {

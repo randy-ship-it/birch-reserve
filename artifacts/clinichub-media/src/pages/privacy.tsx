@@ -11,7 +11,7 @@ export default function Privacy() {
       <div className="mt-10 space-y-6 text-base leading-relaxed text-muted-foreground">
         <p>
           Draft. This page describes what Birch Reserve collects to sell the
-          public $190 USD and $490 USD reservations and the $1,900 starter
+          public $190 CAD and $490 CAD reservations and the $1,900 starter
           placement. Final terms for any purchase are in your insertion order.
         </p>
         <p>

@@ -206,10 +206,10 @@ function BrandFitPage({ fit }: { fit: BrandFit }) {
               <p className="mt-4 max-w-xl text-base leading-relaxed text-background/80 md:text-lg">{fit.lede}</p>
               <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                 <Cta href={lookHref("for_brand_look")} variant="lime" testId="for-brand-look-hero" className="w-full sm:w-auto">
-                  $190 USD look
+                  $190 CAD look
                 </Cta>
                 <Cta href={RESERVE_HREF} variant="lineDark" testId="for-brand-lock-hero" className="w-full sm:w-auto">
-                  $490 USD category placement
+                  $490 CAD category placement
                 </Cta>
               </div>
             </div>
@@ -379,7 +379,7 @@ function BrandFitPage({ fit }: { fit: BrandFit }) {
       <section className="border-b border-border/70 bg-foreground text-background">
         <div className="container mx-auto max-w-6xl px-5 py-10 md:px-6 md:py-14">
           <Eyebrow dark>Start</Eyebrow>
-          <h2 className="mt-2 font-display text-[1.75rem] leading-tight tracking-tight md:text-4xl">Look for $190 USD, or place in the category for $490 USD.</h2>
+          <h2 className="mt-2 font-display text-[1.75rem] leading-tight tracking-tight md:text-4xl">Look for $190 CAD, or place in the category for $490 CAD.</h2>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-background/75">
             Pricing, live clinic layers and how category placements work are in the{" "}
             <a href="/media-kit" className="underline underline-offset-4 hover:text-accent">
@@ -389,10 +389,10 @@ function BrandFitPage({ fit }: { fit: BrandFit }) {
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <Cta href={lookHref("for_brand_look")} variant="lime" testId="for-brand-look" className="w-full sm:w-auto">
-              $190 USD look
+              $190 CAD look
             </Cta>
             <Cta href={RESERVE_HREF} variant="lineDark" testId="for-brand-lock" className="w-full sm:w-auto">
-              $490 USD category placement
+              $490 CAD category placement
             </Cta>
             <Cta href="/media-kit" variant="lineDark" testId="for-brand-kit" className="w-full sm:w-auto">
               Media kit

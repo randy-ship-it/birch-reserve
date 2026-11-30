@@ -29,7 +29,7 @@ That is the brief. RDG Digital Holdings sits above Scale Health and Birch. None 
 
 Nothing runs when the card clears. The payment is a media credit. The insertion order has to name the hub and the surface: post-checkout, plan, booking, or member hub. If the still does not fit the room, we say so before anyone designs around it.
 
-A 7-day look is $190 USD. It does not burn a seat. Cash refund if you walk. The aisle itself is $490 and stays a credit for twelve months.
+A 7-day look is $190 CAD. It does not burn a seat. Cash refund if you walk. The aisle itself is $490 and stays a credit for twelve months.
 
 Tour a live room first if you need to see the shelf: https://physio.drhonow.com/dr-ho/portal
 

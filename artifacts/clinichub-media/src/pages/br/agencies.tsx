@@ -41,7 +41,7 @@ function HeroCtas({ className }: { className?: string }) {
     <div className={className}>
       <Cta href="#talk" testId="agency-cta-io">Book a starter block</Cta>
       <a href="#model" className="text-sm font-semibold text-[#0b1f3a] underline underline-offset-4" data-testid="agency-cta-model">See the rate card</a>
-      <a href={RESERVE_HREF} className="text-sm text-[#0b1f3a]/70 underline underline-offset-4" data-testid="agency-cta-reserve">Or a category placement · $490 USD</a>
+      <a href={RESERVE_HREF} className="text-sm text-[#0b1f3a]/70 underline underline-offset-4" data-testid="agency-cta-reserve">Or a category placement · $490 CAD</a>
     </div>
   );
 }
@@ -162,7 +162,7 @@ export default function BrAgencies() {
         <Eyebrow>The details</Eyebrow>
         <H2>Everything a client will ask. Folded.</H2>
         <div className="mt-6 border-t border-[#0b1f3a]/15">
-          <Fold id="two-ways-to-buy" title="Card or insertion order" sub="Self-serve from $190 USD, or a managed $1K–$5K USD client test">
+          <Fold id="two-ways-to-buy" title="Card or insertion order" sub="Self-serve from $190 CAD, or a managed $1K–$5K USD client test">
             <BuyPaths reserveHref={RESERVE_HREF} lookHref={lookHref("agencies_paths_look")} />
           </Fold>
           <Fold id="payouts" title="The 15% commission, worked out" sub="An illustrative $10,000 USD example off the gross rate card">

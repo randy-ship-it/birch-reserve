@@ -19,7 +19,7 @@ export default function BrMediaBuyers() {
   const reserve = priceLabel("reserve-490", currency, prices);
   usePageMeta(
     "For media buyers & performance marketers | Birch Reserve",
-    "Already running display, retargeting and paid social? Add one first-party health and wellness channel as its own line item: hand-placed placements inside private clinic layers, tracked with your UTM links and promo codes. Test from $190 USD.",
+    "Already running display, retargeting and paid social? Add one first-party health and wellness channel as its own line item: hand-placed placements inside private clinic layers, tracked with your UTM links and promo codes. Test from $190 CAD.",
   );
   return (
     <div data-testid="br-media-buyers">
@@ -33,8 +33,8 @@ export default function BrMediaBuyers() {
               Your programmatic, retargeting and paid social stay as they are. {siteName()} adds hand-placed display inside private health and wellness clinic layers, on the pages members use right after they buy or book, and when they log back in. It runs as its own line item, tagged with your UTM links and promo codes.
             </Lede>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Cta href={lookHref("media_buyers_look")} variant="ink" testId="mb-cta-look">Start a test · $190 USD 7-day look</Cta>
-              <Cta href={RESERVE_HREF} testId="mb-cta-reserve">Category placement · $490 USD</Cta>
+              <Cta href={lookHref("media_buyers_look")} variant="ink" testId="mb-cta-look">Start a test · $190 CAD 7-day look</Cta>
+              <Cta href={RESERVE_HREF} testId="mb-cta-reserve">Category placement · $490 CAD</Cta>
               <Cta href="#talk" variant="line" testId="mb-cta-brief">Send a brief</Cta>
             </div>
             <p className="mt-4 text-sm text-muted-foreground">
@@ -137,7 +137,7 @@ export default function BrMediaBuyers() {
         <div className="mt-8">
           <BuyPaths
             paths={MB_BUY_PATHS}
-            labels={{ reserve: "Category placement · $490 USD", look: "or start with the $190 USD 7-day look", io: "Send a brief" }}
+            labels={{ reserve: "Category placement · $490 CAD", look: "or start with the $190 CAD 7-day look", io: "Send a brief" }}
             reserveHref={RESERVE_HREF}
             lookHref={lookHref("media_buyers_paths_look")}
             testId="mb-buy-paths"
@@ -191,7 +191,7 @@ export default function BrMediaBuyers() {
               { name: "email", label: "Work email", type: "email", required: true },
               { name: "website", label: "Website", type: "url" },
               { name: "channels", label: "Channels you run today", type: "select", options: ["Programmatic display / retargeting", "Paid social", "Retail media", "Newsletter / creator sponsorships", "Several of these"] },
-              { name: "test_budget", label: "Test budget", type: "select", options: ["$190 USD 7-day look", "$490 USD category placement", "Premium slot (inquiry)", "Not sure yet"] },
+              { name: "test_budget", label: "Test budget", type: "select", options: ["$190 CAD 7-day look", "$490 CAD category placement", "Premium slot (inquiry)", "Not sure yet"] },
               { name: "message", label: "What you want to test", type: "textarea" },
             ]}
           />

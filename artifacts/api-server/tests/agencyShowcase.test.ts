@@ -19,15 +19,15 @@ test("agency terms: standard 15% agency commission off the gross rate card (Rand
   assert.equal(agencyCash(50000), 7500);
 });
 
-test("/agencies: standard 15% agency commission off the gross rate card; client tests start on the $190 / $490 USD offers", () => {
+test("/agencies: standard 15% agency commission off the gross rate card; client tests start on the $190 / $490 CAD offers", () => {
   const page = read("../clinichub-media/src/pages/br/agencies.tsx");
   assert.match(page, /standard 15% agency commission/);
   assert.match(page, /published rate card/);
   assert.doesNotMatch(page, /\$1,500|\$3,000|\$6,000|SLOT_LADDER/);
   assert.match(page, /<BuyPaths /); // Nov 24: card vs IO compare, now folded under "The details"
   assert.equal(AGENCY.line, "Agencies earn the standard 15% agency commission off the gross rate card.");
-  assert.match(AGENCY.bonusNote, /\$190 USD/);
-  assert.match(AGENCY.bonusNote, /\$490 USD/);
+  assert.match(AGENCY.bonusNote, /\$190 CAD/);
+  assert.match(AGENCY.bonusNote, /\$490 CAD/);
 });
 
 test("Nov 24 PM: /agencies is the published rate-card model (standard 15% agency commission, agency sets resale, no undercutting)", async () => {
@@ -68,7 +68,7 @@ test("Nov 24 PM: /agencies is the published rate-card model (standard 15% agency
   assert.doesNotMatch(faq, /10–25%|go-to-market sales motions|GTM bot/);
 });
 
-test("brand pages lead with the $190 / $490 USD offers, not the old deposit ladder", () => {
+test("brand pages lead with the $190 / $490 CAD offers, not the old deposit ladder", () => {
   const brands = read("../clinichub-media/src/pages/br/advertise-brands.tsx");
   assert.doesNotMatch(brands, /\$1,500|\$3,000|\$6,000|SlotLadder/);
   assert.match(brands, /StarterOffers/);
@@ -128,7 +128,7 @@ test("/agencies (Nov 16 2026, rebuilt Nov 24): fast lock path, brokers folded in
   assert.doesNotMatch(page, /\d+ (seats?|spots?|placements?) (left|remaining|open)/i);
   assert.doesNotMatch(page, /only \d+ left|countdown|ends (today|tonight)|Dec(ember)? 31/i);
   // USD only until the CAD checkout is tested (Randy, Nov 16 2026).
-  assert.doesNotMatch(page, /\bCAD\b|t\.cad/);
+  assert.doesNotMatch(page, /(?<!\$(?:190|490) )\bCAD\b|t\.cad/);
   // Reuses the shared spec sheet, IO steps and payout table (folded).
   for (const c of ["<InventorySpec />", "<IoProcess />", "<AgencyDiscountExample />"]) assert.ok(page.includes(c), c);
 });
@@ -155,12 +155,12 @@ test("in plain terms (Nov 18 2026): five category answers, published terms only,
   assert.deepEqual(PLAIN_TERMS.map((t) => t.key), ["what", "moment", "data", "report", "start"]);
   const text = PLAIN_TERMS.map((t) => t.q + " " + t.a).join("\n");
   // Restates published terms only: the two USD offers, the 14-day refund window, aggregate reporting.
-  assert.match(text, /\$190 USD 7-day look/);
-  assert.match(text, /\$490 USD category placement/);
+  assert.match(text, /\$190 CAD 7-day look/);
+  assert.match(text, /\$490 CAD category placement/);
   assert.match(text, /fully refundable until 14 days before the launch date/);
   assert.match(text, /Never names, contact details or health information/);
   // No counts, claims, guarantees, banned names or CAD.
-  assert.doesNotMatch(text, /guarantee|lift|CTR|\b\d+MM\b|million|listed partners|\bsigned partners?\b|Align\b|Clairvoyant|Kalaya|80 locations|we sell them customers|\bCAD\b/i);
+  assert.doesNotMatch(text, /guarantee|lift|CTR|\b\d+MM\b|million|listed partners|\bsigned partners?\b|Align\b|Clairvoyant|Kalaya|80 locations|we sell them customers|(?<!\$(?:190|490) )\bCAD\b/i);
   // Only the four published placements.
   for (const s of ["post-purchase", "clinic layer home page", "product and services pages", "member dashboard"]) assert.match(text, new RegExp(s, "i"), s);
   const meta = OVERHAUL_ROUTES["/agencies"].jsonld as { "@graph": Array<Record<string, unknown>> };
@@ -189,14 +189,14 @@ test("start small (Nov 19 2026): $190 / $490 / starter block / $1K–$5K agency 
   const html = startSmallHtml();
   for (const k of ["look", "seat", "block", "agency"]) assert.match(html, new RegExp(`data-testid="start-small-${k}"`));
   assert.match(html, /Start small from \$190\. Fully refundable deposit\./);
-  assert.match(html, /\$190 USD/); assert.match(html, /\$490 USD/); assert.match(html, /\$1K–\$5K USD/);
+  assert.match(html, /\$190 CAD/); assert.match(html, /\$490 CAD/); assert.match(html, /\$1K–\$5K USD/);
   assert.equal(START_SMALL_BLOCK_USD, 400);
   assert.match(html, /data-pick-sku="hold-190"/); assert.match(html, /data-pick-sku="reserve-490"/);
   assert.equal((html.match(/Deposit collected at confirmation/g) ?? []).length, 2);
   assert.match(html, /<details><summary>Refund terms<\/summary>/);
   const src = read("../clinichub-media/src/components/br/start-small.tsx");
   for (const t of [html, src]) {
-    assert.doesNotMatch(t, /exclusiv|not taken|\bavailable\b|\bopen\b|\b0 (purchases|holds|signed)\b|guarantee(d)? (views|impressions)|CTR|ROAS|\bCAD\b|Friday|\bAlign\b|Clairvoyant|80 locations|10\s*[–-]\s*12|\b12%/i);
+    assert.doesNotMatch(t, /exclusiv|not taken|\bavailable\b|\bopen\b|\b0 (purchases|holds|signed)\b|guarantee(d)? (views|impressions)|CTR|ROAS|(?<!\$(?:190|490) )\bCAD\b|Friday|\bAlign\b|Clairvoyant|80 locations|10\s*[–-]\s*12|\b12%/i);
   }
   // Home stays condensed (#163, Randy t226u); its cards link to /intake, where the two-lane reserve lives.
   for (const p of ["audiences", "media-kit"]) {
@@ -216,11 +216,11 @@ test("Nov 23 (15% from Nov 25): /agencies payout table pays the agency commissio
   assert.equal(cad[1]!.spend, "$1K–$5K");
   assert.equal(cad[1]!.cash, "$150–$750");
   assert.equal(cad[2]!.cash, "$3,750");
-  const usd = agencyPayoutRows(490, "USD");
-  assert.equal(usd[0]!.label, "$490 USD category placement (card)");
+  const usd = agencyPayoutRows(490, "CAD");
+  assert.equal(usd[0]!.label, "$490 CAD category placement (card)");
   assert.equal(usd[0]!.cash, "$73.5");
   const ui = read("../clinichub-media/src/components/br/agency-showcase.tsx");
-  assert.match(ui, /agencyPayoutRows\(priceFor\("reserve-490"/);
+  assert.match(ui, /agencyPayoutRows\(priceFor\("reserve-490", currency, prices\), "CAD"\)/);
   assert.match(ui, /data-currency-fixed data-testid="agency-payout-table"/);
 });
 
@@ -230,8 +230,8 @@ test("Nov 24: /agencies leads with two ways to buy (card vs insertion order), pu
   assert.equal(BUY_PATHS.io.price, "$1K–$5K USD");
   assert.match(BUY_PATHS.io.kicker, /^Insertion order \(IO\)/);
   const text = JSON.stringify(BUY_PATHS);
-  for (const t of ["$190 USD", "$490 USD", "15% off the published rate card", "14 days before launch", "Deposit collected at confirmation", "Stripe-hosted"]) assert.ok(text.includes(t), t);
-  assert.doesNotMatch(text, /guarantee|CTR|ROAS|lift|\bCAD\b|signed partners?|Align\b|Clairvoyant|Kalaya|80 locations|call|minutes|hours|today only|left\b/i);
+  for (const t of ["$190 CAD", "$490 CAD", "15% off the published rate card", "14 days before launch", "Deposit collected at confirmation", "Stripe-hosted"]) assert.ok(text.includes(t), t);
+  assert.doesNotMatch(text, /guarantee|CTR|ROAS|lift|(?<!\$(?:190|490) )\bCAD\b|signed partners?|Align\b|Clairvoyant|Kalaya|80 locations|call|minutes|hours|today only|left\b/i);
   const page = read("../clinichub-media/src/pages/br/agencies.tsx");
   // The compare sits in "The details", after the rate-card model; still one block, no duplicate offers.
   assert.ok(page.indexOf('id="two-ways-to-buy"') > page.indexOf('id="model"'));

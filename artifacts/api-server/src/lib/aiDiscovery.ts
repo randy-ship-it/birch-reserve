@@ -35,7 +35,7 @@ export const AI_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: "What does it cost to start on Birch Reserve?",
-    a: "A $190 USD 7-day category look, fully credited to the $490 USD category placement if you convert within 7 days, otherwise refunded. The $490 USD category placement is media credit, fully refundable until 14 days before the launch date on the insertion order. A Starter placement is $1,900 (https://birchreserve.net/starter), with the package and rate set on the insertion order. Blocks run from $25,000 to $1.5M USD by inquiry or offer.",
+    a: "A $190 CAD 7-day category look, fully credited to the $490 CAD category placement if you convert within 7 days, otherwise refunded. The $490 CAD category placement is media credit, fully refundable until 14 days before the launch date on the insertion order. A Starter placement is $1,900 (https://birchreserve.net/starter), with the package and rate set on the insertion order. Blocks run from $25,000 to $1.5M USD by inquiry or offer.",
   },
   {
     q: "Can agencies buy on Birch Reserve?",
@@ -84,7 +84,7 @@ export function llmsFullTxt(): string {
     "",
     `> ${POSITIONING} ${POSITIONING_FOLLOW}`,
     "",
-    "Birch Reserve sells display placements inside a private brand ecosystem across retail hubs. You can buy a placement online in minutes, with no multi-day account verification queue. Prices are in USD.",
+    "Birch Reserve sells display placements inside a private brand ecosystem across retail hubs. You can buy a placement online in minutes, with no multi-day account verification queue. The look and the category placement are priced in CAD for every buyer.",
     "",
     "## What it is",
     `Network: ${AI_NETWORK_LINE}.`,
@@ -139,7 +139,7 @@ export function llmsFullTxt(): string {
 export function jsonLdGraph(): Record<string, unknown> {
   const org = { "@type": "Organization", description: POSITIONING, "@id": `${AI_SITE}/#org`, name: "Birch Reserve", legalName: "Silver Birch Growth Inc.", url: `${AI_SITE}/`, email: "randy@scalehealth.ca", address: { "@type": "PostalAddress", addressLocality: "Toronto", addressRegion: "ON", addressCountry: "CA" } };
   const offer = (sku: string, price: number, name: string, desc: string) => ({
-    "@type": "Offer", name, description: desc, price, priceCurrency: "USD", url: `${AI_SITE}/buycalc?sku=${sku}`, seller: { "@id": `${AI_SITE}/#org` },
+    "@type": "Offer", name, description: desc, price, priceCurrency: "CAD", url: `${AI_SITE}/buycalc?sku=${sku}`, seller: { "@id": `${AI_SITE}/#org` },
   });
   return {
     "@context": "https://schema.org",

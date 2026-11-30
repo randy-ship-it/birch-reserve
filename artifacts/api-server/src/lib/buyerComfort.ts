@@ -3,7 +3,7 @@
  * /buycalc (server HTML) and /media-kit (React). Pure module, no Node imports.
  *
  * Rules this copy keeps:
- * - Every number comes from existing terms: $190 / $490 USD, 7 days, 14 days before the
+ * - Every number comes from existing terms: $190 / $490 CAD, 7 days, 14 days before the
  *   IO launch date, 60 days from payment, 12 months, 6-month spend-down, $8–$12 CPM band,
  *   $25,000–$1.5M USD premium.
  * - Seats are shared, not exclusive. No seat, booked, availability or hub counts.
@@ -40,7 +40,7 @@ export const REPLY_LINE = "We reply within 1 business day.";
 
 export const DUAL_MOTION = {
   /** A1: /buycalc subhead under the H1. */
-  heroSub: "Start yourself with a $190 USD look or $490 USD category placement. Or ask about a larger display share, priority placement, or a program across more than one clinic layer.",
+  heroSub: "Start yourself with a $190 CAD look or $490 CAD category placement. Or ask about a larger display share, priority placement, or a program across more than one clinic layer.",
   /** A2: secondary inquire link under the self-serve buttons. */
   inquireLabel: "Ask about a premium slot or a program across several clinic layers",
   callBack: "to request a call back",
@@ -63,23 +63,23 @@ export const FLIGHT_TIMELINE = {
   kicker: "From card to flight",
   title: "How a test dollar becomes a flight.",
   steps: [
-    { n: "1", t: "Pay credit", d: "Pay $190 USD for a 7-day look or $490 USD to reserve, by card on Stripe. Every dollar is media credit. Nothing runs yet." },
+    { n: "1", t: "Pay credit", d: "Pay $190 CAD for a 7-day look or $490 CAD to reserve, by card on Stripe. Every dollar is media credit. Nothing runs yet." },
     { n: "2", t: "The IO names the clinic layer and surface", d: "We send an insertion order naming the clinic layer, surface, format, category and dates. Nothing runs until you approve it." },
     { n: "3", t: "Your card runs where members act", d: "After you approve the IO, your card shows on the surface it names: the clinic layer home, a product, service or booking page, or the member dashboard. Credit spends down on live clinic layers over the 6 months after it lands and stays usable for 12 months." },
   ],
   refundTitle: "Three ways your money comes back",
   refunds: [
-    { k: "Day 7 · the look", d: "Move to the $490 USD category placement within 7 days and all $190 USD carries over. Otherwise it is refunded." },
+    { k: "Day 7 · the look", d: "Move to the $490 CAD category placement within 7 days and all $190 CAD carries over. Otherwise it is refunded." },
     { k: "Day 60 · no clinic layer named", d: "If no approved surface is named within 60 days of your payment, you get a cash refund." },
-    { k: "14 days before launch", d: "The $490 USD category placement is fully refundable until 14 days before the launch date on your IO. After that it stays credit, usable for 12 months." },
+    { k: "14 days before launch", d: "The $490 CAD category placement is fully refundable until 14 days before the launch date on your IO. After that it stays credit, usable for 12 months." },
   ],
 } as const;
 
-/** 2. See the unit before you lock (the $190 USD 7-day look). */
+/** 2. See the unit before you lock (the $190 CAD 7-day look). */
 const SEE_THE_UNIT_BASE = {
   kicker: "The 7-day look",
   title: "See the unit before you lock.",
-  body: "Your $190 USD look gives you 7 days to see where your card would sit before you decide. During those 7 days, Birch sends you a custom mock of your card on a clinic layer surface. It is a preview: nothing runs on a live clinic layer during the look.",
+  body: "Your $190 CAD look gives you 7 days to see where your card would sit before you decide. During those 7 days, Birch sends you a custom mock of your card on a clinic layer surface. It is a preview: nothing runs on a live clinic layer during the look.",
   getTitle: "What you get during the 7 days",
   gets: [
     "A custom mock of your card on the clinic layer surface, made by Birch from your square still. Illustrative, not a live ad.",
@@ -87,7 +87,7 @@ const SEE_THE_UNIT_BASE = {
     "The creative brief and the sample insertion order, so you know what the next step asks for.",
     "Questions by email: randy@scalehealth.ca.",
   ],
-  decide: "Then decide: move to the $490 USD category placement within 7 days and all $190 USD carries over, otherwise it is refunded. The look does not lock a category; seats are shared by more than one brand.",
+  decide: "Then decide: move to the $490 CAD category placement within 7 days and all $190 CAD carries over, otherwise it is refunded. The look does not lock a category; seats are shared by more than one brand.",
   imageAlt: "Illustrative mock: an example brand card drawn beside the recovery path on the live DR-HO'S clinic layer dashboard",
   caption: "Example of the mock Birch sends: an illustrative card drawn on a live clinic layer page (DR-HO'S recovery path). Not a live ad and not a Birch result. Your IO names the clinic layer and surface.",
 } as const;
@@ -98,16 +98,16 @@ export const BUYER_FAQ_TITLE = "Questions buyers ask.";
 export const BUYER_FAQ: Array<{ q: string; a: string; link?: BuyerLink; tail?: string }> = [
   {
     q: "Can I start with a small test and grow?",
-    a: "Yes. The $190 USD look and the $490 USD category placement are media credit, paid by card. A larger display share, priority placement or a program across more than one clinic layer is a conversation:",
+    a: "Yes. The $190 CAD look and the $490 CAD category placement are media credit, paid by card. A larger display share, priority placement or a program across more than one clinic layer is a conversation:",
     link: { label: "ask about a premium slot", href: "/buycalc#request" },
   },
   {
     q: "What happens after I pay?",
-    a: "Your payment is media credit. An insertion order names the clinic layer and surface before anything runs. The $490 USD category placement is fully refundable until 14 days before the launch date on your IO. The $190 USD look converts in full to the category placement within 7 days, otherwise it's refunded.",
+    a: "Your payment is media credit. An insertion order names the clinic layer and surface before anything runs. The $490 CAD category placement is fully refundable until 14 days before the launch date on your IO. The $190 CAD look converts in full to the category placement within 7 days, otherwise it's refunded.",
   },
   {
     q: "Is my category mine alone, or shared?",
-    a: "Shared. The $490 USD category placement is a shared category seat, open to more than one brand in the same category. It does not lock your category, and neither does the $190 USD look. Dedicated placements start with the $1,900 Starter placement, which holds a $5,000 to $50,000 package in your currency pending your IO, or a premium slot ($25,000 to $1.5M USD, inquire only). Both are set on an insertion order.",
+    a: "Shared. The $490 CAD category placement is a shared category seat, open to more than one brand in the same category. It does not lock your category, and neither does the $190 CAD look. Dedicated placements start with the $1,900 Starter placement, which holds a $5,000 to $50,000 package in your currency pending your IO, or a premium slot ($25,000 to $1.5M USD, inquire only). Both are set on an insertion order.",
   },
   {
     q: "How do larger or priority placements work?",

@@ -28,7 +28,7 @@ export function SampleKit({ publisherFirst = false, costExtra }: { publisherFirs
       <div className="flex flex-wrap items-center gap-2">
         <span className="rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider" style={{ background: RT.mint, color: RT.forest }} data-testid="sample-label">Sample · example values only</span>
         <InfoPop title="About this sample" label="What is this?" testId="sample-fine">
-          <p>This is what your report and kit look like, filled with example inputs: $80 USD average cart, 500 orders a month, 2–3 purchases a year, 30–50% margin, a $490 USD test. "Example brand" is not a real brand and this is not a result.</p>
+          <p>This is what your report and kit look like, filled with example inputs: $80 USD average cart, 500 orders a month, 2–3 purchases a year, 30–50% margin, a $490 CAD test. "Example brand" is not a real brand and this is not a result.</p>
           <p className="mt-2">{KIT_FIT_FINE}</p>
         </InfoPop>
       </div>

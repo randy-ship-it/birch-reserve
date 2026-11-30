@@ -182,7 +182,7 @@ test("GET /insights/what-you-send-for-a-seat publishes the handoff and stays on 
   assert.match(html, /<h1>What you send for a seat<\/h1>/);
   assert.match(html, /<link rel="canonical" href="https:\/\/birchreserve\.net\/insights\/what-you-send-for-a-seat"\s*\/>/);
   assert.match(html, /Send four things\./);
-  assert.match(html, /A 7-day look is \$190 USD\. It does not burn a seat\./);
+  assert.match(html, /A 7-day look is \$190 CAD\. It does not burn a seat\./);
   assert.match(html, /<a href="https:\/\/birchreserve\.net">https:\/\/birchreserve\.net<\/a>/);
   assert.doesNotMatch(html, /\$4,?900|\$9,?900|Align 80/);
   const index = await (await fetch(`${origin}/insights`)).text();
@@ -213,8 +213,8 @@ test("near-duplicate filler insights are folded: 301 to one article, off the ind
 
 test("buycalc HTML is one short, clean buy path with broad network copy and no price-rise line", () => {
   const html = renderBuycalcHtml({ seatsOpen: 3, seatsTotal: 8, sku: "hold-190", format: "post_checkout", category: "sleep" });
-  assert.match(html, /\$490 USD/);
-  assert.match(html, /\$190 USD/);
+  assert.match(html, /\$490 CAD/);
+  assert.match(html, /\$190 CAD/);
   assert.match(html, /<article class="offer is-selected" data-sku="hold-190">/);
   assert.match(html, /<article class="offer" data-sku="reserve-490">/);
   // Randy, Nov 14 2026: no public category picker; a ?category= deep link rides along as a hidden field.
@@ -261,7 +261,7 @@ test("buycalc HTML is one short, clean buy path with broad network copy and no p
   assert.match(html, /Reserve my seat · no charge today/);
   assert.match(html, /No card is charged\./);
   const live = renderBuycalcHtml({ seatsOpen: 3, seatsTotal: 8, sku: "reserve-490", checkoutLive: true });
-  assert.match(live, /Continue to secure checkout · \$490 USD/);
+  assert.match(live, /Continue to secure checkout · \$490 CAD/);
   const cad = renderBuycalcHtml({ seatsOpen: 3, seatsTotal: 8, sku: "reserve-490", currency: "cad" });
   assert.match(cad, /\$690 CAD/);
   assert.match(cad, /\$270 CAD/);
@@ -391,14 +391,14 @@ function homeOffer(html: string): { price: string; priceCurrency: string } {
   return { price: o.price, priceCurrency: o.priceCurrency };
 }
 
-test("GET / serves the Offer JSON-LD in USD for every visitor while CAD is paused (Canada, CAD cookie and ?currency=cad too)", async () => {
+test("GET / serves the Offer JSON-LD in CAD for every visitor (Randy, Nov 29 2026) (Canada, CAD cookie and ?currency=cad too)", async () => {
   const cases: Array<[string, Record<string, string>, string, string]> = [
-    ["/", { "x-vercel-ip-country": "CA" }, "490", "USD"],
-    ["/", { "x-vercel-ip-country": "US" }, "490", "USD"],
-    ["/", {}, "490", "USD"],
-    ["/?currency=cad", { "x-vercel-ip-country": "US" }, "490", "USD"],
-    ["/", { "x-vercel-ip-country": "CA", cookie: "br_currency=cad" }, "490", "USD"],
-    ["/?currency=usd", { "x-vercel-ip-country": "CA" }, "490", "USD"],
+    ["/", { "x-vercel-ip-country": "CA" }, "490", "CAD"],
+    ["/", { "x-vercel-ip-country": "US" }, "490", "CAD"],
+    ["/", {}, "490", "CAD"],
+    ["/?currency=cad", { "x-vercel-ip-country": "US" }, "490", "CAD"],
+    ["/", { "x-vercel-ip-country": "CA", cookie: "br_currency=cad" }, "490", "CAD"],
+    ["/?currency=usd", { "x-vercel-ip-country": "CA" }, "490", "CAD"],
   ];
   for (const [path, headers, price, cur] of cases) {
     const res = await fetch(`${origin}${path}`, { headers });
@@ -439,7 +439,7 @@ test("the volume-bonus draft renders only with the draft flag, in the page curre
   assert.match(usd, /\$1,575 USD/);
   assert.match(usd, /\$6,900 USD/);
   assert.match(usd, /13\.0%/);
-  assert.match(usd, /\$490 USD/);
+  assert.match(usd, /\$490 CAD/);
 });
 
 test("GET /for/rad-roller is a public noindex shell and is not in the sitemap", async () => {
@@ -462,9 +462,9 @@ test("GET /for/rad-roller is a public noindex shell and is not in the sitemap", 
 test("buycalc dual sales motion (Randy, Nov 17 2026 8:56 PM ET): additive copy, self-serve path intact", () => {
   const html = renderBuycalcHtml({ seatsOpen: 3, seatsTotal: 8 });
   // A1 subhead sits under the H1.
-  assert.match(html, /No bidding\.<\/h1>\n<p class="hero-sub" data-testid="hero-sub">Start yourself with a \$190 USD look or \$490 USD category placement\. Or ask about a larger display share, priority placement, or a program across more than one hub\.<\/p>/);
+  assert.match(html, /No bidding\.<\/h1>\n<p class="hero-sub" data-testid="hero-sub">Start yourself with a \$190 CAD look or \$490 CAD category placement\. Or ask about a larger display share, priority placement, or a program across more than one hub\.<\/p>/);
   // Self-serve buttons unchanged; A2 inquire link is a secondary text link, not a third button.
-  assert.match(html, /<div class="ctas"><a class="btn" href="\/buycalc\?sku=reserve-490#reserve" data-pick-sku="reserve-490">Category placement · \$490 USD<\/a><a class="btn line" href="\/buycalc\?sku=hold-190#reserve" data-pick-sku="hold-190">Take a 7-day look · \$190 USD<\/a><\/div>/);
+  assert.match(html, /<div class="ctas"><a class="btn" href="\/buycalc\?sku=reserve-490#reserve" data-pick-sku="reserve-490">Category placement · \$490 CAD<\/a><a class="btn line" href="\/buycalc\?sku=hold-190#reserve" data-pick-sku="hold-190">Take a 7-day look · \$190 CAD<\/a><\/div>/);
   assert.match(html, /<p class="hero-inquire" data-testid="hero-inquire"><a href="#request">Ask about a premium slot or a program across several clinic layers →<\/a><\/p>/);
   assert.match(html, /Questions\? <a href="mailto:randy@scalehealth\.ca/);
   assert.doesNotMatch(html, /tel:\+16479316278/);
@@ -475,7 +475,7 @@ test("buycalc dual sales motion (Randy, Nov 17 2026 8:56 PM ET): additive copy, 
   for (const q of ["Can I start with a small test and grow?", "What happens after I pay?", "How do larger or priority placements work?"]) {
     assert.equal((html.match(new RegExp(q.replace(/[?.]/g, "\\$&"), "g")) ?? []).length, 1, q);
   }
-  assert.match(html, /The \$190 USD look converts in full to the category placement within 7 days, otherwise it's refunded\./);
+  assert.match(html, /The \$190 CAD look converts in full to the category placement within 7 days, otherwise it's refunded\./);
   // B3 + Live hub tag.
   assert.match(html, /<span class="tag">Live hub<\/span>/);
   assert.doesNotMatch(html, /Live placement/);

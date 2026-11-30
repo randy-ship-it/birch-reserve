@@ -36,12 +36,12 @@ test("/media-buyers (Nov 18 2026): routed, indexable, crawlable shell, linked fr
 
 test("/media-buyers: same two USD offers and the same refund / IO rules; USD only", () => {
   const copy = allCopy();
-  assert.match(copy, /\$190 USD 7-day look/);
-  assert.match(copy, /\$490 USD/);
+  assert.match(copy, /\$190 CAD 7-day look/);
+  assert.match(copy, /\$490 CAD/);
   assert.match(copy, /fully refundable until 14 days before/);
   assert.match(copy, /nothing runs until (the|an) insertion order/i);
   assert.match(read(PAGE), /<BuyPaths\b/);
-  assert.doesNotMatch(copy, /\bCAD\b|C\$/);
+  assert.doesNotMatch(copy, /(?<!\$(?:190|490) |"priceCurrency":")\bCAD\b|C\$/);
   assert.doesNotMatch(copy, /\$(?!190\b|490\b)\d[\d,]*/, "no new price points on /media-buyers");
 });
 

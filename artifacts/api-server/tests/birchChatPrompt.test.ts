@@ -84,8 +84,8 @@ test("reply guard catches the hard bans and lets good replies through", () => {
     "The legacy reserve was $899.",
   ]) assert.ok(findBannedContent(bad), bad);
   for (const good of [
-    "Prices are in USD for every buyer, including Canadian brands: $190 USD and $490 USD.",
-    "Start with a $490 USD category placement at https://birchreserve.net/buycalc?sku=reserve-490",
+    "The look and the category placement are priced in CAD for every buyer: $190 CAD and $490 CAD.",
+    "Start with a $490 CAD category placement at https://birchreserve.net/buycalc?sku=reserve-490",
     "Four placements in every hub, right after a member books or buys.",
     "Agencies buy at a standard written 10% discount off the published rate card.",
   ]) assert.equal(findBannedContent(good), null, good);
@@ -104,11 +104,11 @@ test("fallback FAQ answers the five buyer questions usefully, in USD, with no ba
     const a = birchFaqAnswer([{ role: "user", content: q }]);
     assert.equal(a.intent, intent, q);
     assert.equal(findBannedContent(a.text), null, q);
-    if (intent !== "currency") assert.doesNotMatch(a.text, /\bCAD\b/);
+    if (intent !== "currency") assert.doesNotMatch(a.text, /(?<!\$(?:190|490) )\bCAD\b/);
     assert.match(a.text, /https:\/\/birchreserve\.net\/buycalc|physio\.drhonow\.com/);
   }
   const general = birchFaqAnswer([{ role: "user", content: "hello" }]);
-  assert.match(general.text, /\$490 USD/);
+  assert.match(general.text, /\$490 CAD/);
   assert.match(general.text, /buycalc#request/);
 });
 
@@ -132,7 +132,7 @@ test("area lock is a launch price, never a deposit, everywhere the chat and phon
     for (const l of areaLines) {
       assert.match(l, /\$3,500 USD launch price/);
       assert.doesNotMatch(l.replace(/never (call it )?a deposit/gi, ""), /deposit/i);
-      assert.doesNotMatch(l, /CAD/);
+      assert.doesNotMatch(l, /(?<!\$(?:190|490) )CAD/);
     }
   }
   assert.doesNotMatch(prompt, /same-day/i);
@@ -161,8 +161,8 @@ test("timing question: prompt and FAQ fallback answer it without dates, counts o
   const faq = birchFaqAnswer([{ role: "user", content: "How long until ads would be live." }]);
   assert.equal(faq.intent, "timing");
   assert.equal(findBannedContent(faq.text), null);
-  assert.doesNotMatch(faq.text, /guarantee|\bopen\b|seats? (left|remaining)|\b\d+ (seats|categories)\b|CAD/i);
-  assert.match(faq.text, /USD/);
+  assert.doesNotMatch(faq.text, /guarantee|\bopen\b|seats? (left|remaining)|\b\d+ (seats|categories)\b|(?<!\$(?:190|490) )CAD/i);
+  assert.match(faq.text, /CAD/);
   assert.equal(birchFaqAnswer([{ role: "user", content: "How long until I get a refund?" }]).intent, "refund");
 });
 

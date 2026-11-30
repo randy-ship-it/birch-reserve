@@ -12,7 +12,7 @@ test("a paid recycled order preserves payment without showing a spinner", () => 
   assert.equal(presentation.kind, "paid_recycled");
   assert.match(presentation.title, /Payment Preserved/);
   assert.match(presentation.description, /payment remains recorded/i);
-  assert.match(presentation.description, /\$490 USD/);
+  assert.match(presentation.description, /\$490 CAD/);
 });
 
 test("an expired unpaid hold is terminal and does not imply a charge", () => {

@@ -44,7 +44,7 @@ export const BUYER_COMFORT_CSS = `.unit{display:grid;grid-template-columns:1fr 1
 
 /** 2. See the unit before you lock. */
 export function seeTheUnitHtml(lookPrice: string, seatPrice: string): string {
-  const swap = (s: string) => s.replaceAll("$190 USD", lookPrice).replaceAll("$490 USD", seatPrice);
+  const swap = (s: string) => s.replaceAll("$190 CAD", lookPrice).replaceAll("$490 CAD", seatPrice);
   const hubs = LIVE_HUB_LINKS.map((h) => `<a href="${h.href}" target="_blank" rel="noopener">${esc(h.label)}</a>`).join(" and ");
   const gets = [
     esc(SEE_THE_UNIT.gets[0]),
@@ -60,7 +60,7 @@ export function seeTheUnitHtml(lookPrice: string, seatPrice: string): string {
 
 /** 1. How a test dollar becomes a flight. */
 export function flightTimelineHtml(lookPrice: string, seatPrice: string): string {
-  const swap = (s: string) => s.replaceAll("$190 USD", lookPrice).replaceAll("$490 USD", seatPrice);
+  const swap = (s: string) => s.replaceAll("$190 CAD", lookPrice).replaceAll("$490 CAD", seatPrice);
   return `<section class="band" id="flight" data-testid="flight-timeline"><div class="wrap"><p class="kicker">${esc(FLIGHT_TIMELINE.kicker)}</p><h2>${esc(FLIGHT_TIMELINE.title)}</h2>
 <ol class="steps">${FLIGHT_TIMELINE.steps.map((s) => `<li><span class="n">${s.n}</span><h3>${esc(s.t)}</h3><p>${esc(swap(s.d))}</p></li>`).join("")}</ol>
 <p class="kicker" style="margin-top:22px">${esc(FLIGHT_TIMELINE.refundTitle)}</p>
@@ -76,7 +76,7 @@ export function sampleIoCheckoutHtml(): string {
 
 /** 3. Five questions buyers ask. */
 export function buyerFaqHtml(lookPrice: string, seatPrice: string): string {
-  const swap = (s: string) => s.replaceAll("$190 USD", lookPrice).replaceAll("$490 USD", seatPrice);
+  const swap = (s: string) => s.replaceAll("$190 CAD", lookPrice).replaceAll("$490 CAD", seatPrice);
   return `<section class="band faq" id="buyer-faq" data-testid="buyer-faq"><div class="wrap"><p class="kicker">Questions</p><h2>${esc(BUYER_FAQ_TITLE)}</h2>
 <div class="qa">${BUYER_FAQ.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(swap(f.a))}${f.link ? ` <a href="${f.link.href}">${esc(f.link.label)}</a>.` : ""}</p></details>`).join("\n")}</div>
 </div></section>`;
@@ -84,7 +84,7 @@ export function buyerFaqHtml(lookPrice: string, seatPrice: string): string {
 
 /** A1: subhead under the /buycalc H1. */
 export function heroSubHtml(lookPrice: string, seatPrice: string): string {
-  return `<p class="hero-sub" data-testid="hero-sub">${esc(DUAL_MOTION.heroSub.replaceAll("$190 USD", lookPrice).replaceAll("$490 USD", seatPrice))}</p>`;
+  return `<p class="hero-sub" data-testid="hero-sub">${esc(DUAL_MOTION.heroSub.replaceAll("$190 CAD", lookPrice).replaceAll("$490 CAD", seatPrice))}</p>`;
 }
 
 /** A2: secondary inquire link plus the contact line, under the self-serve buttons. */

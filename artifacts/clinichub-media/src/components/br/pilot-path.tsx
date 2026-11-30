@@ -18,7 +18,7 @@ export function PilotHero({ testId = "pilot-hero", headingLevel = 2 }: { testId?
           <p className="mt-3 text-lg text-lime-200 md:text-xl">{PILOT_HERO.sub}</p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
             <KitCta placement="hero_home" size="lg" sub={null} testId={`${testId}-kit`} />
-            <a href={PILOT_HERO.lookHref} data-testid={`${testId}-look`} className="inline-flex h-14 items-center justify-center gap-2 rounded-full border-2 border-white/80 px-7 text-base font-bold transition hover:bg-white hover:text-[#0b1f3a]">Start the $190 USD look <ArrowRight className="size-5" /></a>
+            <a href={PILOT_HERO.lookHref} data-testid={`${testId}-look`} className="inline-flex h-14 items-center justify-center gap-2 rounded-full border-2 border-white/80 px-7 text-base font-bold transition hover:bg-white hover:text-[#0b1f3a]">Start the $190 CAD look <ArrowRight className="size-5" /></a>
           </div>
           <p className="mt-4 max-w-xl text-sm text-white/80" data-testid={`${testId}-terms`}>{PILOT_HERO.lookTerms}</p>
           <p className="mt-2 text-xs text-white/60">

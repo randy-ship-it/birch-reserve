@@ -49,7 +49,7 @@ export const TRACK_RECORD = {
   ] as const satisfies readonly TrackRecordCard[],
   more: "How",
   note: "Team and portfolio track record. Internally reported and unaudited. Not Birch Reserve campaign results, and no outcomes are guaranteed.",
-  lookCta: "Start with the $190 USD 7-day look",
+  lookCta: "Start with the $190 CAD 7-day look",
   packKey: "sponsor-3000",
 } as const;
 

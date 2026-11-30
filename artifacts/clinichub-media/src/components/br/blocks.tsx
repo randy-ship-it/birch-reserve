@@ -13,8 +13,8 @@ const STARTER_BY_SURFACE: Record<string, { cpm: number; cpc: number }> = {
 };
 
 export const PATHS = [
-  { group: "Advertise", who: "Brands", href: "/advertise/brands", Icon: Megaphone, line: "Display inside private health and wellness clinic layers. Start at $190 USD or $490 USD.", cta: "Advertise as a brand" },
-  { group: "Advertise", who: "Local businesses & studios", href: "/advertise/local", Icon: Store, line: "Reach clinic layer members near you. Start at $190 USD or $490 USD; area placements by inquiry.", cta: "Advertise locally" },
+  { group: "Advertise", who: "Brands", href: "/advertise/brands", Icon: Megaphone, line: "Display inside private health and wellness clinic layers. Start at $190 CAD or $490 CAD.", cta: "Advertise as a brand" },
+  { group: "Advertise", who: "Local businesses & studios", href: "/advertise/local", Icon: Store, line: "Reach clinic layer members near you. Start at $190 CAD or $490 CAD; area placements by inquiry.", cta: "Advertise locally" },
   { group: "Publish", who: "Brands", href: "/publish/brands", Icon: Building2, line: "Have a recovery audience? Apply for a co-branded clinic layer. Or ask about display / CPC only.", cta: "Inquire to publish" },
   { group: "Publish", who: "Studios & retail", href: "/publish/studios", Icon: Users, line: "Activate your clinic layer and earn $500 cash or $700+ in ad credit.", cta: "Activate my clinic layer" },
 ] as const;
@@ -155,7 +155,7 @@ export function MetaComparison() {
             <tr>
               <td className="py-3 pr-4 font-medium">Bidding</td>
               <td className="py-3 pr-4 text-muted-foreground">Auction, price moves daily</td>
-              <td className="py-3">Fixed price: $190 USD look or $490 USD category placement, no auction</td>
+              <td className="py-3">Fixed price: $190 CAD look or $490 CAD category placement, no auction</td>
             </tr>
           </tbody>
         </table>

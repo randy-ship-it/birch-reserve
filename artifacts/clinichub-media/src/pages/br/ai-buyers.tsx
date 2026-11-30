@@ -7,8 +7,8 @@ import { buyersOffersJsonLd } from "../../../../api-server/src/lib/overhaul/seo"
 
 /**
  * /buyers (and legacy /ai-buyers): for human media buyers and agencies first
- * (Randy, Nov 17 2026). Same offer as the media kit: a $190 USD 7-day look or a
- * $490 USD category placement, paid on a Stripe-hosted page. USD only.
+ * (Randy, Nov 17 2026). Same offer as the media kit: a $190 CAD 7-day look or a
+ * $490 CAD category placement, paid on a Stripe-hosted page. CAD for every buyer.
  * Agent/API material is a small secondary section at the bottom.
  */
 
@@ -30,7 +30,7 @@ const AGENT_LINKS: Array<[string, string, string]> = [
 export default function BrAiBuyers() {
   usePageMeta(
     "For media buyers & agencies | Birch Reserve",
-    "Display space inside private health and wellness clinic layers. A $190 USD 7-day category look or a $490 USD category placement, paid by card on a Stripe-hosted page. Live today: DR-HO'S physio, SOLE, Calm Joints and Dima-lates.",
+    "Display space inside private health and wellness clinic layers. A $190 CAD 7-day category look or a $490 CAD category placement, paid by card on a Stripe-hosted page. Live today: DR-HO'S physio, SOLE, Calm Joints and Dima-lates.",
   );
   const price = priceLabels(useAvailability());
   const hubs = NETWORK_HUBS.join(" and ");
@@ -120,7 +120,7 @@ export default function BrAiBuyers() {
       <Section>
         <Faq
           items={[
-            { q: "What currency do you charge in?", a: "USD for every buyer, including Canadian brands: $190 USD for the 7-day look and $490 USD for the category placement." },
+            { q: "What currency do you charge in?", a: "USD for every buyer, including Canadian brands: $190 CAD for the 7-day look and $490 CAD for the category placement." },
             { q: "Which clinic layers are live?", a: `${hubs}. More clinic layers launch over time, and placements are curated as each one goes live.` },
             { q: "Are the view numbers real?", a: "Volumes in the media kit are modelled estimates, labelled as such. There are no impression, reach, click or sales guarantees." },
             { q: "What happens after I pay?", a: "Your payment is media credit. We send an insertion order naming the clinic layer and placement, and nothing runs until you approve it." },
@@ -133,7 +133,7 @@ export default function BrAiBuyers() {
         <div className="max-w-3xl" data-testid="buyers-ai-agents">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-foreground/60">For AI agents</p>
           <p className="mt-2 text-sm text-foreground/80">
-            Buying agents can read the same two offers ($190 USD look, $490 USD category placement) and the live clinic layers in machine-readable form. Agent checkout is on hold: a request sent to the checkout endpoint is recorded and answered by email, with no charge. To pay, send the buyer to the media kit and the Stripe-hosted page.
+            Buying agents can read the same two offers ($190 CAD look, $490 CAD category placement) and the live clinic layers in machine-readable form. Agent checkout is on hold: a request sent to the checkout endpoint is recorded and answered by email, with no charge. To pay, send the buyer to the media kit and the Stripe-hosted page.
           </p>
           <ul className="mt-3 flex flex-col gap-1 text-sm">
             {AGENT_LINKS.map(([label, href, d]) => (
