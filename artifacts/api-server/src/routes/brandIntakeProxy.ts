@@ -259,7 +259,7 @@ export function publicGates(text: string): string {
   return JSON.stringify(root);
 }
 
-export type IntakeLeadEvent = { fridayId: string | null; email: string; website: string | null; stage: "partial" | "submitted"; roles: string[]; path: string; /** Supplier hub request: always pending_approval until Randy or Jon approve. */ hub?: { hub_status: "pending_approval"; hub_slug?: string } | null; agency_partner_interest?: boolean | null };
+export type IntakeLeadEvent = { fridayId: string | null; email: string; website: string | null; stage: "partial" | "submitted"; roles: string[]; path: string; /** Supplier hub request: always pending_approval until Randy or Jon approve. */ hub?: { hub_status: "pending_approval"; hub_slug?: string } | null; agency_partner_interest?: boolean | null; advertiser_only?: boolean };
 
 
 /** Read the optional agency-partner checkbox from the Birch-only boolean or the labelled v1 blurb line. */
@@ -315,6 +315,8 @@ export function kitIntakeAlert(input: {
   const website = typeof b.website === "string" ? b.website.trim() : "";
   const brand = typeof b.company_name === "string" ? b.company_name.trim() : "";
   const roles = Array.isArray(b.roles) ? (b.roles as unknown[]).map(String).slice(0, 6).join(", ") : "";
+  const blurb = typeof b.blurb === "string" ? b.blurb : "";
+  const advertiseOnly = /Advertise only \(no supply\)/i.test(blurb);
   const scale = isScaleIntakeSource({ src: input.src, ref: input.ref, host: input.host, origin: input.origin });
   const isTest = TEST_EMAIL_RE.test(email) || isTestIdentity({ email, name: brand }) || /\bTEST\b/.test(brand);
   const source = scale ? "via scalehealth.ca" : "via birchreserve.net";
@@ -334,6 +336,7 @@ export function kitIntakeAlert(input: {
       ["Email", email],
       ["Website", website],
       ["Roles", roles],
+      ...(advertiseOnly ? [["Path", "Advertise only (no supply)"] as [string, string]] : []),
       ...((() => { const v = agencyPartnerInterestOf(b); return v === null ? [] : [["Agency partner interest", v ? "Yes" : "No"] as [string, string]]; })()),
       ["Friday id", input.fridayId || ""],
       ["Friday", input.friday || (input.fridayId ? "sent" : "")],
@@ -456,7 +459,9 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
       const email = b.email.trim().toLowerCase();
       void recordPulse("kit_request", cat, { isTest: TEST_EMAIL_RE.test(email) || isTestIdentity({ email }) || /@(silverbirchgrowth\.com|scalehealth\.ca|birchreserve\.net|example\.(com|org))$/.test(email), src: typeof b.src === "string" ? b.src : null, region });
     }
-    void recordLead({ fridayId: fid, email: b.email.trim().toLowerCase(), website: typeof b.website === "string" ? b.website.slice(0, 200) : null, stage, roles: Array.isArray(b.roles) ? (b.roles as unknown[]).map(String).slice(0, 6) : [], path: hubPendingOf(b) ? "/intake/supplier" : "/intake", hub: hubPendingOf(b), agency_partner_interest: agencyPartnerInterestOf(b) }).catch(() => undefined);
+    const blurb = typeof b.blurb === "string" ? b.blurb : "";
+    const advertiserOnly = /Advertise only \(no supply\)/i.test(blurb);
+    void recordLead({ fridayId: fid, email: b.email.trim().toLowerCase(), website: typeof b.website === "string" ? b.website.slice(0, 200) : null, stage, roles: Array.isArray(b.roles) ? (b.roles as unknown[]).map(String).slice(0, 6) : [], path: hubPendingOf(b) ? "/intake/supplier" : "/intake", hub: hubPendingOf(b), agency_partner_interest: agencyPartnerInterestOf(b), ...(advertiserOnly ? { advertiser_only: true } : {}) }).catch(() => undefined);
   }
 
   router.post("/v1/brand-intake", capped, body, async (req, res) => {

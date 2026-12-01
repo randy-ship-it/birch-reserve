@@ -20,7 +20,7 @@ import { PUBLISHER_SURFACES, RETAIL_COPY, RETAIL_TAG, STREET_REACH_LINE } from "
 import type { ReportModel } from "@/components/br/report-v2";
 import { Details } from "@/components/br/details";
 import { useCurrency } from "@/lib/currency";
-import { CART_PRESETS, COMPARE_SOURCES, DEFAULT_INPUTS, EMAIL, SELL_BAND, SENDS_PER_MONTH, defaultVisitors, estimateHub, type Level } from "../../../../api-server/src/lib/overhaul/hubEstimate";
+import { CART_PRESETS, COMPARE_SOURCES, DEFAULT_INPUTS, EMAIL, SELL_BAND, SENDS_PER_MONTH, estimateHub, type Level } from "../../../../api-server/src/lib/overhaul/hubEstimate";
 import { HubDifferentiators } from "@/components/br/hub-differentiators";
 import { HubOnboardingNote } from "@/components/br/hub-onboarding";
 import { PERFORMANCE_RANGES } from "../../../../api-server/src/lib/overhaul/proofContent";
@@ -261,23 +261,32 @@ const GREEN = "#4ADE80";
 const field = "mt-1 h-12 w-full rounded-xl border bg-white px-3 text-[17px] font-semibold tabular-nums";
 const seg = (on: boolean) => ({ background: on ? "#0b1f3a" : "#fff", color: on ? "#fff" : RT.ink, border: `1.5px solid ${on ? "#0b1f3a" : RT.line}` });
 
+/** Mid-size Canadian wellness brand / clinic layer planning defaults shown on first load.
+ *  50,000 monthly orders at a $80 cart is about $4M GMV a month. Website visitors start at 20× orders
+ *  (about a 5% conversion, typical of a high-intent shop + booking hub). The performance toggle starts
+ *  on Low so expected sales and incremental volume stay conservative. */
+export const HUB_PLANNING_DEFAULTS = { orders: 50_000, visitors: 1_000_000, list: 250_000, level: "low" as Level };
+/** Website visitors implied by monthly orders when the visitor leaves that field blank (~5% conversion). */
+export const planningVisitors = (orders: number) => Math.round(Math.max(0, orders) * 20);
+
 export function HubView({ cta, split = false }: { m?: ReportModel; exposure?: FridayExposure; cta?: ReactNode; physical?: PhysicalAnswer | null; split?: boolean }) {
   const { currency } = useCurrency();
   const cad = currency === "cad";
-  const [orders, setOrders] = useState("25,000");
-  const [visitors, setVisitors] = useState("");
+  const [orders, setOrders] = useState(grp(HUB_PLANNING_DEFAULTS.orders));
+  const [visitors, setVisitors] = useState(grp(HUB_PLANNING_DEFAULTS.visitors));
   const [news, setNews] = useState(true);
-  const [list, setList] = useState("120,000");
+  const [list, setList] = useState(grp(HUB_PLANNING_DEFAULTS.list));
   const [locations, setLocations] = useState("");
   const [cart, setCart] = useState<number>(DEFAULT_INPUTS.cart);
   const [custom, setCustom] = useState("");
-  const [level, setLevel] = useState<Level>("typical");
+  const [level, setLevel] = useState<Level>(HUB_PLANNING_DEFAULTS.level);
   const cartVal = custom.trim() ? num(custom) : cart;
   const cartUsd = cad ? cartVal / CAD_PER_USD : cartVal; // the cart is entered in the visitor's currency; the model runs in USD
-  const inp = { orders: num(orders), visitors: visitors.trim() ? num(visitors) : null, newsletter: news, list: num(list), cart: cartUsd, level };
+  const orderN = num(orders);
+  const inp = { orders: orderN, visitors: visitors.trim() ? num(visitors) : planningVisitors(orderN), newsletter: news, list: num(list), cart: cartUsd, level };
   const o = estimateHub(inp);
   const has = o.views > 0;
-  useEffect(() => { saveHubEstimate({ orders: inp.orders, visitors: inp.visitors ?? defaultVisitors(inp.orders), newsletterList: news ? inp.list : 0, locations: locations.trim() ? num(locations) : null, cart: cartVal, level, likelyMonthlyUsd: o.earn.likely, lowUsd: o.earn.low, highUsd: o.earn.high, currency }); });
+  useEffect(() => { saveHubEstimate({ orders: inp.orders, visitors: inp.visitors ?? planningVisitors(inp.orders), newsletterList: news ? inp.list : 0, locations: locations.trim() ? num(locations) : null, cart: cartVal, level, likelyMonthlyUsd: o.earn.likely, lowUsd: o.earn.low, highUsd: o.earn.high, currency }); });
   const month = useCountUp(has ? o.earn.likely : 0);
   const year = useCountUp(has ? o.year : 0);
   const claim = () => { const el = document.querySelector<HTMLElement>('[data-testid="intake-email"]') ?? document.querySelector<HTMLElement>('[data-testid="intake-website"]'); el?.scrollIntoView({ behavior: "smooth", block: "center" }); window.setTimeout(() => el?.focus({ preventScroll: true }), 450); };
@@ -303,7 +312,7 @@ export function HubView({ cta, split = false }: { m?: ReportModel; exposure?: Fr
             <input data-testid="hub-orders" inputMode="numeric" className={field} style={{ borderColor: RT.line }} value={orders} onChange={(e) => setOrders(e.target.value)} onBlur={() => setOrders(grp(num(orders)))} />
           </label>
           <label className="block text-[13px] font-bold" style={{ color: RT.ink }}>Website visitors a month <span className="font-normal" style={{ color: RT.mute }}>(optional)</span>
-            <input data-testid="hub-visitors" inputMode="numeric" className={field} style={{ borderColor: RT.line }} placeholder={grp(defaultVisitors(num(orders)))} value={visitors} onChange={(e) => setVisitors(e.target.value)} onBlur={() => visitors.trim() && setVisitors(grp(num(visitors)))} />
+            <input data-testid="hub-visitors" inputMode="numeric" className={field} style={{ borderColor: RT.line }} placeholder={grp(planningVisitors(num(orders)))} value={visitors} onChange={(e) => setVisitors(e.target.value)} onBlur={() => visitors.trim() && setVisitors(grp(num(visitors)))} />
           </label>
           <div className="text-[13px] font-bold" style={{ color: RT.ink }}>Do you send a newsletter?
             <div className="mt-1 grid grid-cols-2 gap-2" role="group" aria-label="Newsletter">
@@ -327,6 +336,7 @@ export function HubView({ cta, split = false }: { m?: ReportModel; exposure?: Fr
           <div className="mt-1 grid grid-cols-3 gap-2 sm:max-w-sm" role="group" aria-label="Performance level">
             {levels.map(([k, l]) => <button key={k} type="button" aria-pressed={level === k} onClick={() => setLevel(k)} data-testid={`hub-level-${k}`} className="h-12 rounded-xl text-[15px] font-bold" style={seg(level === k)}>{l}</button>)}
           </div>
+          <p className="mt-1.5 text-[11px] font-normal" style={{ color: RT.mute }} data-testid="hub-level-note">We start on Low, the conservative planning rates, so expected sales and volume stay modest. Typical and High are optional.</p>
         </div>
       </div>
       <div className={`p-5 md:p-6 ${split ? "lg:col-span-2 lg:rounded-3xl lg:p-8" : ""}`} style={{ background: "#0B1F3A", color: "#fff", ...(split ? { fontFamily: RT_SANS } : {}) }} data-testid="hub-result" aria-live="polite">
