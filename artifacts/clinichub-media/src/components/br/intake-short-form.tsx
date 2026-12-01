@@ -1,22 +1,21 @@
 /**
  * ONE FORM intake, the default on /intake (Randy voice 8:30 AM + via Emma 9:34 AM ET, Nov 19 2026).
- * - Roles: Supplier (performance-only terms: pay on results, no CPC/CPM) + Hub, BOTH preselected (Randy 9:39 AM ET). Accelerate (premium
- *   display placements) is an option INSIDE the supplier card, never a separate "advertiser" role (sent as the kit role).
- *   Category / area placements keep their own page. Visitor copy never says advertiser / publisher / sponsor.
- * - Positive framing: a hub unlocks maximum performance exposure (shelf space and eyeballs); supplier-only still works.
+ * - Default /intake top selector (Dec 1 2026): two Supply Partner cards. Roles stay supplier-only so nobody is
+ *   silently enrolled as a hub or display buyer. Interest chips and the quiet own-site path are recorded in notes.
+ *   The /intake/supplier preset is unchanged. Category / area placements keep their own page. Visitor copy never says
+ *   advertiser / publisher / sponsor.
  * - Fast first: website + work email + one button. Shared answers (brand, location, categories, SKUs, audience) are
  *   optional here and asked ONCE for both sides. Role-specific detail comes after the submit (IntakeDetails), prefilled,
  *   updating the same record. Friday is contacted only on the final click (server routes add the secret).
  */
 import { HubDemandCard } from "@/components/br/hundred";
 import { PromoBox } from "@/components/br/promo-box";
-import { isScaleFacing, skinText } from "@/lib/siteSkin";
+import { skinText } from "@/lib/siteSkin";
 import { IntakeWarnings } from "@/components/br/intake-warnings";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, Check, ChevronDown, Loader2, ShieldAlert, Store, Package, Plus, Rocket } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Loader2, ShieldAlert } from "lucide-react";
 import type { IntakeRole } from "../../../../api-server/src/lib/overhaul/brandIntake";
-import { RETAIL_COPY, RETAIL_TAG } from "../../../../api-server/src/lib/overhaul/brandIntake";
 import { FRIDAY_CATEGORIES } from "../../../../api-server/src/lib/kitCalc/fridayV12";
 import { HELD_COPY, PARTIAL_EMAIL_RE, adapterMode, fridayIntake, reportPath, saveRef, type IntakeRef } from "@/lib/fridayBrandIntake";
 import { basePayload } from "@/components/br/intake-kit";
@@ -35,12 +34,12 @@ import { cleanPhysical, inLocationReach, type PhysicalAnswer } from "../../../..
 import { FieldError, SavedNote, StepHeader } from "@/components/br/form-steps";
 import { clearSaved, fieldError, loadSaved, saveForm } from "@/lib/form-save";
 import { AdActivation } from "@/components/br/ad-activation";
-import { CLINIC_PROGRAM_NOTE, PERF_ONLY_PROGRAM_NOTE } from "../../../../api-server/src/lib/overhaul/performanceOnly";
+import { PERF_ONLY_PROGRAM_NOTE } from "../../../../api-server/src/lib/overhaul/performanceOnly";
+import { DEFAULT_SUPPLY, SupplyPartnerCards, interestsNote, supplyFromSaved, type SupplyPartnerValue } from "@/components/br/supply-partner-cards";
 import { DemandAsk, PathBuyNow, PathPicker, SupplierDone, SupplierFees, VerticalPicker, anyPath, brandFromUrl, hubSlugOf, pathLabels, pathsFromUrl, rolesForPaths, verticalCats, verticalLabels, type IntakePreset, type PathKey, type Paths, type VerticalKey } from "@/components/br/supplier-mode";
 import { RESERVE_HREF, lookHref } from "@/components/br/pricing";
 import { BuyJourney } from "@/components/br/journey";
 import { priceLabels, useAvailability } from "@/components/br/prime-hero";
-import { ClinicLayerPeek } from "@/components/br/clinic-layer-term";
 
 /** "Do you have physical locations?" (Randy, Nov 19 2026 10:54 AM ET): yes/no; if yes, how many + monthly visitors. */
 export type PhysForm = { has: boolean | null; locations: string; visitors: string; basis: "per_location" | "total" };
@@ -49,7 +48,7 @@ export const physOf = (p: PhysForm): PhysicalAnswer | undefined => (p.has === nu
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 export function LocationsQuestion({ value: p, onChange, side }: { value: PhysForm; onChange: (p: PhysForm) => void; side: IntakeSide }) {
-  const seg = (on: boolean) => `h-9 rounded-full px-4 text-sm font-bold transition ${on ? "bg-[#0b1f3a] text-white" : "bg-white text-foreground/75 ring-1 ring-foreground/15 hover:ring-foreground/40"}`;
+  const seg = (on: boolean) => `inline-flex min-h-11 items-center rounded-full px-4 text-sm font-bold transition ${on ? "bg-[#0b1f3a] text-white" : "bg-white text-foreground/75 ring-1 ring-foreground/15 hover:ring-foreground/40"}`;
   const reach = inLocationReach(physOf(p));
   return (
     <div className="mt-4 border-t border-foreground/10 pt-4" data-testid="intake-locations">
@@ -67,7 +66,7 @@ export function LocationsQuestion({ value: p, onChange, side }: { value: PhysFor
             <input data-testid="locations-visitors" aria-label="Estimated visitors a month" inputMode="numeric" value={p.visitors} onChange={(e) => onChange({ ...p, visitors: e.target.value })} placeholder="e.g. 3000" className={`${small} min-w-0`} />
             <div className="flex shrink-0 rounded-xl bg-white p-0.5 ring-1 ring-foreground/15" role="radiogroup" aria-label="Visitors are">
               {(["per_location", "total"] as const).map((b) => (
-                <button key={b} type="button" role="radio" aria-checked={p.basis === b} onClick={() => onChange({ ...p, basis: b })} data-testid={`locations-basis-${b}`} className={`rounded-lg px-2.5 text-xs font-bold ${p.basis === b ? "bg-[#0b1f3a] text-white" : "text-foreground/70"}`}>{b === "total" ? "total" : "each"}</button>
+                <button key={b} type="button" role="radio" aria-checked={p.basis === b} onClick={() => onChange({ ...p, basis: b })} data-testid={`locations-basis-${b}`} className={`inline-flex min-h-11 items-center rounded-lg px-2.5 text-xs font-bold ${p.basis === b ? "bg-[#0b1f3a] text-white" : "text-foreground/70"}`}>{b === "total" ? "total" : "each"}</button>
               ))}
             </div>
           </div></label>
@@ -87,35 +86,6 @@ export type OneFormRoles = { supplier: boolean; hub: boolean; accelerate: boolea
 export const rolesOf = (r: OneFormRoles): IntakeRole[] => [...(r.supplier ? (["supplier"] as const) : []), ...(r.hub ? (["publisher"] as const) : []), ...(r.supplier && r.accelerate ? (["kit"] as const) : [])];
 const sideFor = (r: OneFormRoles): IntakeSide => (r.hub && !r.supplier ? "publisher" : "advertiser");
 const EMPTY_SHARED: SharedAnswers = { brand: "", categories: [], skus: "", audience: "" };
-
-function RoleCard({ on, onClick, icon: Icon, title, sub, tag, testId, children }: { on: boolean; onClick: () => void; icon: typeof Store; title: string; sub: string; tag?: string; testId: string; children?: ReactNode }) {
-  return (
-    <div data-testid={`${testId}-card`} className={`rounded-xl border p-4 transition md:flex md:flex-col md:justify-center ${on ? "border-[#0b1f3a] bg-white text-[#0b1f3a] ring-1 ring-[#0b1f3a]" : "border-foreground/15 bg-white text-[#0b1f3a] hover:border-foreground/40"}`}>
-      <button type="button" role="checkbox" aria-checked={on} onClick={onClick} data-testid={testId} className="flex w-full items-start gap-3 text-left">
-        <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded border-2 ${on ? "border-[#0b1f3a] bg-[#0b1f3a] text-white" : "border-foreground/30"}`}>{on ? <Check className="size-3.5" strokeWidth={3} /> : null}</span>
-        <span className="min-w-0">
-          <span className="flex flex-wrap items-baseline gap-x-2"><Icon className="size-4 self-center text-foreground/45" aria-hidden /><span className="text-base font-semibold">{title}</span>{tag ? <span className="text-[12px] font-medium text-foreground/55">{tag}</span> : null}</span>
-          <span className="mt-1 block text-[13px] leading-snug text-foreground/65">{sub}</span>
-        </span>
-      </button>
-      {children}
-    </div>
-  );
-}
-
-/** Accelerate lives INSIDE the supplier card: the accelerated supplier option (premium display), never a separate "advertiser" role. */
-function AccelerateToggle({ on, onClick }: { on: boolean; onClick: () => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} onClick={onClick} data-testid="intake-accelerate" className="mt-3 flex w-full items-center gap-3 border-t border-foreground/10 pt-3 text-left text-[#0b1f3a] transition">
-      <Rocket className="size-4 shrink-0 text-foreground/45" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">Accelerate<span className="text-[12px] font-medium text-foreground/55">Optional</span></span>
-        <span className="mt-0.5 block text-[12px] leading-snug text-foreground/60">Add premium display placements to speed up exposure.</span>
-      </span>
-      <Switch on={on} />
-    </button>
-  );
-}
 
 /** BR-83: a quiet track-and-knob switch; the button keeps role="switch" + aria-checked. Text stays for screen-reader-free tests via data-static-toggle. */
 function Switch({ on }: { on: boolean }) {
@@ -143,12 +113,10 @@ function AgencyPartnerToggle({ on, onClick }: { on: boolean; onClick: () => void
 /** preset "supplier" (/intake/supplier): exposure ladder instead of role cards, brand prefill (?brand=), quiet fees, own hub as pending approval. No preset = the default /intake, unchanged. */
 export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: IntakeSide) => void; preset?: IntakePreset }) {
   const sup = preset === "supplier";
-  const [r, setR] = useState<OneFormRoles>({ supplier: true, hub: true, accelerate: false });
-  // Program choice (Randy voice, Nov 21 2026): "Clinic hub program" (the default, unchanged) vs "Performance only (your own site)".
-  // Performance only sends the supplier role alone and tags the lead through a notes line (lands in the lead blurb).
+  const [r, setR] = useState<OneFormRoles>({ supplier: true, hub: false, accelerate: false });
+  // Performance only (quiet own-site link, or ?program=performance-only) sends the supplier role alone and tags the lead in notes.
   const [perfOnly, setPerfOnly] = useState<boolean>(() => !sup && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("program") === "performance-only");
-  const pickProgram = (po: boolean) => { setPerfOnly(po); setR(po ? { supplier: true, hub: false, accelerate: false } : { supplier: true, hub: true, accelerate: false }); trackIntake("advertiser", "field_start", "role", { dedupe: true }); };
-  useEffect(() => { if (perfOnly) setR({ supplier: true, hub: false, accelerate: false }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [supply, setSupply] = useState<SupplyPartnerValue>(() => ({ ...DEFAULT_SUPPLY, perfOwnSite: !sup && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("program") === "performance-only" }));
   // Supplier preset paths (Nov 26 2026): pick some or all; categories multi-select; optional demand question.
   const [paths, setPaths] = useState<Paths>(() => (sup ? pathsFromUrl() : { supply: true, hub: false, display: false, ads: false }));
   const [verts, setVerts] = useState<VerticalKey[]>([]);
@@ -200,11 +168,16 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   const loaded = useRef(false);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("resume")) { loaded.current = true; return; }
-    const x = loadSaved<{ website: string; email: string; r: OneFormRoles; phys: PhysForm; shared: SharedAnswers; agencyPartner?: boolean; paths?: Paths; verts?: VerticalKey[]; demand?: boolean }>(SAVE_KEY);
+    const x = loadSaved<{ website: string; email: string; r: OneFormRoles; phys: PhysForm; shared: SharedAnswers; agencyPartner?: boolean; paths?: Paths; verts?: VerticalKey[]; demand?: boolean; supply?: SupplyPartnerValue }>(SAVE_KEY);
     if (x && (x.website || x.email)) {
       if (x.website) setWebsite(String(x.website));
       if (x.email) setEmail(String(x.email));
-      if (x.r && typeof x.r === "object" && (x.r.supplier || x.r.hub)) setR({ supplier: Boolean(x.r.supplier), hub: Boolean(x.r.hub), accelerate: Boolean(x.r.accelerate) });
+      if (sup && x.r && typeof x.r === "object" && (x.r.supplier || x.r.hub)) setR({ supplier: Boolean(x.r.supplier), hub: Boolean(x.r.hub), accelerate: Boolean(x.r.accelerate) });
+      if (!sup) {
+        const restored = supplyFromSaved(x.supply);
+        if (restored) { setSupply(restored); setPerfOnly(restored.perfOwnSite); }
+        setR({ supplier: true, hub: false, accelerate: false });
+      }
       if (x.phys && typeof x.phys === "object") setPhys({ ...EMPTY_PHYS, ...x.phys });
       if (x.shared && typeof x.shared === "object") setShared((cur) => ({ ...cur, ...x.shared, categories: Array.isArray(x.shared!.categories) ? x.shared!.categories.slice(0, 3) : cur.categories }));
       if (typeof x.agencyPartner === "boolean") setAgencyPartner(x.agencyPartner);
@@ -218,22 +191,11 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   }, []);
   useEffect(() => {
     if (!loaded.current || submitted.current) return;
-    if (website.trim() || email.trim()) saveForm(SAVE_KEY, { website, email, r, phys, shared, agencyPartner, ...(sup ? { paths, verts, demand } : {}) });
+    if (website.trim() || email.trim()) saveForm(SAVE_KEY, { website, email, r, phys, shared, agencyPartner, ...(sup ? { paths, verts, demand } : { supply }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [website, email, r, phys, shared, agencyPartner, paths, verts, demand]);
-  const startOver = () => { clearSaved(SAVE_KEY); setWebsite(""); setEmail(""); setPhys(EMPTY_PHYS); setAgencyPartner(false); setShared(sup ? { ...EMPTY_SHARED, brand: brandFromUrl() } : EMPTY_SHARED); setLocalRestored(false); setTouched({}); };
+  }, [website, email, r, phys, shared, agencyPartner, paths, verts, demand, supply]);
+  const startOver = () => { clearSaved(SAVE_KEY); setWebsite(""); setEmail(""); setPhys(EMPTY_PHYS); setAgencyPartner(false); setShared(sup ? { ...EMPTY_SHARED, brand: brandFromUrl() } : EMPTY_SHARED); setLocalRestored(false); setTouched({}); if (!sup) { setSupply(DEFAULT_SUPPLY); setPerfOnly(false); setR({ supplier: true, hub: false, accelerate: false }); } };
   const fieldErrs = { website: fieldError("website", website), email: fieldError("email", email) };
-  const flip = (k: keyof OneFormRoles) => {
-    setR((cur) => {
-      const next = { ...cur, [k]: !cur[k] };
-      if (k === "accelerate" && !cur.supplier) return cur; // Accelerate is a supplier option
-      if (!next.supplier) next.accelerate = false;
-      if (!next.supplier && !next.hub) return cur; // keep at least one
-      return next;
-    });
-    trackIntake("advertiser", "field_start", k === "supplier" ? "supplier" : k === "hub" ? "add_hub" : "accelerate", { dedupe: true });
-  };
-  const addHub = () => { setR((c) => ({ ...c, hub: true })); trackIntake("advertiser", "cta_click", "add_hub"); };
   const toggleCat = (k: string) => setShared((s) => ({ ...s, categories: s.categories.includes(k) ? s.categories.filter((x) => x !== k) : s.categories.length >= 3 ? s.categories : [...s.categories, k] }));
 
   // Supplier preset blurb lines (land in the lead blurb; Friday v1 has no fields for these).
@@ -252,7 +214,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
     agency_partner_interest: agencyPartner,
     shared: { categories: sup && verts.length ? verticalCats(verts) : shared.categories, skus: numOrU(shared.skus), audience_customers: numOrU(shared.audience), ...(physOf(phys) ? { physical: physOf(phys) } : {}) },
     // Supplier preset + own hub: the hub is created as pending_approval (Randy or Jon approve; never auto-publish).
-    ...(sup ? {} : { notes: [perfOnly ? PERF_ONLY_PROGRAM_NOTE : CLINIC_PROGRAM_NOTE, ...(hubEstimateNote() ? [hubEstimateNote()!] : [])] }),
+    ...(sup ? {} : { notes: [...(perfOnly ? [PERF_ONLY_PROGRAM_NOTE] : []), interestsNote(supply), ...(hubEstimateNote() ? [hubEstimateNote()!] : [])] }),
     ...(sup ? { notes: supNotes() } : {}),
     ...(supHub ? { hub_request: { role: "supplier" as const, status: "pending_approval" as const, ...(shared.brand.trim() ? { hub_name: shared.brand.trim().slice(0, 120) } : {}), ...(hubSlugOf(shared.brand.trim() || hostOf(website).split(".")[0]!) ? { hub_slug: hubSlugOf(shared.brand.trim() || hostOf(website).split(".")[0]!) } : {}) } } : {}),
   });
@@ -264,7 +226,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   const partialSig = useRef("");
   const submitted = useRef(false);
   const emailOk = PARTIAL_EMAIL_RE.test(email.trim());
-  const partialKey = JSON.stringify([email.trim(), website.trim(), roles, shared, phys, agencyPartner, marketTouched ? market : null, sup ? [paths, verts, demand] : null]);
+  const partialKey = JSON.stringify([email.trim(), website.trim(), roles, shared, phys, agencyPartner, marketTouched ? market : null, sup ? [paths, verts, demand] : supply]);
   useEffect(() => {
     if (!emailOk || hp || submitted.current || partialKey === partialSig.current) return;
     const t = window.setTimeout(() => {
@@ -358,10 +320,9 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
       </div>
     );
 
-  const supplierOnly = r.supplier && !r.hub;
   return (
     <form onSubmit={submit} noValidate data-testid="intake-short-form" data-roles={roles.join(",")} className="rounded-xl border border-foreground/15 bg-white p-5 md:p-8">
-      <StepHeader step={1} total={2} title={sup ? "Pick your path" : "Your free kit"} hint={sup ? "Pick some or all, add your website and work email, then press the green button." : perfOnly ? "Add your website and work email, then press Get my free Monetization Kit." : "Both boxes are on (most brands are both). Add your website and work email, then press Get my free Monetization Kit."} testId="intake-steps" />
+      <StepHeader step={1} total={2} title={sup ? "Pick your path" : "Your free kit"} hint={sup ? "Pick some or all, add your website and work email, then press the green button." : perfOnly ? "Add your website and work email, then press Get my free Monetization Kit." : "Choose a path, add your website and work email, then press Get my free Monetization Kit."} testId="intake-steps" />
       <SavedNote show={localRestored && !resumed} onClear={startOver} />
       {sup ? (
         <div data-testid="supplier-step-paths">
@@ -371,39 +332,11 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
           <DemandAsk on={demand} onClick={() => setDemand((v) => !v)} />
         </div>
       ) : null}
-      {sup ? null : (
-        <fieldset className="mb-4" data-testid="intake-program">
-          <legend className="text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground/55">How do you want to work with us?</legend>
-          <div className="mt-2 grid gap-2 md:grid-cols-2" role="radiogroup">
-            {([[false, "Clinic layer program", "Your offers inside clinic layers.", "intake-program-clinic"], [true, "Performance only (your own site)", "Our code on your own site. Not every brand is a fit for the clinic layer program.", "intake-program-perf"]] as const).map(([po, t, sub, id]) => (
-              <button key={id} type="button" role="radio" aria-checked={perfOnly === po} onClick={() => pickProgram(po)} data-testid={id} className={`flex items-start gap-3 rounded-xl border p-4 text-left text-[#0b1f3a] transition ${perfOnly === po ? "border-[#0b1f3a] bg-white ring-1 ring-[#0b1f3a]" : "border-foreground/15 bg-white hover:border-foreground/40"}`}>
-                <span aria-hidden className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2 ${perfOnly === po ? "border-[#0b1f3a]" : "border-foreground/30"}`}>{perfOnly === po ? <span className="size-2.5 rounded-full bg-[#0b1f3a]" /> : null}</span>
-                <span className="min-w-0"><span className="block text-base font-semibold">{t}</span>
-                <span className="mt-1 block text-[13px] leading-snug text-foreground/65">{sub}</span></span>
-              </button>
-            ))}
-          </div>
-        </fieldset>
-      )}
-      {sup || perfOnly ? null : <fieldset>
-        <legend className="text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground/55">You are… <span className="font-semibold normal-case tracking-normal text-foreground/50">(most brands are both)</span></legend>
-        <div className="mt-2 grid gap-2 md:grid-cols-2" data-testid="intake-roles">
-          <RoleCard on={r.supplier} onClick={() => flip("supplier")} icon={Package} title="Supplier" tag="Performance-only" sub="Get into curated clinic layers. Pay on results." testId="intake-role-supplier">
-            {r.supplier ? <AccelerateToggle on={r.accelerate} onClick={() => flip("accelerate")} /> : null}
-          </RoleCard>
-          <RoleCard on={r.hub} onClick={() => flip("hub")} icon={Store} title="Clinic layer" tag="Max exposure" sub={isScaleFacing() ? "Your audience books care and buys products through it." : "Your audience, shelf or screens. Earn a share."} testId="intake-role-hub"><ClinicLayerPeek /></RoleCard>
+      {!sup ? (
+        <div className="mb-4">
+          <SupplyPartnerCards value={supply} onChange={(v) => { setSupply(v); setPerfOnly(v.perfOwnSite); setR({ supplier: true, hub: false, accelerate: false }); trackIntake("advertiser", "field_start", "role", { dedupe: true }); }} />
         </div>
-        {supplierOnly ? (
-          <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-lime-300 bg-lime-50 p-4 md:flex-row md:items-center md:justify-between" data-testid="supplier-only-note">
-            <div>
-              <p className="text-sm font-bold text-[#0b1f3a]">Supplier-only works. Add your clinic layer for max exposure.</p>
-              <Details testId="supplier-only-details" className="mt-1"><p>A clinic layer puts your products on your own shelf and pages too. Network: {RETAIL_COPY} ({RETAIL_TAG}).</p></Details>
-            </div>
-            <button type="button" onClick={addHub} data-testid="supplier-only-add-hub" className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-[#0b1f3a] px-5 text-sm font-bold text-white hover:bg-lime-300 hover:text-[#0b1f3a]"><Plus className="size-4" />Add my clinic layer</button>
-          </div>
-        ) : null}
-      </fieldset>}
-      {perfOnly ? <p className="rounded-2xl border border-lime-300 bg-lime-50 p-3 text-sm font-semibold text-[#0b1f3a]" data-testid="perf-only-note">Performance only: we place our drop-in code on key spots in your own customer experience. Performance-based terms are set at onboarding.</p> : null}
+      ) : null}
       {resumed ? <p className="mt-3 rounded-xl bg-lime-50 p-3 text-sm font-semibold text-[#0b1f3a]" data-testid="intake-resumed">Welcome back. We saved your answers: check them and get your kit.</p> : null}
       <LocationsQuestion value={phys} onChange={setPhys} side={side} />
 

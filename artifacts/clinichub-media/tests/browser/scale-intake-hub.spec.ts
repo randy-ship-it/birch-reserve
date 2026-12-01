@@ -16,7 +16,12 @@ test("Scale-facing intake (?ref=scale) defines a Hub and keeps the short form", 
   await expect(page.getByTestId("intake-website")).toBeVisible();
   await expect(page.getByTestId("intake-email")).toBeVisible();
   await expect(page.getByTestId("intake-submit")).toBeVisible();
-  await expect(page.getByTestId("intake-role-hub-card")).toContainText("Your audience books care and buys products through it.");
+  await expect(page.getByTestId("supply-partner-selector")).toBeVisible();
+  await expect(page.getByTestId("supply-path-maxed")).toContainText("Supply Partner · Distribution Maxed");
+  await expect(page.getByTestId("supply-path-maxed")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("supply-path-only")).toContainText("Supply Partner Only");
+  await expect(page.getByTestId("supply-interest-hub")).toBeVisible();
+  await expect(page.getByText("Interested only. No commitment, no payment.")).toBeVisible();
   await page.getByTestId("intake-reserve-space-link").click();
   await expect(page.getByTestId("two-lane")).toBeVisible();
 });
