@@ -36,6 +36,8 @@ import { clearSaved, fieldError, loadSaved, saveForm } from "@/lib/form-save";
 import { AdActivation } from "@/components/br/ad-activation";
 import { PERF_ONLY_PROGRAM_NOTE } from "../../../../api-server/src/lib/overhaul/performanceOnly";
 import { DEFAULT_SUPPLY, SupplyPartnerCards, interestsNote, supplyFromSaved, type SupplyPartnerValue } from "@/components/br/supply-partner-cards";
+import { AdvertiseOnlyPanel, IntakeLanePicker } from "@/components/br/advertise-only-panel";
+import { advertiseNichesFromSaved, advertiseNote, type AdvertiseNiche, type IntakeLane } from "@/components/br/advertise-only";
 import { DemandAsk, PathBuyNow, PathPicker, SupplierDone, SupplierFees, VerticalPicker, anyPath, brandFromUrl, hubSlugOf, pathLabels, pathsFromUrl, rolesForPaths, verticalCats, verticalLabels, type IntakePreset, type PathKey, type Paths, type VerticalKey } from "@/components/br/supplier-mode";
 import { RESERVE_HREF, lookHref } from "@/components/br/pricing";
 import { BuyJourney } from "@/components/br/journey";
@@ -84,7 +86,6 @@ const ERR: Record<string, string> = { fast_needs_website_email: "Add your websit
 
 export type OneFormRoles = { supplier: boolean; hub: boolean; accelerate: boolean };
 export const rolesOf = (r: OneFormRoles): IntakeRole[] => [...(r.supplier ? (["supplier"] as const) : []), ...(r.hub ? (["publisher"] as const) : []), ...(r.supplier && r.accelerate ? (["kit"] as const) : [])];
-const sideFor = (r: OneFormRoles): IntakeSide => (r.hub && !r.supplier ? "publisher" : "advertiser");
 const EMPTY_SHARED: SharedAnswers = { brand: "", categories: [], skus: "", audience: "" };
 
 /** BR-83: a quiet track-and-knob switch; the button keeps role="switch" + aria-checked. Text stays for screen-reader-free tests via data-static-toggle. */
@@ -117,6 +118,9 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   // Performance only (quiet own-site link, or ?program=performance-only) sends the supplier role alone and tags the lead in notes.
   const [perfOnly, setPerfOnly] = useState<boolean>(() => !sup && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("program") === "performance-only");
   const [supply, setSupply] = useState<SupplyPartnerValue>(() => ({ ...DEFAULT_SUPPLY, perfOwnSite: !sup && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("program") === "performance-only" }));
+  const [lane, setLane] = useState<IntakeLane>("supplier");
+  const [niches, setNiches] = useState<AdvertiseNiche[]>([]);
+  const advertise = !sup && lane === "advertise";
   // Supplier preset paths (Nov 26 2026): pick some or all; categories multi-select; optional demand question.
   const [paths, setPaths] = useState<Paths>(() => (sup ? pathsFromUrl() : { supply: true, hub: false, display: false, ads: false }));
   const [verts, setVerts] = useState<VerticalKey[]>([]);
@@ -125,8 +129,8 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   const togglePath = (k: PathKey) => { setPaths((c) => ({ ...c, [k]: !c[k] })); trackIntake("advertiser", "field_start", k === "hub" ? "add_hub" : k === "supply" ? "supplier" : "accelerate", { dedupe: true }); };
   const toggleVert = (k: VerticalKey) => setVerts((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
   const supHub = sup && paths.hub;
-  const roles: IntakeRole[] = sup ? rolesForPaths(paths) : rolesOf(r);
-  const side = sup ? (paths.hub && !paths.supply && !paths.display && !paths.ads ? "publisher" : "advertiser") : sideFor(r);
+  const roles: IntakeRole[] = sup ? rolesForPaths(paths) : advertise ? (["kit"] as IntakeRole[]) : rolesOf(r);
+  const side = sup ? (paths.hub && !paths.supply && !paths.display && !paths.ads ? "publisher" : "advertiser") : "advertiser";
   const [market, setMarketRaw] = useState<Market>(DEFAULT_MARKET);
   const [marketTouched, setMarketTouched] = useState(false);
   const setMarket = (m: Market) => { setMarketTouched(true); setMarketRaw(m); };
@@ -152,7 +156,11 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
     const apply = (x: { email?: string; website?: string; roles?: string[] }) => {
       if (x.email) setEmail(x.email);
       if (x.website) setWebsite(x.website);
-      if (x.roles?.length) setR((c) => ({ supplier: x.roles!.includes("supplier") || (!x.roles!.includes("publisher") && c.supplier), hub: x.roles!.includes("publisher"), accelerate: x.roles!.includes("kit") }));
+      if (x.roles?.length) {
+        const adsOnly = x.roles.includes("kit") && !x.roles.includes("supplier") && !x.roles.includes("publisher");
+        if (adsOnly && !sup) { setLane("advertise"); setR({ supplier: false, hub: false, accelerate: false }); }
+        else setR((c) => ({ supplier: x.roles!.includes("supplier") || (!x.roles!.includes("publisher") && c.supplier), hub: x.roles!.includes("publisher"), accelerate: x.roles!.includes("kit") }));
+      }
       setResumed(true);
       trackIntake(side, "step_complete", "resume", { dedupe: true });
     };
@@ -168,7 +176,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   const loaded = useRef(false);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("resume")) { loaded.current = true; return; }
-    const x = loadSaved<{ website: string; email: string; r: OneFormRoles; phys: PhysForm; shared: SharedAnswers; agencyPartner?: boolean; paths?: Paths; verts?: VerticalKey[]; demand?: boolean; supply?: SupplyPartnerValue }>(SAVE_KEY);
+    const x = loadSaved<{ website: string; email: string; r: OneFormRoles; phys: PhysForm; shared: SharedAnswers; agencyPartner?: boolean; paths?: Paths; verts?: VerticalKey[]; demand?: boolean; supply?: SupplyPartnerValue; lane?: IntakeLane; niches?: AdvertiseNiche[] }>(SAVE_KEY);
     if (x && (x.website || x.email)) {
       if (x.website) setWebsite(String(x.website));
       if (x.email) setEmail(String(x.email));
@@ -176,7 +184,9 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
       if (!sup) {
         const restored = supplyFromSaved(x.supply);
         if (restored) { setSupply(restored); setPerfOnly(restored.perfOwnSite); }
-        setR({ supplier: true, hub: false, accelerate: false });
+        if (x.lane === "advertise") { setLane("advertise"); setR({ supplier: false, hub: false, accelerate: false }); }
+        else setR({ supplier: true, hub: false, accelerate: false });
+        setNiches(advertiseNichesFromSaved(x.niches));
       }
       if (x.phys && typeof x.phys === "object") setPhys({ ...EMPTY_PHYS, ...x.phys });
       if (x.shared && typeof x.shared === "object") setShared((cur) => ({ ...cur, ...x.shared, categories: Array.isArray(x.shared!.categories) ? x.shared!.categories.slice(0, 3) : cur.categories }));
@@ -191,10 +201,10 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   }, []);
   useEffect(() => {
     if (!loaded.current || submitted.current) return;
-    if (website.trim() || email.trim()) saveForm(SAVE_KEY, { website, email, r, phys, shared, agencyPartner, ...(sup ? { paths, verts, demand } : { supply }) });
+    if (website.trim() || email.trim()) saveForm(SAVE_KEY, { website, email, r, phys, shared, agencyPartner, ...(sup ? { paths, verts, demand } : { supply, lane, niches }) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [website, email, r, phys, shared, agencyPartner, paths, verts, demand, supply]);
-  const startOver = () => { clearSaved(SAVE_KEY); setWebsite(""); setEmail(""); setPhys(EMPTY_PHYS); setAgencyPartner(false); setShared(sup ? { ...EMPTY_SHARED, brand: brandFromUrl() } : EMPTY_SHARED); setLocalRestored(false); setTouched({}); if (!sup) { setSupply(DEFAULT_SUPPLY); setPerfOnly(false); setR({ supplier: true, hub: false, accelerate: false }); } };
+  }, [website, email, r, phys, shared, agencyPartner, paths, verts, demand, supply, lane, niches]);
+  const startOver = () => { clearSaved(SAVE_KEY); setWebsite(""); setEmail(""); setPhys(EMPTY_PHYS); setAgencyPartner(false); setShared(sup ? { ...EMPTY_SHARED, brand: brandFromUrl() } : EMPTY_SHARED); setLocalRestored(false); setTouched({}); if (!sup) { setSupply(DEFAULT_SUPPLY); setPerfOnly(false); setLane("supplier"); setNiches([]); setR({ supplier: true, hub: false, accelerate: false }); } };
   const fieldErrs = { website: fieldError("website", website), email: fieldError("email", email) };
   const toggleCat = (k: string) => setShared((s) => ({ ...s, categories: s.categories.includes(k) ? s.categories.filter((x) => x !== k) : s.categories.length >= 3 ? s.categories : [...s.categories, k] }));
 
@@ -214,7 +224,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
     agency_partner_interest: agencyPartner,
     shared: { categories: sup && verts.length ? verticalCats(verts) : shared.categories, skus: numOrU(shared.skus), audience_customers: numOrU(shared.audience), ...(physOf(phys) ? { physical: physOf(phys) } : {}) },
     // Supplier preset + own hub: the hub is created as pending_approval (Randy or Jon approve; never auto-publish).
-    ...(sup ? {} : { notes: [...(perfOnly ? [PERF_ONLY_PROGRAM_NOTE] : []), interestsNote(supply), ...(hubEstimateNote() ? [hubEstimateNote()!] : [])] }),
+    ...(sup ? {} : { notes: [...(advertise ? [advertiseNote(niches)] : [...(perfOnly ? [PERF_ONLY_PROGRAM_NOTE] : []), interestsNote(supply)]), ...(hubEstimateNote() ? [hubEstimateNote()!] : [])] }),
     ...(sup ? { notes: supNotes() } : {}),
     ...(supHub ? { hub_request: { role: "supplier" as const, status: "pending_approval" as const, ...(shared.brand.trim() ? { hub_name: shared.brand.trim().slice(0, 120) } : {}), ...(hubSlugOf(shared.brand.trim() || hostOf(website).split(".")[0]!) ? { hub_slug: hubSlugOf(shared.brand.trim() || hostOf(website).split(".")[0]!) } : {}) } } : {}),
   });
@@ -226,7 +236,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
   const partialSig = useRef("");
   const submitted = useRef(false);
   const emailOk = PARTIAL_EMAIL_RE.test(email.trim());
-  const partialKey = JSON.stringify([email.trim(), website.trim(), roles, shared, phys, agencyPartner, marketTouched ? market : null, sup ? [paths, verts, demand] : supply]);
+  const partialKey = JSON.stringify([email.trim(), website.trim(), roles, shared, phys, agencyPartner, marketTouched ? market : null, sup ? [paths, verts, demand] : [supply, lane, niches]]);
   useEffect(() => {
     if (!emailOk || hp || submitted.current || partialKey === partialSig.current) return;
     const t = window.setTimeout(() => {
@@ -258,7 +268,8 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
       return;
     }
     trackIntake(side, "step_complete", "contact");
-    if (sup ? paths.supply && !paths.hub && !paths.display && !paths.ads : r.supplier && !r.hub && !r.accelerate) trackIntake("advertiser", "submit", "supply_only");
+    if (advertise) trackIntake("advertiser", "submit", "advertise_only");
+    else if (sup ? paths.supply && !paths.hub && !paths.display && !paths.ads : r.supplier && !r.hub && !r.accelerate) trackIntake("advertiser", "submit", "supply_only");
     setBusy(true);
     submitted.current = true;
     try {
@@ -322,7 +333,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
 
   return (
     <form onSubmit={submit} noValidate data-testid="intake-short-form" data-roles={roles.join(",")} className="rounded-xl border border-foreground/15 bg-white p-5 md:p-8">
-      <StepHeader step={1} total={2} title={sup ? "Pick your path" : "Your free kit"} hint={sup ? "Pick some or all, add your website and work email, then press the green button." : perfOnly ? "Add your website and work email, then press Get my free Monetization Kit." : "Choose a path, add your website and work email, then press Get my free Monetization Kit."} testId="intake-steps" />
+      <StepHeader step={1} total={2} title={sup ? "Pick your path" : "Your free kit"} hint={sup ? "Pick some or all, add your website and work email, then press the green button." : advertise ? "Pick the niches that fit, add your website and work email, then press Get my free Monetization Kit." : perfOnly ? "Add your website and work email, then press Get my free Monetization Kit." : "Choose a path, add your website and work email, then press Get my free Monetization Kit."} testId="intake-steps" />
       <SavedNote show={localRestored && !resumed} onClear={startOver} />
       {sup ? (
         <div data-testid="supplier-step-paths">
@@ -334,7 +345,12 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
       ) : null}
       {!sup ? (
         <div className="mb-4">
-          <SupplyPartnerCards value={supply} onChange={(v) => { setSupply(v); setPerfOnly(v.perfOwnSite); setR({ supplier: true, hub: false, accelerate: false }); trackIntake("advertiser", "field_start", "role", { dedupe: true }); }} />
+          <IntakeLanePicker value={lane} onChange={(v) => { setLane(v); setR(v === "advertise" ? { supplier: false, hub: false, accelerate: false } : { supplier: true, hub: false, accelerate: false }); trackIntake("advertiser", "field_start", v === "advertise" ? "advertise_only" : "role", { dedupe: true }); }} />
+          {advertise ? (
+            <AdvertiseOnlyPanel niches={niches} onChange={setNiches} />
+          ) : (
+            <SupplyPartnerCards value={supply} onChange={(v) => { setSupply(v); setPerfOnly(v.perfOwnSite); setR({ supplier: true, hub: false, accelerate: false }); trackIntake("advertiser", "field_start", "role", { dedupe: true }); }} />
+          )}
         </div>
       ) : null}
       {resumed ? <p className="mt-3 rounded-xl bg-lime-50 p-3 text-sm font-semibold text-[#0b1f3a]" data-testid="intake-resumed">Welcome back. We saved your answers: check them and get your kit.</p> : null}

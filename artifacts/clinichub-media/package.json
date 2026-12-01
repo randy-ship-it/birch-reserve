@@ -16,7 +16,7 @@
     "test:activation-status": "node --experimental-strip-types --test ./tests/splash-activation-status.test.ts",
     "test:browser": "playwright install chromium && playwright test --config=playwright.config.ts",
     "test:scale-intake-facing": "node --experimental-strip-types --test ./tests/scale-intake-facing.test.ts",
-    "test:supply-partner": "node --experimental-strip-types --test ./tests/supply-partner-cards.test.ts"
+    "test:supply-partner": "node --experimental-strip-types --test ./tests/supply-partner-cards.test.ts ./tests/advertise-only.test.ts"
   },
   "devDependencies": {
     "@clerk/react": "^6.14.5",

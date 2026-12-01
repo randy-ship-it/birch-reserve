@@ -511,6 +511,29 @@ test("kitIntakeAlert includes Agency partner interest when the blurb or boolean 
   assert.equal(no.rows.find(([k]) => k === "Agency partner interest")?.[1], "No");
 });
 
+test("kitIntakeAlert tags Advertise only (no supply) from the blurb", () => {
+  const a = kitIntakeAlert({
+    body: { email: "media@example.com", website: "example.com", company_name: "Glow", roles: ["brand"], blurb: "Intake choice: Advertise only (no supply): display and native ads, priced by CPM or CPC, on one or more hubs that fit. Advertise only (no supply): display and native ads, priced by CPM or CPC, on one or more hubs that fit the private commerce network. Niches: Postpartum." },
+    src: "scale_mirror",
+    ref: "scale",
+    host: "www.scalehealth.ca",
+    origin: "https://www.scalehealth.ca",
+    fridayId: "bi_ads01",
+    path: "/intake",
+  });
+  assert.equal(a.rows.find(([k]) => k === "Path")?.[1], "Advertise only (no supply)");
+  const plain = kitIntakeAlert({
+    body: { email: "brand@example.com", roles: ["supplier"], blurb: "Supply path: Supply Partner Only." },
+    src: null,
+    ref: null,
+    host: "birchreserve.net",
+    origin: "",
+    fridayId: null,
+    path: "/intake",
+  });
+  assert.equal(plain.rows.find(([k]) => k === "Path"), undefined);
+});
+
 test("final Scale submit (POST submit + src=scale_mirror) emails randy@scalehealth.ca; a partial does not", async () => {
   const leads: IntakeLeadEvent[] = [];
   const alerts: KitIntakeAlert[] = [];
