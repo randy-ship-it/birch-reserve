@@ -286,6 +286,8 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
       const afMarket = af.geo?.value?.sells?.length ? { sells_in: af.geo.value.sells.filter((c): c is "CA" | "US" => c === "CA" || c === "US"), ships_to: (af.geo.value.ships ?? af.geo.value.sells).filter((c): c is "CA" | "US" => c === "CA" || c === "US"), regions: [] } : undefined;
       savePrefill({ website: website.trim(), email: email.trim(), market: marketTouched ? market : afMarket ?? market, category: shared.categories[0] ?? af.category?.value, categorySource: shared.categories[0] ? "typed" : af.category ? "site" : "default", brand: shared.brand.trim() || af.company_name?.value, aov: af.avg_cart_usd?.value, needs: autofill?.needs_input, physical: physOf(phys) });
       setDone({ ref: next, held: sub.public_mirror === "held", gates: reviewGates(sub, sub.mock) });
+      // RDGDH engagement (Friday /br-t.js beacon): confirmed intake, label only, no form values.
+      (window as unknown as { fridayTrack?: (k: string, l: string) => void }).fridayTrack?.("form_done", sup ? "supplier-intake" : "scale-intake");
       setQuick({ side, roles, host: hostOf(website), autofill, fallback: fr.fallback, typedMarket: marketTouched ? market : null, held: sub.public_mirror === "held", ref: next, payload, contact: { email: email.trim(), website: website.trim() }, shared, brand: shared.brand.trim() || null, category: shared.categories[0] ?? null, physical: physOf(phys) ?? null });
       trackIntake(side, "submit", "fast");
       trackIntake(side, "view", "quick_report");
@@ -332,7 +334,7 @@ export function IntakeShortForm({ onExpand, preset }: { onExpand?: (side: Intake
     );
 
   return (
-    <form onSubmit={submit} noValidate data-testid="intake-short-form" data-roles={roles.join(",")} className="rounded-xl border border-foreground/15 bg-white p-5 md:p-8">
+    <form onSubmit={submit} noValidate data-testid="intake-short-form" data-trk-form={sup ? "supplier-intake" : "scale-intake"} data-roles={roles.join(",")} className="rounded-xl border border-foreground/15 bg-white p-5 md:p-8">
       <StepHeader step={1} total={2} title={sup ? "Pick your path" : "Your free kit"} hint={sup ? "Pick some or all, add your website and work email, then press the green button." : advertise ? "Pick the niches that fit, add your website and work email, then press Get my free Monetization Kit." : perfOnly ? "Add your website and work email, then press Get my free Monetization Kit." : "Choose a path, add your website and work email, then press Get my free Monetization Kit."} testId="intake-steps" />
       <SavedNote show={localRestored && !resumed} onClear={startOver} />
       {sup ? (
