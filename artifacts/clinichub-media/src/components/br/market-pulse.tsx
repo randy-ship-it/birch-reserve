@@ -10,7 +10,6 @@ import { useCurrency, usePriceText } from "@/lib/currency";
 import { LINGER_STATE_EVENT, isLingerOpen } from "@/lib/overlay-bus";
 import { Activity, Apple, Bed, Brain, ChevronDown, Dumbbell, HeartPulse, Microscope, Soup, X } from "lucide-react";
 import { AGENCY_TEST } from "../../../../api-server/src/lib/twoLane";
-import { DEPOSIT_TIERS } from "../../../../api-server/src/lib/sponsorKit";
 import { RATE_SURFACES, fmtUsd } from "../../../../api-server/src/lib/overhaul/pricing";
 
 const NAVY = "#0b1f3a";
@@ -50,17 +49,12 @@ export function CategoriesWeServe({ dark = false }: { dark?: boolean }) {
 }
 
 const landing = RATE_SURFACES.find((s) => s.key === "landing")!;
-const kShort = (n: number) => fmtUsd(n).replace(/,(\d)00$/, ".$1K").replace(/\.0K$/, "K");
-const packRange = `${kShort(DEPOSIT_TIERS[0]!.usd)}–${kShort(DEPOSIT_TIERS[DEPOSIT_TIERS.length - 1]!.usd)}`;
-const packRangeCad = `${kShort(DEPOSIT_TIERS[0]!.cad)}–${kShort(DEPOSIT_TIERS[DEPOSIT_TIERS.length - 1]!.cad)}`;
-const packsCad = DEPOSIT_TIERS.map((t) => `${fmtUsd(t.cad)} (${fmtUsd(Math.round(t.cad * (1 + t.bonusPct / 100)))} credit)`).join(", ");
-const packs = DEPOSIT_TIERS.map((t) => `${fmtUsd(t.usd)} (${fmtUsd(Math.round(t.usd * (1 + t.bonusPct / 100)))} credit)`).join(", ");
 
 /** Evergreen FAQ, answered against the live terms. Not presented as recent or specific brands' questions. */
 export const BRAND_QUESTIONS = [
   { q: "Can we see our card on a live clinic layer before paying?", a: "Yes. The illustrative mock on this page shows the card format on the live DR-HO’S physio, SOLE, Calm Joints and Dima-lates clinic layers, and on Activating clinic layers as example mockups. The free Monetization Kit and the $190 CAD 7-day look show your own card before you commit to a reserve or pack." },
-  { q: "Does the $190 look or $490 category placement count toward a bigger pack?", a: "Yes. A paid $190 look or $490 category placement counts in full toward any sponsorship pack bought within 30 days of that payment. The $190 look also converts in full to the $490 category placement within 7 days; otherwise it is refunded." },
-  { q: "What are the sponsorship packs?", a: `${packs} USD. Bonus is media credit only, no cash value. Packs are refundable until 14 days before the IO launch date.` },
+  { q: "Does the $190 look count toward the $490 category placement?", a: "Yes. The $190 look converts in full to the $490 category placement within 7 days; otherwise it is refunded." },
+  { q: "Are sponsorship packs still sold by card?", a: "No. Sponsorship is quoted as an agency block from $25K on an insertion order, with no card checkout. A pack bought earlier keeps the terms shown at its checkout." },
   { q: "How does reporting work with our UTM links?", a: "You send UTM-tagged links and an optional promo code. Reports show views, clicks, UTM-tagged visits and promo-code redemptions, per clinic layer and surface. Aggregate only: never who saw your card. Reports go out on the schedule your IO sets." },
   { q: "Category placement or an agency block?", a: "The $490 category placement is a shared category seat: more than one brand can sit in a category. Bigger buys are agency blocks from $25,000, quoted on an insertion order: request one through the interest form. Blocks run up to $1.5M USD by inquiry or offer." },
   { q: "Can an agency buy for a client?", a: `Yes. Agency blocks from $25K are quoted on an insertion order, one IO per client, at a written ${AGENCY_TEST.cashPct}% agency commission off the published rate card. No card checkout.` },
@@ -75,8 +69,8 @@ function useFaqText(): (text: string) => string {
   return (text: string) => {
     let out = t(text);
     if (currency === "cad") {
-      // Packs use the DEPOSIT_TIERS CAD table; amounts with no CAD table keep the number in CAD (Randy, Nov 21 2026).
-      out = out.split(`${packs} USD`).join(`${packsCad} CAD`).split(packRange).join(packRangeCad).replace(/ USD\b/g, " CAD");
+      // Amounts with no CAD table keep the number in CAD (Randy, Nov 21 2026). v3 (Dec 2026): packs are quote-only.
+      out = out.replace(/ USD\b/g, " CAD");
     }
     return out;
   };
@@ -133,11 +127,11 @@ export function CategoryStrip({ className = "", testId = "category-strip" }: { c
  */
 export const BRAND_QUESTIONS_COMPACT = [
   { q: "Can we get a mock on the live DR-HO’S clinic layer before paying the $190?", a: "Yes. The illustrative mock is free, and after your free kit it shows your own card on the clinic layer before you pay anything." },
-  { q: `Does the $490 credit carry into a ${packRange} pack?`, a: "Yes. A paid $190 look or $490 category placement counts in full toward any sponsorship pack bought within 30 days." },
+  { q: "Are sponsorship packs still sold by card?", a: "No. Sponsorship is quoted as an agency block from $25K on an insertion order, with no card checkout. A pack bought earlier keeps the terms shown at its checkout." },
   { q: "How does UTM reporting work if it’s aggregate only?", a: "Views, clicks, UTM visits and promo-code redemptions are counted per clinic layer and surface, never who saw your card." },
   { q: "Category placement or an agency block?", a: "The $490 category placement is a shared category seat. Agency blocks from $25,000 are quoted on an insertion order through the interest form, up to $1.5M USD by inquiry or offer." },
   { q: `Can an agency buy for a client at the written ${AGENCY_TEST.cashPct}% commission?`, a: `Yes. Agency blocks from $25K are quoted on an insertion order, one IO per client, at a written ${AGENCY_TEST.cashPct}% agency commission off the published rate card. No card checkout.` },
-  { q: "What if we change our mind?", a: "The $490 category placement and packs are fully refundable until 14 days before the IO launch date; an unconverted $190 look is refunded." },
+  { q: "What if we change our mind?", a: "The $490 category placement is fully refundable until 14 days before the IO launch date; an unconverted $190 look is refunded." },
 ] as const;
 
 export function QuestionsBrandsAskCompact({ className = "", testId = "questions-brands-ask-compact" }: { className?: string; testId?: string }) {
