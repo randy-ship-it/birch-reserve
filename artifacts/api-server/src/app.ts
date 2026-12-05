@@ -13,6 +13,7 @@ import { randyChatJsonParser } from "./routes/randyChat";
 import publicBuyingRouter from "./routes/publicBuying";
 import publicPagesRouter from "./routes/publicPages";
 import advertiserGuidesRouter from "./routes/advertiserGuides";
+import seoLandingRouter from "./routes/seoLanding";
 import blogRouter from "./routes/blog";
 import aiDiscoveryRouter from "./routes/aiDiscovery";
 import aiMarkdownRouter from "./routes/aiMarkdown";
@@ -150,6 +151,7 @@ app.use(siteAnalyticsRouter);
 app.use(adserverRouter);
 app.use(publicPagesRouter);
 app.use(advertiserGuidesRouter);
+app.use(seoLandingRouter);
 app.use(blogRouter);
 app.use(aiDiscoveryRouter);
 // Self-serve buy (/buy + /v1/buy/*). Own body parsers (raw image upload); before the global 32kb JSON parser.

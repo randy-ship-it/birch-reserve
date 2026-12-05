@@ -96,6 +96,12 @@ const API_PATHS = [
   "/advertise-medi-spa-brands(?:/|\\.md)?",
   "/advertise-pet-wellness-brands(?:/|\\.md)?",
   "/(?:glp-1-brand-advertising|advertise-supplements-canada|recovery-device-advertising|post-purchase-ads-health-brands|health-wellness-retail-media-canada)\\.md",
+  // Audience search pages (Dec 5 2026), with Markdown mirrors.
+  "/physio-clinic-advertising-canada(?:/|\\.md)?",
+  "/gym-advertising-canada(?:/|\\.md)?",
+  "/advertise-to-new-moms-canada(?:/|\\.md)?",
+  "/menopause-brand-advertising-canada(?:/|\\.md)?",
+  "/mens-health-advertising-canada(?:/|\\.md)?",
   // Self-serve buy (server-rendered).
   "/buy/?",
   "/hub-proof/?",

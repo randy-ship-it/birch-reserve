@@ -7,6 +7,7 @@ import { Router, type IRouter } from "express";
 import { ADVERTISER_GUIDES, GUIDES_INDEX_PATH, GUIDES_REVIEWED, type AdvertiserGuide } from "../lib/advertiserGuides";
 import { aiRefBeaconScript } from "../lib/aiReferral";
 import { PUBLIC_SITE_ORIGIN, publicSeoTags } from "../lib/publicSeo";
+import { LANDING_PAGES } from "../lib/seoLanding";
 
 const router: IRouter = Router();
 
@@ -61,7 +62,7 @@ ${path === GUIDES_INDEX_PATH ? "" : `<link rel="alternate" type="text/markdown" 
 </head><body>
 <header class="top"><div class="wrap"><a class="logo" href="/">BIRCH RESERVE</a><nav class="tn" aria-label="Advertiser guides"><a href="${GUIDES_INDEX_PATH}">Guides</a><a href="/blog">Blog</a><a href="/media-kit">Media kit</a><a href="/intake?ref=guide_nav">Get a quote</a></nav></div></header>
 <main class="wrap">${body}</main>
-<footer><div class="wrap">Silver Birch Growth Inc. · Toronto, Ontario · <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="${GUIDES_INDEX_PATH}">All advertiser guides</a></div></footer>
+<footer><div class="wrap">Silver Birch Growth Inc. · Toronto, Ontario · <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a><br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="${GUIDES_INDEX_PATH}">All advertiser guides</a><br>${LANDING_PAGES.map((l) => `<a href="/${l.slug}">${l.eyebrow}</a>`).join(" · ")}</div></footer>
 ${sticky}${CTA_TRACK}${aiRefBeaconScript()}
 </body></html>`;
 }
@@ -150,6 +151,7 @@ export function renderGuidesIndex(): string {
 ${CTA}
 <h2>Buyer answers</h2><div class="cards">${group("answer").map(card).join("")}</div>
 <h2>By category</h2><div class="cards">${group("category").map(card).join("")}</div>
+<h2>By audience</h2><div class="cards">${LANDING_PAGES.map((l) => `<div class="card"><h3><a href="/${l.slug}">${esc(l.h1)}</a></h3><p>${esc(l.description)}</p></div>`).join("")}</div>
 <h2>Guides</h2>${group(undefined).map(card).join("")}
 <p class="note">Last reviewed November 22, 2026. Birch does not run prescription-drug promotion.</p>`;
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: "Advertiser guides", url: `${PUBLIC_SITE_ORIGIN}${GUIDES_INDEX_PATH}`, hasPart: ADVERTISER_GUIDES.map((g) => ({ "@type": "Article", headline: g.h1, url: `${PUBLIC_SITE_ORIGIN}/${g.slug}` })) };

@@ -7,6 +7,7 @@
  */
 import { MD_PAGES, mdPathFor, renderMarkdown } from "./aiMarkdown";
 import { ADVERTISER_GUIDES } from "./advertiserGuides";
+import { LANDING_PAGES } from "./seoLanding";
 import { BLOG_POSTS, BLOG_INDEX_PATH } from "./blogPosts";
 import { AGENCY_FAQ, AGENCY_RATE_RULES, BUY_PATHS } from "./overhaul/agencyShowcase";
 import { MEDIA_BUYER_FAQ } from "./overhaul/mediaBuyers";
@@ -76,6 +77,11 @@ export function buildAgentSearchIndex(): SearchDoc[] {
     const intro = stripMd(`${g.description} ${g.lede}`);
     docs.push({ title: g.h1, url: `${SEARCH_ORIGIN}/${g.slug}`, text: intro });
     docs.push(...chunk(g.h1, `${SEARCH_ORIGIN}/${g.slug}`, md.join("\n")));
+  }
+  for (const l of LANDING_PAGES) {
+    const md: string[] = [`# ${l.h1}`, "", `> ${l.description}`, "", l.lede, "", ...l.placements.map((x) => `- ${x.k}: ${x.v}`), "", `Fits: ${l.fits.join(", ")}.`, `Does not fit: ${l.notFits.join(", ")}.`, "", ...l.faq.flatMap((f) => [f.q, f.a, ""])];
+    docs.push({ title: l.h1, url: `${SEARCH_ORIGIN}/${l.slug}`, text: stripMd(`${l.description} ${l.lede}`) });
+    docs.push(...chunk(l.h1, `${SEARCH_ORIGIN}/${l.slug}`, md.join("\n")));
   }
   for (const b of BLOG_POSTS) {
     docs.push({ title: `Blog · ${b.h1}`, url: `${SEARCH_ORIGIN}${BLOG_INDEX_PATH}/${b.slug}`, text: stripMd(`${b.description} ${b.tldr.join(" ")}`) });
