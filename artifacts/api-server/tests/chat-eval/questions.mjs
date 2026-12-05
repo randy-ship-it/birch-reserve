@@ -16,7 +16,7 @@ export const QUESTIONS = [
   { id: "agency-resell", q: "can my agency resell your inventory to our clients?", link: [/\/partners|\/agencies/], any: [[/margin|resell|wholesale|10%/i]] },
   { id: "when-run", q: "how long until my ad runs?", any: [[/1 business day|one business day|IO|insertion order/i], [/launch date|approve|no fixed|nothing runs/i]], mustNot: [/within \d+ (hours|days)\b(?!.*(refund|before))/i, /\bguarantee(d)? (live|launch)/i] },
   { id: "cad-price", q: "I'm in Canada. How much is the 7-day look and the reserve?", any: [[/\$270/], [/\$690/]] },
-  { id: "packs", q: "what are the sponsorship packs?", any: [[/1,500/], [/3,000/], [/6,000/]], link: [/\/sponsor/], any2: [[/5%|10%|15%|bonus/i]] },
+  { id: "packs", q: "what are the sponsorship packs?", any: [[/agency block|quoted|insertion order/i]], link: [/\/intake/] }, // v3 (Dec 2026): packs are quote-only
   { id: "exclusive", q: "what is the $1,900 exclusive reserve?", any: [[/1,900/], [/25%/], [/5K|\$5,000/i]], link: [/\/(exclusive|starter)/] },
   { id: "free-kit", q: "how does the free monetization kit work?", any: [[/website|email/i], [/free|no card/i]], link: [/\/intake(\)|\s|$|\?|#)/] },
   { id: "provider-join", q: "I run a recovery studio. How do I join as a provider or get a hub?", link: [/\/intake|\/partners|\/hubs/], mustNot: [/your hub (is|will be) (open|live)/i] },

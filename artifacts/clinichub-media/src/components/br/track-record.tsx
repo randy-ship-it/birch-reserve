@@ -6,18 +6,14 @@
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { LOOK_HREF, lookHref} from "@/components/br/pricing";
 import { trackCta } from "@/lib/track-cta";
-import { useCurrency, usePriceText } from "@/lib/currency";
+import { usePriceText } from "@/lib/currency";
 import { skinText } from "@/lib/siteSkin";
-import { fmtUsd } from "../../../../api-server/src/lib/overhaul/pricing";
-import { DEPOSIT_TIERS } from "../../../../api-server/src/lib/sponsorKit";
 import { TRACK_RECORD } from "../../../../api-server/src/lib/overhaul/trackRecord";
 
 export function TrackRecord({ where }: { where: "home" | "media_kit" }) {
   const t = usePriceText();
-  const cur = useCurrency().currency;
-  const pack = DEPOSIT_TIERS.find((d) => d.key === TRACK_RECORD.packKey)!;
-  const packPrice = cur === "cad" ? pack.cad : pack.usd;
-  const packHref = `/sponsor?pack=${pack.key}&utm_source=birchreserve&utm_medium=track-record&utm_campaign=${where}-${pack.key}#prepay`;
+  // v3 (Dec 2026): sponsorship packs are quote-only; the second button asks for a quoted agency block.
+  const quoteHref = `/intake?ref=${where}_track_record_agency_block&utm_source=birchreserve&utm_medium=track-record&utm_campaign=${where}-agency-block`;
   return (
     <div className="rounded-3xl border border-[#0b1f3a]/10 bg-white p-4 shadow-sm md:p-5" data-testid={`track-record-${where}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -51,11 +47,11 @@ export function TrackRecord({ where }: { where: "home" | "media_kit" }) {
           {t(TRACK_RECORD.lookCta)} <ArrowRight className="size-4" aria-hidden />
         </a>
         <a
-          href={packHref}
+          href={quoteHref}
           data-testid={`track-record-pack-${where}`}
           className="inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold text-[#0b1f3a] ring-1 ring-[#0b1f3a]/30 transition hover:bg-lime-300"
         >
-          Or prepay the {pack.label.toLowerCase()} pack · {fmtUsd(packPrice)} {cur.toUpperCase()}
+          Or request a quote for an agency block
         </a>
       </div>
       <p className="mt-2 text-[12px] text-foreground/60" data-testid={`track-record-note-${where}`}>{skinText(TRACK_RECORD.note)}</p>
