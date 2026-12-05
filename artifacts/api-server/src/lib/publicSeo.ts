@@ -68,6 +68,12 @@ export const PUBLIC_SITEMAP_PATHS = [
   "/advertise-food-nutrition-brands",
   "/advertise-medi-spa-brands",
   "/advertise-pet-wellness-brands",
+  // Audience search pages (Dec 5 2026; lib/seoLanding.ts).
+  "/physio-clinic-advertising-canada",
+  "/gym-advertising-canada",
+  "/advertise-to-new-moms-canada",
+  "/menopause-brand-advertising-canada",
+  "/mens-health-advertising-canada",
   // Blog (server-rendered, Nov 19 2026; lib/blogPosts.ts).
   "/blog",
   "/blog/paid-ads-are-fuel-not-a-fix",

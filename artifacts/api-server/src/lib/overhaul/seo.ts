@@ -1,4 +1,5 @@
 import { BUYER_PAGES } from "../buyerAnswers";
+import { LANDING_PAGES } from "../seoLanding";
 import { searchDiscoverySection, whenToUseSection } from "../agentSearchMeta";
 import { GTM_SETUP_FACT, GTM_SETUP_URL } from "./gtmSetup";
 import { PERF_ONLY_FACT, PERF_ONLY_URL } from "./performanceOnly";
@@ -257,6 +258,10 @@ export function llmsTxt(): string {
     "",
     "## Buyer answers (short, cited; Markdown at <page>.md)",
     ...BUYER_PAGES.map((g) => `- [${g.h1}](https://birchreserve.net/${g.slug}): ${g.answer ?? g.description}`),
+    "",
+    "## By audience (physio, gyms, new moms, menopause, men's health)",
+    ...LANDING_PAGES.map((g) => `- [${g.h1}](https://birchreserve.net/${g.slug}): ${g.description}`),
+    "",
     "- Agency blocks from $25K, quoted on an insertion order (no public price); nothing runs until an insertion order is signed: https://birchreserve.net/intake",
     "- All advertiser guides: https://birchreserve.net/advertiser-guides",
     "",
