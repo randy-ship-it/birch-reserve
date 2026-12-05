@@ -49,3 +49,16 @@ test("pages are in the sitemap and linked from the guides index", () => {
     assert.match(index, new RegExp(`href="/${p.slug}"`));
   }
 });
+
+test("every page has a non-empty fit list and every fit renders as a chip", () => {
+  for (const p of LANDING_PAGES) {
+    assert.ok(Array.isArray(p.fits) && p.fits.length >= 3, `${p.slug} fits`);
+    assert.ok(p.fits.every((f) => f.trim().length > 0), `${p.slug} blank fit`);
+    const html = renderLandingPage(p);
+    const list = html.match(/<ul class="chips" aria-label="Brands that fit">([\s\S]*?)<\/ul>/);
+    assert.ok(list, `${p.slug} fit list rendered`);
+    const chips = [...list[1].matchAll(/<li class="chip">([^<]+)<\/li>/g)].map((m) => m[1]);
+    assert.equal(chips.length, p.fits.length, `${p.slug} chip count`);
+    assert.ok(p.notFits.length > 0, `${p.slug} notFits`);
+  }
+});

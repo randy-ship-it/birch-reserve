@@ -46,7 +46,7 @@ h2{font-size:clamp(1.7rem,3.8vw,2.4rem);margin:0 0 28px;max-width:20em}
 .pl:nth-child(3) .wf:after{width:42%;right:auto;height:30px;top:12px}.pl:nth-child(3) .wf:before{left:auto;right:10px;width:35%;top:12px;bottom:auto;height:30px}
 .pl:nth-child(4) .wf:after{left:10px;right:10px;top:auto;bottom:10px;height:14px}.pl:nth-child(4) .wf:before{top:10px;bottom:auto;width:35%}
 .pl h3{font-size:1.2rem;margin-bottom:6px}.pl p{margin:0;color:#24364f;font-size:.95rem}
-.chips{display:flex;flex-wrap:wrap;gap:10px}.chip{background:#fff;border:1px solid #cfd5c3;border-radius:999px;padding:10px 18px;font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:10px;list-style:none;margin:0;padding:0}.chip{background:#fff;border:1px solid #cfd5c3;border-radius:999px;padding:10px 18px;font-weight:500}
 .chip.no{background:transparent;border-style:dashed;color:#4d5b6a;font-weight:400}.sub{margin:28px 0 12px;font-size:.9rem;color:#4d5b6a;font-weight:600}
 .buy{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .bc{background:#fff;border:1px solid #e1e4da;border-radius:22px;padding:28px 26px;display:flex;flex-direction:column;gap:6px}.bc.main{background:#071A39;color:#F9F8F6;border-color:#071A39}
@@ -83,7 +83,7 @@ function renderPage(p: LandingPage): string {
 
 <section class="blk"><p class="kick">Placements</p><h2>Four places your brand can sit</h2><div class="places">${p.placements.map((m) => `<div class="pl"><div class="wf"></div><h3>${esc(m.k)}</h3><p>${esc(m.v)}</p></div>`).join("")}</div></section>
 
-<section class="blk"><p class="kick">Fit</p><h2>Brands that belong here</h2><div class="chips">${p.fits.map((f) => `<span class="chip">${esc(f)}</span>`).join("")}</div><p class="sub">What does not fit</p><div class="chips">${p.notFits.map((f) => `<span class="chip no">${esc(f)}</span>`).join("")}</div></section>
+<section class="blk"><p class="kick">Fit</p><h2>Brands that belong here</h2><ul class="chips" aria-label="Brands that fit">${p.fits.map((f) => `<li class="chip">${esc(f)}</li>`).join("")}</ul><p class="sub">What does not fit</p><ul class="chips" aria-label="What does not fit">${p.notFits.map((f) => `<li class="chip no">${esc(f)}</li>`).join("")}</ul></section>
 
 <section class="blk" id="buy"><p class="kick">How buying works</p><h2>Start small, or ask for a plan</h2><div class="buy">
 <div class="bc"><div class="pr">$190 <small style="font-size:1rem">CAD</small></div><h3>7-day look</h3><p>A short, small test in your category.</p><a class="btn line" data-cta="look" href="${BUY_LOOK_HREF}">Take a 7-day look</a></div>
