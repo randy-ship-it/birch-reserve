@@ -4,7 +4,7 @@ import { extractSignals, emptySignals, scoreMatch, normalizeUrl, isPrivateAddres
 import { lookupArea, quoteAreaLock, areaLockGuaranteedViews, blendedHubCpmUsd, AREA_LOCK, BRAND_HUBS, SLOT_LADDER } from "../src/lib/overhaul/model";
 import { buildAreaLockSession, checkoutGate } from "../src/lib/overhaul/checkout";
 import { buildIntakePayload, sendIntake } from "../src/lib/overhaul/fridayIntake";
-import { buildDepositSession, sponsorDepositsOpen, sponsorHtml } from "../src/routes/sponsorPage";
+import sponsorRouter, { SPONSOR_PACKS_RETIRED, buildDepositSession, sponsorDepositsOpen, sponsorHtml } from "../src/routes/sponsorPage";
 
 const page = (title: string, desc: string, body: string) => `<html><head><title>${title}</title><meta name="description" content="${desc}"></head><body><h1>${title}</h1><p>${body}</p></body></html>`;
 
@@ -410,20 +410,37 @@ test("sponsor deposits gate + /sponsor packs page (audit #6)", () => {
   assert.equal(sponsorDepositsOpen(E({ SPONSOR_DEPOSITS_ENABLED: "true", SPONSOR_DEPOSITS_LIVE: "true", STRIPE_SECRET_KEY: "sk_live_x" })), true);
   assert.equal(sponsorDepositsOpen(E({ SPONSOR_DEPOSITS_ENABLED: "true", SPONSOR_DEPOSITS_LIVE: "true", STRIPE_SECRET_KEY: "sk_live_x", STRIPE_CHECKOUT_DISABLED: "true" })), false);
   assert.equal(sponsorDepositsOpen(E({ STRIPE_SECRET_KEY: "sk_test_x" })), false);
-  const html = sponsorHtml("cad", { open: true, pack: "sponsor-6000", prefill: { email: "a@acme.com", company: "Acme <x>" } });
-  // Guided form (Nov 21 2026): every pack is priced on its card; one primary button pays for the picked pack.
-  // Geo pricing: a CAD visitor sees the CAD table and is charged in CAD.
-  for (const [k, n] of [["1500", "2,100"], ["3000", "4,200"], ["6000", "8,400"]]) assert.match(html, new RegExp(`data-testid="pack-sponsor-${k}"[^]*?\\$${n} CAD`));
-  assert.match(html, /id="sp-go"[^>]*>Prepay \$8,400/);
-  assert.match(html, /currency:'cad'/);
-  for (const n of ["1,500", "3,000", "6,000"]) assert.match(sponsorHtml("usd", { open: true }), new RegExp(`\\$${n} USD`));
-  assert.match(html, /Step 1 of 2[^]*Step 2 of 2/);
-  assert.match(html, /value="sponsor-6000" checked/);
-  assert.match(html, /value="Acme &lt;x&gt;"/);
-  assert.match(html, /counts in full toward any sponsorship pack bought within 30 days/);
-  assert.match(html, /refundable until 14 days before the launch date in your IO/);
-  assert.doesNotMatch(html, /CAD 1|C\$|paused right now/);
-  assert.match(sponsorHtml("usd", { open: false }), /paused right now/);
+  // v3 (Dec 2026, pending Randy's OK): packs are quote-only. No pack prices, no card form; the CTA goes to /intake.
+  for (const cur of ["cad", "usd"] as const) {
+    const html = sponsorHtml(cur, { open: true, pack: "sponsor-6000" });
+    // The clinic payout table (clinic-side bonuses) is not a pack price; check everything else.
+    assert.doesNotMatch(html.replace(/<details data-testid="payout-table-box">[^]*?<\/details>/, ""), /\$(2,100|4,200|8,400|1,500|3,000|6,000|1,575|3,300|6,900)/);
+    assert.doesNotMatch(html, /sponsor-prepay-form|sp-go"[^>]*>Prepay|\/v1\/sponsor\/deposit|Prepay/);
+    assert.match(html, /data-testid="sponsor-quote-cta"/);
+    assert.match(html, /href="\/intake\?ref=sponsor_agency_block&amp;pack=sponsor-6000"/);
+    assert.match(html, /Committed blocks from \$25K/);
+    assert.match(html, /keeps the terms shown at its checkout/);
+    assert.doesNotMatch(html, /xclusive|guarantee[ds]? (results|sales)|marketplace/i);
+  }
+  assert.match(sponsorHtml("usd", { status: "success" }), /Payment received/);
+  assert.equal(SPONSOR_PACKS_RETIRED, true);
+});
+
+test("POST /v1/sponsor/deposit refuses pack and custom card orders with 410 → /intake (v3)", async () => {
+  const app = express();
+  app.use(sponsorRouter);
+  const server = app.listen(0);
+  const port = (server.address() as { port: number }).port;
+  try {
+    for (const body of [{ tier: "sponsor-3000", currency: "cad", brand: "Acme TEST", email: "qa@example.com", agree: true }, { amount: 1000, currency: "usd", brand: "Acme TEST", email: "qa@example.com", agree: true }]) {
+      const r = await fetch(`http://127.0.0.1:${port}/v1/sponsor/deposit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      assert.equal(r.status, 410);
+      const j = (await r.json()) as { next?: string };
+      assert.equal(j.next, "/intake");
+    }
+  } finally {
+    server.close();
+  }
 });
 
 import { setSalesAlertDepsForTests } from "../src/lib/salesAlert";

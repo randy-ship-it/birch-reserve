@@ -1,9 +1,9 @@
 /**
  * Birch Reserve sponsorship page + marketing kit (PREVIEW).
  *
- * GET  /sponsor              prepaid sponsorship credit + SMB activation incentive
+ * GET  /sponsor              sponsorship, quote-only (v3) + SMB activation incentive
  * GET  /kit                  per-hub display inventory and rate card (replaces the creative-brief-only kit)
- * POST /v1/sponsor/deposit   Stripe Checkout for a sponsorship credit deposit
+ * POST /v1/sponsor/deposit   410 since v3: packs are quoted through /intake (buildDepositSession kept for reference)
  *
  * Deposits stay off unless SPONSOR_DEPOSITS_ENABLED=true. Even then, a live key
  * is refused unless SPONSOR_DEPOSITS_LIVE=true, so a preview can only ever
@@ -14,8 +14,8 @@ import { hubLadderHtml } from "../lib/hubLadderHtml";
 import { BUYER_HEADER_CSS, TOKENS_CSS, buyerHeaderHtml } from "../lib/brandTokens";
 import { PROMO_SCRIPT_TAG } from "../lib/adserver/promoBoxJs";
 import { withPromoMetadata, withScaleReturn } from "../lib/adserver/promoContext";
-import { MODELLED_FOOTER, URGENCY_LINE } from "../lib/overhaul/pilotPath";
-import { CARRY_OVER_CLAUSE, SPONSOR_PACK_TERMS, SPONSOR_TERMS_VERSION, customLineItem, packLineItem } from "../lib/sponsorTerms";
+import { MODELLED_FOOTER } from "../lib/overhaul/pilotPath";
+import { SPONSOR_TERMS_VERSION, customLineItem, packLineItem } from "../lib/sponsorTerms";
 import { openPrefill } from "../lib/buyFlow";
 import { birchPaymentIntentBrand } from "../lib/checkoutCopy";
 import express, { Router, type IRouter, type Request, type Response } from "express";
@@ -44,6 +44,8 @@ import {
 } from "../lib/sponsorKit";
 
 const router: IRouter = Router();
+/** v3 (Dec 2026): no card prepay for sponsorship packs; bigger buys are quoted agency blocks through /intake. */
+export const SPONSOR_PACKS_RETIRED = true;
 const SELLER = "Silver Birch Growth Inc. · Toronto, Ontario";
 
 function esc(value: string): string {
@@ -144,19 +146,12 @@ export type SponsorPageOpts = {
   /** Payout display region from x-vercel-ip-country. Default CA (CAD). */
   payout?: PayoutRegion; open?: boolean; pack?: string | null; prefill?: { email?: string; company?: string } | null; status?: string | null; sessionId?: string | null };
 
-/** /sponsor (Randy, Nov 20 2026 audit #6): three packs, each "Prepay $X". Visitor currency since Nov 21 2026 (geo pricing): CAD table in Canada, USD elsewhere. */
+/**
+ * /sponsor. v3 (Dec 2026, pending Randy's OK): sponsorship packs are quote-only. No public pack prices and no card
+ * prepay here; the CTA goes to /intake as a quoted agency block, the same way the home order desk does. The
+ * ?deposit=success / cancelled notices stay so buyers of earlier packs still land on the right message.
+ */
 export function sponsorHtml(visitorCurrency: Currency, opts: SponsorPageOpts = {}): string {
-  // Geo pricing (Randy, Nov 21 2026 3:34 PM): packs show and charge in the visitor's currency, from the DEPOSIT_TIERS CAD table.
-  const currency: Currency = visitorCurrency;
-  const amt = (t: { usd: number; cad: number }) => (currency === "cad" ? t.cad : t.usd);
-  const open = opts.open ?? false;
-  const picked = DEPOSIT_TIERS.find((t) => t.key === opts.pack)?.key ?? DEPOSIT_TIERS[1]!.key;
-  const pf = opts.prefill ?? {};
-  const val = (v?: string) => (v ? ` value="${esc(v)}"` : "");
-  const tiers = DEPOSIT_TIERS.map((t) => {
-    const credit = Math.round(amt(t) * (1 + t.bonusPct / 100));
-    return `<label class="card pack${t.key === picked ? " on" : ""}" data-testid="pack-${t.key}"><input type="radio" name="tier" value="${t.key}"${t.key === picked ? " checked" : ""} class="sr"><strong>${esc(t.label)}</strong><span class="amt">${money(amt(t), currency)}</span><span>+${t.bonusPct}% bonus: ${money(credit, currency)} credit</span><span class="pick" aria-hidden="true">${t.key === picked ? "✓ Selected" : "Tap to choose"}</span></label>`;
-  }).join("");
   const payout: PayoutRegion = opts.payout ?? "ca";
   const ladder = SMB_LADDER.map((r) => `<tr><td>${r.customers} activated customers</td><td class="n">${payoutAmount(r.cashCad, payout)} cash</td><td class="n">${payoutAmount(r.creditCad, payout)} ad credit</td></tr>`).join("");
   const status =
@@ -165,71 +160,39 @@ export function sponsorHtml(visitorCurrency: Currency, opts: SponsorPageOpts = {
       : opts.status === "cancelled"
         ? `<p class="draft" data-testid="sponsor-cancelled">Checkout cancelled. No charge was made.</p>`
         : "";
-  return `${status}${open ? "" : `<p class="draft" data-testid="sponsor-inquiry">Card checkout for packs is paused right now. Send the form and we'll confirm by email within 1 business day. No charge today.</p>`}
-<h1>Prepay ad credit. Up to 15% bonus.</h1>
-<p class="lede">Insertion order before anything runs. <span data-testid="sponsor-urgency">${esc(URGENCY_LINE)}</span></p>
-<form class="dep wide" id="prepay" data-testid="sponsor-prepay-form" novalidate>
-<p class="sp-step">Step 1 of 2 · Pick a pack</p><p class="sp-hint">Tap the pack you want. You can change it before you pay.</p>
-<div class="cards" role="radiogroup" aria-label="Pack">${tiers}</div>
-<p class="sp-step">Step 2 of 2 · Your details</p><p class="sp-hint">Add your brand and work email, tick the box, then press the button.</p>
-<div class="row"><label>Brand<input name="brand" required maxlength="160" autocomplete="organization"${val(pf.company)}><span class="sp-err" id="e-brand"></span></label>
-<label>Work email<input name="email" type="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@yourbrand.com" required autocomplete="email"${val(pf.email)}><span class="sp-err" id="e-email"></span></label></div>
-<label class="fine"><input id="terms" type="checkbox" required style="width:auto;margin-right:8px">I agree to the <a href="#terms-pack" data-open="terms-pack">pack terms</a>.</label><span class="sp-err" id="e-terms"></span>
-${(() => { const amt$ = money(amt(DEPOSIT_TIERS.find((t) => t.key === picked)!), currency).replace(/ (USD|CAD)$/, ""); return `<button type="submit" class="btn sp-go" id="sp-go" data-testid="sponsor-go">${open ? `Prepay ${amt$} →` : `Send ${amt$} pack request →`}</button>`; })()}
-<div data-promo-box></div>
-<p id="msg" role="status" class="fine"></p>
-</form>
+  const quote = `/intake?ref=sponsor_agency_block${opts.pack ? `&pack=${encodeURIComponent(opts.pack.slice(0, 40))}` : ""}`;
+  return `${status}
+<h1>Sponsorship, quoted on an insertion order.</h1>
+<p class="lede">Bigger buys are agency blocks from $25K, quoted for your plan. There is no card checkout for sponsorship. Nothing runs until you approve the insertion order.</p>
+<div class="card" id="prepay" data-testid="sponsor-quote">
+<strong>Agency block · quoted on an IO</strong>
+<span class="amt">Committed blocks from $25K</span>
+<span>Tell us the categories, clinic layers and dates you want. We send an insertion order with the rate. You approve it, then it runs.</span>
+<a class="btn sp-go" href="${esc(quote)}" data-testid="sponsor-quote-cta">Request a quote →</a>
+</div>
 <div class="stats pay" data-testid="payout-key-figures">
 <div class="stat"><span class="fine">Clinics and studios earn</span><b>${payoutAmount(SMB_LADDER[0]!.cashCad, payout)}</b>cash, or ${payoutAmount(SMB_LADDER[0]!.creditCad, payout, true)} in ad credit<br><a class="btn" href="https://scalehealth.ca/clinichubs">Open a Clinic layer</a></div>
 </div>
-<p class="fine" data-testid="packs-usd-note">Packs are charged in ${currency.toUpperCase()}, the currency shown. Bonus credit is added in the same currency.</p>
 ${priceLadderHtml(visitorCurrency, { title: "Or start smaller" })}
 <div class="boxes">
 <details><summary>How it works</summary><ol class="steps">
-<li><strong>Prepay</strong><br>Pick a pack. Stripe hosts the card payment.</li>
-<li><strong>Sign an insertion order</strong><br>It names each clinic layer, placement and date. Nothing runs before it.</li>
+<li><strong>Request a quote</strong><br>Share your categories, clinic layers and dates.</li>
+<li><strong>Get your insertion order</strong><br>It names each clinic layer, placement, date and the rate. Nothing runs before you approve it.</li>
 <li><strong>Your ad runs</strong><br>A person approves your ad. Clicks go to your site with your UTMs.</li>
-<li><strong>Draw down</strong><br>Credit comes off at the rate card as your ad runs. Reporting is aggregate.</li>
+<li><strong>Reporting</strong><br>Aggregate reporting: views, clicks, UTM visits and promo codes.</li>
 </ol></details>
-<details><summary>Where your credit runs</summary>
+<details><summary>Where your ad runs</summary>
 <p>Live partner brand clinic layers plus our clinic layer network: physio, mobility, gym and studio members who buy and book through their clinic's clinic layer.</p>
-${hubPackageTable(currency)}
+${hubPackageTable(visitorCurrency)}
 <p class="fine">Aggregate reporting only. No impression guarantees. Any view figure is a modelled estimate, not a delivery promise. Nothing runs until an insertion order names the clinic layer.</p></details>
 <details data-testid="payout-table-box"><summary>Clinic payout table</summary>
 <p>Open a Clinic layer at <a href="https://scalehealth.ca/clinichubs">scalehealth.ca/clinichubs</a> and activate your audience: email, text, a link on your website, at checkout and on social media. When they buy or book through your clinic layer, you earn a cash bonus, or a bigger bonus as Birch Reserve ad credit to promote your own business.</p>
 <div class="tw"><table><thead><tr><th>Milestone (first 90 days live)</th><th class="n">Cash</th><th class="n">Or ad credit</th></tr></thead><tbody>${ladder}</tbody></table></div>
 <p class="fine">Proposal. An activated customer is a unique customer of your business who completes a paid order or booking through your Clinic layer and does not refund or charge back. The 90-day clock starts once we see real traffic or transactions; bonuses are credited when it ends. Self-purchases (you, your staff or your own accounts) are excluded. One bonus per business per year, top milestone only. Refunded or charged-back orders are reversed. Ad credit has no cash value and expires 12 months after it lands.</p></details>
 <details><summary>Paid in CAD</summary><p class="fine" data-testid="payout-currency-note">${payout === "us" ? esc(payoutUsNote()) : "Payouts are set and paid in CAD."}</p></details>
-<details id="terms-pack"><summary>Pack terms</summary>
-<p class="fine">${esc(CARRY_OVER_CLAUSE)}</p>
-<ul data-testid="sponsor-pack-terms">${SPONSOR_PACK_TERMS.map((t) => `<li>${esc(t)}</li>`).join("")}<li>${esc(CARRY_OVER_CLAUSE)}</li></ul>
-<p class="fine">Full terms: <a href="/terms">/terms</a>. Questions: <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a></p></details>
-</div>
-<script>
-(function(){
-var msg=document.getElementById('msg');var f=document.getElementById('prepay');var go=document.getElementById('sp-go');var OPEN=${open ? "true" : "false"};
-var AMT=${JSON.stringify(Object.fromEntries(DEPOSIT_TIERS.map((t) => [t.key, money(amt(t), currency).replace(/ (USD|CAD)$/, "")])))};
-var KEY='br-form:sponsor';var EM=/^[^\\s@]{1,64}@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}$/i;
-function cur(){var r=f.querySelector('input[name=tier]:checked');return r?r.value:''}
-function label(){var k=cur();go.textContent=OPEN?('Prepay '+(AMT[k]||'')+' →'):('Send '+(AMT[k]||'')+' pack request →')}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({at:Date.now(),v:{brand:f.brand.value,email:f.email.value,tier:cur()}}))}catch(_){}}
-function err(n,t){var e=document.getElementById('e-'+n);if(e)e.textContent=t||'';var i=n==='terms'?document.getElementById('terms'):f[n];if(i){if(t)i.setAttribute('aria-invalid','true');else i.removeAttribute('aria-invalid')}}
-function pick(k){f.querySelectorAll('label.pack').forEach(function(l){var r=l.querySelector('input');var on=r.value===k;r.checked=on;l.classList.toggle('on',on);var p=l.querySelector('.pick');if(p)p.textContent=on?'✓ Selected':'Tap to choose'});label();save()}
-f.querySelectorAll('label.pack input').forEach(function(r){r.addEventListener('change',function(){pick(r.value)})});
-try{var o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.v&&Date.now()-o.at<6048e5){if(o.v.brand&&!f.brand.value)f.brand.value=String(o.v.brand).slice(0,160);if(o.v.email&&!f.email.value)f.email.value=String(o.v.email).slice(0,320);if(o.v.tier&&!/[?&]pack=/.test(location.search)&&AMT[o.v.tier])pick(o.v.tier)}}catch(_){}
-label();
-['brand','email'].forEach(function(n){f[n].addEventListener('input',function(){save();if(f[n].getAttribute('aria-invalid'))err(n,'')})});
-document.getElementById('terms').addEventListener('change',function(){if(this.checked)err('terms','')});
-function send(body){msg.textContent=OPEN?'Opening secure checkout…':'Sending…';go.disabled=true;fetch('/v1/sponsor/deposit',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})}).then(function(x){if(x.ok&&x.j.url){try{localStorage.removeItem(KEY)}catch(_){}location.href=x.j.url}else if(x.ok){try{localStorage.removeItem(KEY)}catch(_){}msg.textContent=x.j.message||'Request sent. We confirm by email within 1 business day. No charge today.';f.querySelectorAll('input,button').forEach(function(el){el.disabled=true})}else{go.disabled=false;msg.textContent=x.j.message||x.j.error||'Email randy@scalehealth.ca and we will confirm within 1 business day.'}}).catch(function(){go.disabled=false;msg.textContent='Network error. Press the button again, or email randy@scalehealth.ca.'})}
-f.addEventListener('submit',function(e){e.preventDefault();var d={currency:'${currency}',tier:cur(),brand:f.brand.value.trim(),email:f.email.value.trim(),agree:document.getElementById('terms').checked};var bad=null;
-if(d.brand.length<2){err('brand','Add your brand name.');bad=bad||f.brand}else err('brand','');
-if(!EM.test(d.email)){err('email',d.email?'That email looks off. Check for a typo.':'Add your work email.');bad=bad||f.email}else err('email','');
-if(!d.agree){err('terms','Tick the box to agree to the pack terms.');bad=bad||document.getElementById('terms')}else err('terms','');
-if(bad){bad.focus();return}msg.textContent='';send(d)});
-function op(){var h=location.hash.slice(1);var d=h&&document.getElementById(h);if(d&&d.tagName==='DETAILS')d.open=true}op();window.addEventListener('hashchange',op);document.querySelectorAll('[data-open]').forEach(function(a){a.addEventListener('click',function(){var d=document.getElementById(a.getAttribute('data-open'));if(d)d.open=true})});
-if(location.hash==='#prepay'){f.scrollIntoView({block:'start'})}
-})();
-</script>`;
+<details id="terms-pack"><summary>Earlier sponsorship packs</summary>
+<p class="fine" data-testid="sponsor-legacy-terms">A sponsorship pack bought before this change keeps the terms shown at its checkout and in its insertion order. Full terms: <a href="/terms">/terms</a>. Questions: <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a></p></details>
+</div>`;
 }
 
 function kitHtml(currency: Currency): string {
@@ -247,13 +210,13 @@ ${statsStrip()}
 <p class="fine">Comps: retail media onsite display $7–$22 CPM, median about $8.40–$12.50 (CMO Mag Retail Media CPM Benchmark 2026, cmomag.com; Benchmarketing 2026, benchmarketing.org). Post-purchase page revenue $0.25–$0.80 per order (Rokt Thanks, aftersell.com). Health and wellness newsletter sponsorship $40–$100 per 1,000 sends (sponsorships.ai, 2026). Health display $10–$25 CPM (ChannelROIHub).</p>
 <h2>Per-hub inventory and pricing</h2>
 <div class="tw"><table><thead><tr><th>Slot</th><th class="n">Modelled impressions / mo</th><th class="n">CPM</th><th class="n">Price / mo</th></tr></thead><tbody>${rows}</tbody></table></div>
-<p class="fine">Per sponsor: one of five rotating positions (20% share of voice) at 75% availability. Clinic layers without their own feed row use the network median partner until their feed lands. Core package floor is ${price(190, currency)}/mo. Prices draw down from your <a href="/sponsor?currency=${currency}">sponsorship credit</a>.</p>
+<p class="fine">Per sponsor: one of five rotating positions (20% share of voice) at 75% availability. Clinic layers without their own feed row use the network median partner until their feed lands. Core package floor is ${price(190, currency)}/mo. Prices draw down from your media credit or your insertion order.</p>
 <p class="fine mf">${MODELLED_FOOTER}</p>
 <h2>Ways to buy</h2>
 <ul>
-<li>Sponsorship credit: ${DEPOSIT_TIERS.map((t) => `${money(currency === "cad" ? t.cad : t.usd, currency)} (+${t.bonusPct}% credit)`).join(" · ")} or your own amount. <a href="/sponsor">Sponsor</a></li>
+<li>Sponsorship: agency blocks from $25K, quoted on an insertion order (no public price). <a href="/intake?ref=kit_agency_block">Request a quote</a></li>
 <li>${priceLadder(currency).map((s) => `${s.name}: ${s.price}`).join(" · ")} (agency blocks from $25K are quoted on an insertion order). <a href="/buycalc">Calculator</a> · <a href="/intake?ref=sponsor_agency_block">Request a quote</a></li>
-<li>Programs across several clinic layers, or annual programs: reserve or ask at <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a></li>
+<li>Programs across several clinic layers, or annual programs: ask at <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a></li>
 </ul>
 <h2>What to send</h2>
 <ul><li>Square still (primary creative) and optional 15-second silent motion</li><li>Destination URL and one brand category</li><li>Contact email for creative and insertion-order follow-up</li></ul>
@@ -276,7 +239,7 @@ router.get(["/sponsor", "/sponsor/"], (req: Request, res: Response) => {
   }
   const status = req.query.deposit === "success" ? "success" : req.query.deposit === "cancelled" ? "cancelled" : null;
   const pack = typeof req.query.pack === "string" ? req.query.pack : null;
-  res.type("html").send(shell("Sponsorship packs — Birch Reserve", "Prepay a $1,500, $3,000 or $6,000 USD sponsorship pack with up to 15% bonus media credit. Card now, insertion order before anything runs.", "/sponsor", currency, sponsorHtml(currency, { open: sponsorDepositsOpen(), pack, prefill, status, payout, sessionId: typeof req.query.session_id === "string" && /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(req.query.session_id) ? req.query.session_id : null }), req.query as Record<string, unknown>));
+  res.type("html").send(shell("Sponsorship — Birch Reserve", "Sponsorship is an agency block from $25K, quoted on an insertion order. No card checkout; nothing runs until you approve the IO.", "/sponsor", currency, sponsorHtml(currency, { open: sponsorDepositsOpen(), pack, prefill, status, payout, sessionId: typeof req.query.session_id === "string" && /^cs_(test|live)_[A-Za-z0-9]{10,200}$/.test(req.query.session_id) ? req.query.session_id : null }), req.query as Record<string, unknown>));
 });
 
 router.get(["/kit", "/kit/"], (req: Request, res: Response) => {
@@ -344,6 +307,12 @@ export function buildDepositSession(body: DepositRequest, origin: string):
 }
 
 router.post("/v1/sponsor/deposit", express.json({ limit: "8kb" }), async (req: Request, res: Response) => {
+  // v3 (Dec 2026, pending Randy's OK): sponsorship packs and custom credit are quote-only, like the retired starter.
+  // New card orders are refused here; the Stripe webhook and fulfilment for earlier packs are untouched.
+  if (SPONSOR_PACKS_RETIRED) {
+    res.status(410).json({ error: "Sponsorship packs are no longer sold by card. Agency blocks are quoted at /intake.", next: "/intake" });
+    return;
+  }
   if (!sponsorDepositsOpen()) {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const email = typeof b.email === "string" ? b.email.trim().slice(0, 320) : "";

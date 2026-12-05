@@ -244,7 +244,7 @@ export default function BrHome() {
             </div>
           </Expand>
 
-          <Expand title="Bigger budgets" sub="Agency client tests and sponsorship credit" testId="home-mid-tier">
+          <Expand title="Bigger budgets" sub="Agency blocks, quoted on an insertion order" testId="home-mid-tier">
             <div><MidTier where="home" compact /></div>
           </Expand>
 

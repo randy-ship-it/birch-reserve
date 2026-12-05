@@ -87,10 +87,12 @@ test("Lane B: bands, lead payload on the existing /v1/leads kinds, draft IO says
 });
 
 test("?mock=1 never posts: every fetch in the lanes sits behind the explicit mock check", () => {
-  assert.match(UI, /if \(mock\) \{ setState\("sent"\); return; \}/);
   assert.match(UI, /if \(!mock\) \{\s*try \{\s*const res = await fetch\("\/v1\/leads"/);
   assert.match(UI, /if \(!mock\) window\.location\.assign\(href\)/);
-  assert.equal((UI.match(/fetch\(/g) ?? []).length, 2);
+  // v3 (Dec 2026): the agency client test form is gone (agencies get the quoted agency block), so one lead post is left.
+  assert.equal((UI.match(/fetch\(/g) ?? []).length, 1);
+  assert.doesNotMatch(UI.replace(/\/\*\*[\s\S]*?\*\//g, ""), /Client test \$1K–\$5K/);
+  assert.match(UI, /data-testid="lane-agency-quote"/);
   assert.doesNotMatch(UI.replace(/\/\*\*[\s\S]*?\*\//g, ""), /\/v1\/checkout/); // no direct checkout calls from the intake
 });
 

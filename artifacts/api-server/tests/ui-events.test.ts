@@ -1087,9 +1087,10 @@ test("legal and insights routes return readable HTML instead of the SPA shell", 
     assert.equal(terms.status, 200);
     assert.match(terms.headers.get("content-type") ?? "", /text\/html/);
     assert.match(termsHtml, /<h1>Terms of sale<\/h1>/);
-    // Nov 20 2026 (Randy): terms stand as written; the draft note is gone and pack terms + carry-over are in.
+    // v3 (Dec 2026): sponsorship is quoted on an IO; earlier packs keep their checkout terms.
     assert.doesNotMatch(termsHtml, /counsel stamps/);
-    assert.match(termsHtml, /counts in full toward any sponsorship pack bought within 30 days/);
+    assert.match(termsHtml, /sponsorship pack bought before this change keeps the terms/);
+    assert.doesNotMatch(termsHtml, /\$2,100|\$4,200|\$8,400/);
     assert.match(termsHtml, /hold-190/);
     assert.match(termsHtml, /reserve-490/);
     assert.doesNotMatch(termsHtml, /id="root"/);

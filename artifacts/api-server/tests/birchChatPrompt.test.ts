@@ -173,7 +173,9 @@ test("network explainer: what the private display network is, spend-down, packs,
   assert.match(p, /distribution platform that started in Recovery/);
   assert.match(p, /Never call it gig, on-demand or Uber-like/);
   assert.match(p, /up to 6 months once your IO starts/);
-  assert.match(p, /\$1,500, \$3,000 or \$6,000 USD/);
+  // v3 (Dec 2026): packs are quote-only; the prompt never quotes a pack price.
+  assert.doesNotMatch(p, /\$1,500, \$3,000 or \$6,000 USD|\$2,100|\$4,200|\$8,400/);
+  assert.match(p, /Never quote a pack price/);
   assert.ok(p.includes("https://birchreserve.net/intake"));
   assert.ok(!p.includes("https://birchreserve.net/starter"));
   assert.doesNotMatch(p, /\bsigned partners\b|unclaimed|\bAlign\b/i);

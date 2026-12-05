@@ -11,8 +11,6 @@
  * https://www.scalehealth.ca/intake/..., and every other Birch page is served through the mirror prefix
  * https://www.scalehealth.ca/intake/_m/<path> (checkout returns route back there), so a Scale visitor never leaves scalehealth.ca.
  */
-import { DEPOSIT_TIERS } from "./sponsorKit";
-import { CARRY_OVER_CLAUSE } from "./sponsorTerms";
 import { PUBLIC_CAD_AMOUNT_CENTS, PREPAY_REFUND_CUTOFF_DAYS } from "./reserveOffers";
 import { MEDIA_KIT_OFFERS, AGENCY_CASH_PCT } from "./overhaul/mediaKit";
 import { ACT_OPENNESS, ACT_EXCLUSIONS, ACT_REVIEW_NOTE } from "./overhaul/adActivation";
@@ -75,7 +73,6 @@ const cur = (n: number, c: "USD" | "CAD") => `$${n.toLocaleString("en-US")} ${c}
 export const ALLOWED_CAD_AMOUNTS: ReadonlySet<number> = new Set([
   PUBLIC_CAD_AMOUNT_CENTS["hold-190"] / 100,
   PUBLIC_CAD_AMOUNT_CENTS["reserve-490"] / 100,
-  ...DEPOSIT_TIERS.flatMap((t) => [t.cad, Math.round(t.cad * (1 + t.bonusPct / 100))]),
 ]);
 
 /** Pure: the CAD amounts mentioned in a reply that are not on the real price tables. */
@@ -95,7 +92,6 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
   const { look, seat } = MEDIA_KIT_OFFERS;
   const cadLook = PUBLIC_CAD_AMOUNT_CENTS["hold-190"] / 100;
   const cadSeat = PUBLIC_CAD_AMOUNT_CENTS["reserve-490"] / 100;
-  const packs = DEPOSIT_TIERS.map((t) => `${cur(t.usd, "USD")} (${cur(t.cad, "CAD")}) with +${t.bonusPct}% bonus credit = ${cur(Math.round(t.usd * (1 + t.bonusPct / 100)), "USD")} (${cur(Math.round(t.cad * (1 + t.bonusPct / 100)), "CAD")}) of media credit`);
   const U = (p: string) => `${BIRCH_ORIGIN}${p}`;
   return [
     "ONBOARDING MODULE (source of truth for 'how do I get started', 'what happens after I pay', 'where do I sign up', 'what does it cost'. Facts below match the live pages. The same module runs on birchreserve.net and the Scale mirror; only the name and links differ.)",
@@ -108,7 +104,7 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
     `1. Free Monetization Kit: ${U("/intake")}. One short form (website and work email, no card). It builds a free, modelled kit for the brand. Same form for the brand's SKUs and for onboarding a clinic layer; ${U("/intake/supplier")} opens it supplier-first.`,
     `2. Pick channels. A brand can reach three channels: (a) branded ScaleHealth.ca clinic layers; (b) the ${RETAIL_TAG} across Canada and the USA (${RETAIL_COPY}); (c) our owned digital clinic Calm Joints plus the Street Team Ambassadors, with on-site product sampling and door-to-door (${STREET_REACH_FIG.v} ${STREET_REACH_FIG.l}). Say these are modelled estimates from listed partners, as reach and audience, never as delivered impressions or a guarantee.`,
     `3. Start small: the ${cur(cadLook, "CAD")} 7-day look or the ${cur(cadSeat, "CAD")} category placement (CAD; US buyers pay $133 / $344 USD). ${payLive ? `Look: ${U("/buycalc?sku=hold-190")}. Reserve: ${U("/buycalc?sku=reserve-490")}.` : `Card checkout is OFF right now: send them to the request form ${U("/buycalc#request")} instead of a pay link.`} DEFAULT recommendation: the $${look.spendUsd} look for a first-timer, a mid-tier pack for a brand that already knows it wants to run.`,
-    `4. Scale up: sponsorship packs at ${U("/sponsor")}, or agency blocks from $25K, quoted on an insertion order (request one at ${U("/intake")}).`,
+    `4. Scale up: agency blocks from $25K, quoted on an insertion order (request one at ${U("/intake")}). Sponsorship is quoted the same way.`,
     `5. Step 2 of 2 after the kit form (also ${U("/intake/activate")}): "Getting your ads turned on", two quick questions with ranges only: (a) a rough inventory estimate (pages, monthly views, email or SMS list size; ranges, never exact numbers; used for internal planning only and never changes the public figures); (b) which ads can run on their clinic layers: ${ACT_OPENNESS.map((o) => o.label.toLowerCase()).join(" / ")}, with category exclusions (${ACT_EXCLUSIONS.map((x) => x.label.toLowerCase()).join(", ")}). ${ACT_REVIEW_NOTE} Tell clinic layers and providers about this step; brands can skip (b).`,
     `6. Pay by card on Stripe, then the after-payment path below. Not ready: the request form ${U("/buycalc#request")} (no card, reply within 1 business day) or an email reply from the team.`,
     "",
@@ -130,12 +126,12 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
     "OFFERS AND PRICES (from the live price tables; say the amount in the visitor's currency)",
     `- 7-day look ${cur(cadLook, "CAD")} (US buyers: $133 USD). Converts in full to the category placement within 7 days, otherwise refunded. Does not lock a slot or category.`,
     `- Reserve ${cur(cadSeat, "CAD")} (US buyers: $344 USD): shared category placement, 100% media credit until the IO, usable for 12 months.`,
-    `- Sponsorship packs: ${packs.join("; ")}. Bonus credit is media credit only (no cash value, not refunded). Carry-over: ${CARRY_OVER_CLAUSE}`,
+    "- Sponsorship packs are no longer sold by card and have no public price. Sponsorship is an agency block, quoted on an insertion order through /intake. Never quote a pack price.",
     `- Agency blocks: committed blocks from $25K, quoted on an insertion order at or below the rate card (no percentage discount is quoted, no public price). Request access at ${U("/intake")}. The old starter placement is no longer offered; never quote it.`,
     "- Premium slots $25,000 to $1.5M USD: inquire only (request form), never a card purchase.",
     "",
     "CURRENCY RULES",
-    "- The look and the category placement: $190 CAD and $490 CAD for Canada and everyone outside the US; US buyers see and pay $133 USD and $344 USD (fixed at the Bank of Canada rate of Nov 27 2026). Quote CAD unless they are in the US or ask for USD. The currency shown at checkout is the currency charged (no conversion at the card). For packs, visitors in Canada see and pay CAD; everyone else pays USD. Packs: CAD $2,100, $4,200 and $8,400. If you do not know where they are, quote USD and add the CAD equivalent in brackets only if they say they are Canadian or ask. Only quote CAD amounts from this module; never convert any other figure. Area placement and partnership prices are USD.",
+    "- The look and the category placement: $190 CAD and $490 CAD for Canada and everyone outside the US; US buyers see and pay $133 USD and $344 USD (fixed at the Bank of Canada rate of Nov 27 2026). Quote CAD unless they are in the US or ask for USD. The currency shown at checkout is the currency charged (no conversion at the card). If you do not know where they are, quote USD and add the CAD equivalent in brackets only if they say they are Canadian or ask. Only quote CAD amounts from this module; never convert any other figure. Area placement and partnership prices are USD.",
     "",
     "AFTER THEY PAY (what to tell them, in order)",
     "1. Stripe takes the card and the buyer gets a receipt and a confirmation email. Nothing runs yet; all of it is media credit.",
@@ -144,10 +140,10 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
     "4. IO before flight: nothing runs until the buyer approves the IO. Cancellation and makegood after that follow IAB.",
     "5. Flight: the ad runs from the launch date on the IO, on the surface it names. No fixed go-live time can be promised, and never say a clinic layer or ad is live unless the page says so.",
     "6. Reporting is aggregate only (UTM links and codes per clinic layer and placement, a buyer sign-in link by email). No personal data, no PHI, no clinical pixels.",
-    `7. Credit spends down on live clinic layers over the 6 months after it lands and stays usable for 12 months. Look and reserve payments carry over in full toward a pack bought within 30 days.`,
+    `7. Credit spends down on live clinic layers over the 6 months after it lands and stays usable for 12 months.`,
     "",
     "REFUNDS AND TERMS (as written at " + U("/terms") + ")",
-    `- Look: converts in full within 7 days or is refunded. Reserve and packs: fully refundable until ${PREPAY_REFUND_CUTOFF_DAYS} days before the IO launch date; after that it stays credit, usable for 12 months. Cash refund also if no approved surface is named within 60 days of payment. To cancel, reply to the confirmation email and the original card is refunded. Bonus credit is never refunded. No guarantees of impressions, clicks, reach or sales. Terms page: ${U("/terms")}.`,
+    `- Look: converts in full within 7 days or is refunded. Category placement: fully refundable until ${PREPAY_REFUND_CUTOFF_DAYS} days before the IO launch date; after that it stays credit, usable for 12 months. Cash refund also if no approved surface is named within 60 days of payment. To cancel, reply to the confirmation email and the original card is refunded. Bonus credit is never refunded. No guarantees of impressions, clicks, reach or sales. Terms page: ${U("/terms")}.`,
     "",
     "HOW TO ANSWER (style)",
     "- Short and visual: one line to name what you understood, then 3 to 5 numbered steps of one short line each, then ONE recommended start and a closing offer ('want the request form or a person to call you?'). Total under about 90 words.",

@@ -10,7 +10,6 @@ import {
   rewriteAlignNetworkCopy,
   rewriteExclusiveInsightCopy,
 } from "@workspace/db";
-import { CARRY_OVER_CLAUSE, SPONSOR_PACK_TERMS } from "../lib/sponsorTerms";
 import { SPEND_DOWN_TERM } from "../lib/inventoryPlan";
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { Router, type IRouter } from "express";
@@ -142,16 +141,15 @@ function sendPage(res: { type: (value: string) => { send: (body: string) => void
 
 const TERMS_HTML = documentPage(
   "Terms of sale — Birch Reserve",
-  "Terms of sale for Birch Reserve hold-190, reserve-490 and sponsorship packs. Larger agency blocks are quoted on an insertion order.",
+  "Terms of sale for Birch Reserve hold-190 and reserve-490. Larger agency blocks and sponsorship are quoted on an insertion order.",
   `<h1>Terms of sale</h1>
 <p class="fine">${escapeHtml(SELLER)}</p>
-<p>Birch Reserve is operated by Silver Birch Growth Inc. Public prices are $190 CAD or $133 USD (<strong>hold-190</strong>, a 7-day category look that does not lock a category), $490 CAD or $344 USD (<strong>reserve-490</strong>, a shared self-serve category placement; it does not lock the category). Larger agency blocks are quoted on an insertion order. CAD is the base price for the 7-day look and the category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.</p>
+<p>Birch Reserve is operated by Silver Birch Growth Inc. Public prices are $190 CAD or $133 USD (<strong>hold-190</strong>, a 7-day category look that does not lock a category), $490 CAD or $344 USD (<strong>reserve-490</strong>, a shared self-serve category placement; it does not lock the category). Larger agency blocks are quoted on an insertion order. CAD is the base price for the 7-day look and the category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. The currency you see at checkout is the currency you are charged.</p>
 <p>hold-190 is a 100% credit if the buyer converts within 7 days. Otherwise it is a cash refund. It does not lock a category. reserve-490 is 100% display credit, fully refundable until 14 days before the launch date written in your insertion order. To cancel, reply to your confirmation email. We refund the full amount to the original card. After that date the credit is not refundable but stays usable for 12 months after payment. A cash refund is also available if no approved surface is named within 60 days of payment.</p>
 <p>Payment is a reservation credit, not a live flight and not an impression guarantee. Nothing runs until an insertion order names the surface. After that order, cancellation and makegood follow IAB. The public sample is <a href="/sample-io">/sample-io</a>.</p>
 <p>8 brand categories across clinic layers, not eight websites. reserve-490 is a shared self-serve category placement; it does not lock the category. More than one brand can reserve in a category. A category to yourself comes with a premium slot ($25,000 to $1.5M USD, set on an insertion order). Reporting is aggregate only. No PHI. No clinical pixels.</p>
-<h2 id="sponsorship-packs">Sponsorship packs</h2>
-<ul>${SPONSOR_PACK_TERMS.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
-<p id="carry-over"><strong>Carry-over.</strong> ${escapeHtml(CARRY_OVER_CLAUSE)}</p>
+<h2 id="sponsorship-packs">Sponsorship</h2>
+<p id="carry-over">Sponsorship is quoted as an agency block on an insertion order and is not sold by card. A sponsorship pack bought before this change keeps the terms shown at its checkout and in its insertion order, including its bonus credit, carry-over and refund terms.</p>
 <p id="spend-down"><strong>Spend-down.</strong> ${escapeHtml(SPEND_DOWN_TERM)}</p>
 <p id="exclusive"><strong>Earlier placements.</strong> A placement bought before December 4, 2026 keeps the terms shown at its checkout and in its insertion order.</p>
 <p>Checkout is Stripe-hosted. Silver Birch Growth Inc. does not store full card numbers. Questions: <a href="mailto:randy@scalehealth.ca">Email sales</a>.</p>

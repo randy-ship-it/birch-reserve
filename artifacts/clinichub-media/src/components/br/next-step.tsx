@@ -3,22 +3,21 @@
  *
  * <NextStep>     annotated mock of the ad card on a live hub (DR-HO'S physio or SOLE) beside the $190 / $490 CTAs,
  *                then the mid-tier band. Used after the Monetization Kit, on the intake advertiser path and the media kit.
- * <MidTier>      "significant but still low-risk" step: starter view block, agency client test ($1K–$5K) with a short
- *                "Prepay a client test budget" form (pre-filled IO request on the existing /v1/leads path), and the
- *                live sponsorship credit tiers ($1.5K / $3K / $6K with +5/+10/+15% bonus credit, /sponsor).
+ * <MidTier>      bigger step: one quoted agency block (from $25K, on an IO). v3 (Dec 2026): sponsorship packs and the
+ *                agency client test are retired.
  *
- * Only tiers that already exist: hold-190 / reserve-490 (card, /buy), STARTER_BLOCK (pricing.ts), AGENCY_TEST (twoLane.ts),
- * DEPOSIT_TIERS (sponsorKit.ts), premium $25,000–$1.5M inquire-only. No new prices, no new Stripe prices, nothing charged here.
+ * Only tiers that already exist: hold-190 / reserve-490 (card, /buy), STARTER_BLOCK (pricing.ts), the quoted agency block,
+ * premium $25,000–$1.5M inquire-only. No new prices, no new Stripe prices, nothing charged here.
  * Refund wording is the live /terms line for the $490 category placement; everything else says the IO sets the terms.
  * Copy rules: no counts, never "open/available/unclaimed", no impression/CTR/ROAS guarantees, modelled figures labelled.
  */
 import { URGENCY_LINE } from "../../../../api-server/src/lib/overhaul/pilotPath";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Check, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import { Details } from "@/components/br/details";
 import { ExclusiveReserveCard, SpendDown } from "@/components/br/inventory-plan";
-import { HubMock, twoLaneMock } from "@/components/br/two-lane";
+import { HubMock } from "@/components/br/two-lane";
 import { HUB_MOCKS, HUB_KEYS, mockBadgeFor, type HubKey } from "@/lib/hub-mocks";
 import { STARTER_BLOCK } from "@/components/br/start-small";
 import { trackCta } from "@/lib/track-cta";
@@ -26,19 +25,15 @@ import { usePriceText } from "@/lib/currency";
 import { MODELLED_PLAN_LABEL } from "@/components/br/modelled";
 export { MODELLED_PLAN_LABEL, PlanChip } from "@/components/br/modelled";
 import { RATE_SURFACES, fmtUsd } from "../../../../api-server/src/lib/overhaul/pricing";
-import { DEPOSIT_TIERS } from "../../../../api-server/src/lib/sponsorKit";
 import { useCurrency } from "@/lib/currency";
-import { CARRY_OVER_CLAUSE } from "../../../../api-server/src/lib/sponsorTerms";
-import { AGENCY_TEST, agencyPrepayLeadPayload, clampAgencyBudget, draftRef } from "../../../../api-server/src/lib/twoLane";
+import { AGENCY_TEST } from "../../../../api-server/src/lib/twoLane";
 
-export const MID_TIER_LINE = `Prepay a client test or sponsorship credit. 100% media credit. A written ${AGENCY_TEST.cashPct}% discount off the published rate card.`;
+export const MID_TIER_LINE = `Agency blocks are quoted on an insertion order. A written ${AGENCY_TEST.cashPct}% agency commission off the published rate card.`;
 /** Straight cut of the live /terms reserve-490 line, plus "the IO sets the terms" for everything else. */
-export const MID_TIER_REFUND = "Nothing runs until you sign the IO, and the IO sets the refund terms. The $490 card reserve is fully refundable until 14 days before the launch date in your IO.";
+export const MID_TIER_REFUND = "Nothing runs until you sign the IO, and the IO sets the refund terms. The $490 category placement is fully refundable until 14 days before the launch date in your IO.";
 export const AGENCY_REPORTING_LINE = "UTM and promo-code reporting per clinic layer and surface";
 
 const NAVY = "#0b1f3a";
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const input = "h-11 w-full min-w-0 rounded-xl border border-foreground/15 bg-white px-3 text-[15px] text-[#0b1f3a] outline-none focus:border-[#0b1f3a] focus:ring-2 focus:ring-lime-300";
 
 function withUtm(href: string, where: string, key: string): string {
   const [path, hash] = href.split("#");
@@ -96,105 +91,9 @@ export function AnnotatedHubMock({ brand = "", testId = "annotated-hub-mock", in
   );
 }
 
-/** "Prepay a client test budget": agency, client, email, budget ($1K–$5K) -> pre-filled IO request. No card. */
-export function AgencyPrepayForm({ where, dark = false }: { where: string; dark?: boolean }) {
-  const [agency, setAgency] = useState("");
-  const [client, setClient] = useState("");
-  const [email, setEmail] = useState("");
-  const [budget, setBudget] = useState<number>(2_500);
-  const [hp, setHp] = useState("");
-  const [state, setState] = useState<"idle" | "busy" | "sent" | "error">("idle");
-  const [ref, setRef] = useState("");
-  const b = clampAgencyBudget(budget);
-  const cash = Math.round((b * AGENCY_TEST.cashPct) / 100);
-  const cur = useCurrency().currency;
-  const C = cur.toUpperCase();
-  const send = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!EMAIL_RE.test(email.trim())) { setState("error"); return; }
-    const r = draftRef(client || agency);
-    setRef(r);
-    if (hp) { setState("sent"); return; }
-    setState("busy");
-    if (twoLaneMock()) { setState("sent"); return; }
-    try {
-      const path = typeof window === "undefined" ? "/" : window.location.pathname;
-      const res = await fetch("/v1/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(agencyPrepayLeadPayload({ email, agency, client, budgetUsd: b, where, currency: cur }, r, path)) });
-      setState(res.ok ? "sent" : "error");
-    } catch { setState("error"); }
-  };
-  const txt = dark ? "text-white" : "text-[#0b1f3a]";
-  if (state === "sent")
-    return (
-      <p className={`text-sm font-semibold ${txt}`} data-testid="agency-prepay-sent">
-        <Check className="mr-1 inline size-4 text-lime-400" />Request in ({ref}). We reply with a pre-filled IO for {fmtUsd(b)} {C}. No card was charged.
-      </p>
-    );
-  return (
-    <form onSubmit={send} className="grid gap-2" data-testid="agency-prepay-form">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <input aria-label="Agency" placeholder="Agency" value={agency} onChange={(e) => setAgency(e.target.value)} className={input} data-testid="agency-prepay-agency" />
-        <input aria-label="Client brand" placeholder="Client brand" value={client} onChange={(e) => setClient(e.target.value)} className={input} data-testid="agency-prepay-client" />
-      </div>
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
-        <input aria-label="Work email" type="email" required placeholder="you@agency.com" value={email} onChange={(e) => setEmail(e.target.value)} className={input} data-testid="agency-prepay-email" />
-        <label className={`flex h-11 items-center gap-2 rounded-xl px-3 text-sm ${dark ? "bg-white/10 text-white" : "bg-foreground/[0.04] text-[#0b1f3a]"}`}>
-          <span className="text-[11px] font-bold uppercase tracking-wide opacity-70">Budget</span>
-          <span aria-hidden>$</span>
-          <input aria-label={`Client test budget in ${C}`} type="number" min={AGENCY_TEST.lowUsd} max={AGENCY_TEST.highUsd} step={250} value={budget} onChange={(e) => setBudget(Number(e.target.value))} onBlur={() => setBudget(b)} className="w-20 bg-transparent font-bold outline-none" data-testid="agency-prepay-budget" />
-          <span className="text-[11px] opacity-70">{C}</span>
-        </label>
-      </div>
-      <input tabIndex={-1} aria-hidden autoComplete="off" name="company_url" value={hp} onChange={(e) => setHp(e.target.value)} className="absolute -left-[9999px] h-0 w-0 opacity-0" />
-      <button type="submit" disabled={state === "busy"} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-lime-300 px-5 text-sm font-bold text-[#0b1f3a] hover:bg-white" data-testid="agency-prepay-send">
-        {state === "busy" ? <Loader2 className="size-4 animate-spin" /> : null}Get a pre-filled IO <ArrowRight className="size-4" />
-      </button>
-      <p className={`text-[12px] ${dark ? "text-white/65" : "text-foreground/60"}`}>
-        {fmtUsd(b)} {C} list · agency pays <b>{fmtUsd(b - cash)} {C}</b> ({AGENCY_TEST.cashPct}% off). You set the resale price. No card today: we send a pre-filled IO to sign.
-      </p>
-      {state === "error" ? <p className="text-[12px] font-semibold text-red-400" role="alert">Add a work email, or email randy@scalehealth.ca.</p> : null}
-    </form>
-  );
-}
-
-function TwoSurfaceExample({ dark = false }: { dark?: boolean }) {
-  const C = useCurrency().currency.toUpperCase();
-  const rows = [1_500, 5_000].map((c) => ({ c, parts: twoSurfaceExample(c) }));
-  return (
-    <div className="mt-2 overflow-x-auto" data-testid="two-surface-example">
-      <table className={`w-full min-w-[420px] text-left text-[12px] ${dark ? "text-white/85" : "text-foreground/80"}`}>
-        <thead><tr className="opacity-70"><th className="py-1 pr-3 font-semibold">Credit</th><th className="py-1 pr-3 font-semibold">Clinic layer home (${surface("landing").cpmStarter.join("–$")} CPM)</th><th className="py-1 font-semibold">Member dashboard (${surface("dashboard").cpmStarter.join("–$")} CPM)</th></tr></thead>
-        <tbody>
-          {rows.map(({ c, parts }) => (
-            <tr key={c} className={`border-t ${dark ? "border-white/15" : "border-foreground/10"}`}>
-              <td className="py-1.5 pr-3 font-bold">{fmtUsd(c)} {C}</td>
-              {parts.map((p) => <td key={p.key} className="py-1.5 pr-3">{fmtUsd(p.spend)} ≈ {views(p.lo)}–{views(p.hi)} views</td>)}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className={`mt-1 text-[11px] ${dark ? "text-white/60" : "text-foreground/55"}`}>{MODELLED_PLAN_LABEL}. Straight-line split 50/50 at the starter CPM range on the rate card. No impression, click or sales guarantee. Your IO sets the final rate and split.</p>
-    </div>
-  );
-}
-
-/** Pack button: /sponsor?pack=…#prepay; with kit details, the same sealed token as /buy prefills brand + email there. */
-async function openSponsorPack(key: string, where: string, kit?: KitPrefill | null): Promise<void> {
-  const base = withUtm(`/sponsor?pack=${key}`, where, key);
-  let href = `${base}#prepay`;
-  if (kit && (kit.email || kit.brand)) {
-    try {
-      const r = await fetch("/v1/buy/prefill", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: kit.email ?? "", company: kit.brand ?? "", website: kit.website ?? "" }) });
-      const j = (await r.json().catch(() => ({}))) as { pf?: string };
-      if (r.ok && j.pf) href = `${base}&pf=${encodeURIComponent(j.pf)}#prepay`;
-    } catch { /* plain link still works */ }
-  }
-  goTo(href);
-}
-
 /**
- * Mid-tier band (Randy, Nov 20 2026 audit #6): three sponsorship packs, each "Prepay $X" (card on /sponsor, existing
- * deposit checkout), plus the agency $1K–$5K client test (pre-filled IO, no card). Visitor currency (Nov 21 2026 geo pricing).
+ * Mid-tier band. v3 (Dec 2026, pending Randy's OK): the sponsorship packs and the $1K–$5K agency client test are retired.
+ * Bigger buys are one quoted agency block (from $25K, on an IO, no public price), the same card as the home order desk.
  */
 /** Static annotated sample card on the live SOLE hub, beside the deposit CTAs (Randy t291u). Labelled "Illustrative mock". */
 export function DepositMock({ hub = "sole" }: { hub?: HubKey }) {
@@ -207,68 +106,25 @@ export function DepositMock({ hub = "sole" }: { hub?: HubKey }) {
   );
 }
 
-export function MidTier({ where, kit, showMock = true }: { where: string; compact?: boolean; kit?: KitPrefill | null; showMock?: boolean }) {
-  const cur = useCurrency().currency;
-  const C = cur.toUpperCase();
-  const [agencyOpen, setAgencyOpen] = useState(false);
-  const [busy, setBusy] = useState("");
-  const cardCls = "flex flex-col rounded-2xl bg-white/[0.06] p-4 ring-1 ring-white/15";
-  const prepay = (key: string) => (e: { preventDefault: () => void }) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy(key);
-    void openSponsorPack(key, where, kit).finally(() => setBusy(""));
-  };
+export function MidTier({ where, showMock = true }: { where: string; compact?: boolean; kit?: KitPrefill | null; showMock?: boolean }) {
+  const C = useCurrency().currency.toUpperCase();
   return (
     <section className="rounded-3xl p-5 text-white md:p-6" style={{ background: NAVY }} data-testid="mid-tier" data-where={where}>
       <div className={showMock ? "flex flex-col gap-4 md:flex-row md:items-center md:justify-between" : ""}>
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-lime-300">Next step after your kit or $190 look</p>
-          <h3 className="mt-1 font-display text-2xl leading-tight md:text-3xl" data-testid="mid-tier-line">Bigger test? Prepay a sponsorship pack.</h3>
-          <p className="mt-1 text-[13px] text-white/75">Card now. Your insertion order names the clinic layer and dates before anything runs.</p>
-          <p className="mt-2 inline-flex rounded-full bg-lime-300/15 px-3 py-1 text-[12px] font-semibold text-lime-200 ring-1 ring-lime-300/40" data-testid="mid-tier-carry-over">Credit carries over: {CARRY_OVER_CLAUSE.replace(/^A paid/, "a paid")}</p>
-          <p className="mt-2 text-[13px] font-semibold text-lime-300" data-testid="early-rate-line">{URGENCY_LINE}</p>
+          <h3 className="mt-1 font-display text-2xl leading-tight md:text-3xl" data-testid="mid-tier-line">Bigger test? Ask for an agency block.</h3>
+          <p className="mt-1 text-[13px] text-white/75">Quoted for your plan, with no card checkout. Your insertion order names the clinic layer, dates and rate before anything runs.</p>
         </div>
         {showMock ? <DepositMock hub="calmjoints" /> : null}
       </div>
-      <div className="mt-4 grid gap-3 md:grid-cols-3">
-        {DEPOSIT_TIERS.map((t) => {
-          // Geo pricing: the CAD table in Canada, USD elsewhere; /sponsor charges the same currency (cookie).
-          const price = cur === "cad" ? t.cad : t.usd;
-          const credit = Math.round(price * (1 + t.bonusPct / 100));
-          const href = `${withUtm(`/sponsor?pack=${t.key}`, where, t.key)}#prepay`;
-          return (
-            <article key={t.key} className={`${cardCls} ${t.bonusPct === 10 ? "ring-2 ring-lime-300/70" : ""}`} data-testid={`mid-tier-pack-${t.usd}`}>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-white/60">{t.label}</p>
-              <p className="mt-1 font-display text-3xl leading-none">{fmtUsd(price)} <span className="text-sm">{C}</span></p>
-              <p className="mb-3 mt-1.5 text-[13px] text-white/75">+{t.bonusPct}% bonus media credit · {fmtUsd(credit)} {C} to spend.</p>
-              <a href={href} onClick={prepay(t.key)} className="mt-auto inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-lime-300 px-4 text-sm font-bold text-[#0b1f3a] hover:bg-white" data-testid={`mid-tier-prepay-${t.usd}`}>
-                {busy === t.key ? <Loader2 className="size-4 animate-spin" /> : null}Prepay {fmtUsd(price)} <ArrowRight className="size-4" />
-              </a>
-            </article>
-          );
-        })}
-      </div>
-      <article className={`${cardCls} mt-3 md:flex-row md:items-center md:justify-between md:gap-4`} data-testid="mid-tier-agency">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-white/60">Agency client test</p>
-          <p className="mt-1 font-display text-2xl leading-none">$1K–$5K <span className="text-sm">{C}</span></p>
-          <p className="mt-1 text-[13px] text-white/75">Written {AGENCY_TEST.cashPct}% off the rate card. Pre-filled IO, no card.</p>
-        </div>
-        <button type="button" onClick={() => setAgencyOpen((v) => !v)} aria-expanded={agencyOpen} className="mt-3 inline-flex h-10 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold text-white ring-1 ring-white/40 hover:bg-white hover:text-[#0b1f3a] md:mt-0" data-testid="mid-tier-agency-cta">
-          Prepay a test <ArrowRight className="size-4" />
-        </button>
-      </article>
-      {agencyOpen ? <div className="mt-3 rounded-2xl bg-white/[0.06] p-4 ring-1 ring-lime-300/50" data-testid="mid-tier-agency-panel"><AgencyPrepayForm where={where} dark /></div> : null}
-      <div className="mt-3"><ExclusiveReserveCard where={where} /></div>
-      <p className="mt-3 text-[12px] text-white/70" data-testid="mid-tier-pack-terms">Packs: refundable until 14 days before the IO launch date. Bonus is media credit only, no cash value. No impression guarantees; reporting is aggregate. A paid $190 look or $490 category placement counts in full toward a pack within 30 days.</p>
+      <div className="mt-4"><ExclusiveReserveCard where={where} /></div>
       <div className="mt-3"><SpendDown dark testId="mid-tier-spend-down" /></div>
-      <Details dark label="Agency terms, view blocks and a $1.5K–$5K example" testId="mid-tier-details">
+      <Details dark label="Agency terms and view blocks" testId="mid-tier-details">
         <p data-testid="mid-tier-agency-terms">{MID_TIER_LINE} One IO per client. {AGENCY_REPORTING_LINE}.</p>
         <p data-testid="mid-tier-refund">{MID_TIER_REFUND}</p>
         <p>View block: from {fmtUsd(STARTER_BLOCK.startingUsd)} {C} for 100K modelled views. <a href={withUtm("/?inquire=pack&block=100000&surfaces=landing#quick-buy", where, "block")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-block-cta">Request a block</a></p>
         <p>Bigger buys: agency blocks from $25K are quoted on an insertion order, and premium slots are by invoice. <a href={withUtm("/intake", where, "agency_block")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-agency-block">Request a quote</a></p>
-        <TwoSurfaceExample dark />
       </Details>
     </section>
   );

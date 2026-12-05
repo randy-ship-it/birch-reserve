@@ -42,17 +42,20 @@ test("one module, two brands: identical facts, only name, logo and links swap", 
 test("onboarding module carries every path, price, currency and term from the live tables", () => {
   const m = buildOnboardingModule();
   for (const re of [
-    /\/intake\b/, /\/intake\/supplier/, /\/buy\b/, /\/sponsor/, /\/partners/, /\/terms/, /\/intake\/gtm/, /\/street-team/, /hub-alerts/, /ads\/specs/, /sample-io/,
-    /\$190 CAD/, /\$490 CAD/, /\$1,500 USD \(\$2,100 CAD\)/, /\$3,000 USD \(\$4,200 CAD\)/, /\$6,000 USD \(\$8,400 CAD\)/, /\+5%/, /\+10%/, /\+15%/,
-    /[Aa]gency blocks/, /at or below the rate card/, /Silver Birch Growth Inc\./, /intake\/activate/, /5\.4x/, /Step 2 of 2/, /30 days/, /14 days/, /60 days/, /IO before flight|IO|insertion order/, /aggregate only/i, /Calm Joints/, /door-to-door/, /modelled estimates from listed partners/,
+    /\/intake\b/, /\/intake\/supplier/, /\/buy\b/, /\/partners/, /\/terms/, /\/intake\/gtm/, /\/street-team/, /hub-alerts/, /ads\/specs/, /sample-io/,
+    /\$190 CAD/, /\$490 CAD/, /[Ss]ponsorship packs are no longer sold by card/,
+    /[Aa]gency blocks/, /at or below the rate card/, /Silver Birch Growth Inc\./, /intake\/activate/, /5\.4x/, /Step 2 of 2/, /14 days/, /60 days/, /IO before flight|IO|insertion order/, /aggregate only/i, /Calm Joints/, /door-to-door/, /modelled estimates from listed partners/,
   ]) assert.match(m, re);
   assert.doesNotMatch(m, /STREET100|Align|Clairvoyant|Alset|MedVibe|pier39|Friday/i);
   assert.doesNotMatch(m, /\u2014|\u2013/);
 });
 
 test("CAD guard: only real table amounts pass", () => {
-  for (const n of [190, 490, 2100, 4200, 8400, 2205, 4620, 9660]) assert.ok(ALLOWED_CAD_AMOUNTS.has(n), String(n));
-  assert.deepEqual(offTableCadAmounts("$190 CAD for the look, CAD $490 to reserve, packs from $2,100 CAD."), []);
+  for (const n of [190, 490]) assert.ok(ALLOWED_CAD_AMOUNTS.has(n), String(n));
+  // v3 (Dec 2026): sponsor packs are quote-only, so their CAD amounts are off the table.
+  for (const n of [2100, 4200, 8400, 2205, 4620, 9660]) assert.ok(!ALLOWED_CAD_AMOUNTS.has(n), String(n));
+  assert.deepEqual(offTableCadAmounts("$190 CAD for the look, CAD $490 for the category placement."), []);
+  assert.deepEqual(offTableCadAmounts("Packs from $2,100 CAD."), [2100]);
   assert.deepEqual(offTableCadAmounts("That's C$700 or $300 CAD."), [700, 300]);
   assert.equal(findBannedContent("The look is $190 CAD."), null);
   assert.equal(findBannedContent("The look is $300 CAD."), "cad_price");
