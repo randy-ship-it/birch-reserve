@@ -6,7 +6,7 @@
  * <MidTier>      bigger step: one quoted agency block (from $25K, on an IO). v3 (Dec 2026): sponsorship packs and the
  *                agency client test are retired.
  *
- * Only tiers that already exist: hold-190 / reserve-490 (card, /buy), STARTER_BLOCK (pricing.ts), the quoted agency block,
+ * Only tiers that already exist: hold-190 / reserve-490 (card, /buy), the quoted agency block (view blocks quoted too),
  * premium $25,000–$1.5M inquire-only. No new prices, no new Stripe prices, nothing charged here.
  * Refund wording is the live /terms line for the $490 category placement; everything else says the IO sets the terms.
  * Copy rules: no counts, never "open/available/unclaimed", no impression/CTR/ROAS guarantees, modelled figures labelled.
@@ -19,13 +19,11 @@ import { Details } from "@/components/br/details";
 import { ExclusiveReserveCard, SpendDown } from "@/components/br/inventory-plan";
 import { HubMock } from "@/components/br/two-lane";
 import { HUB_MOCKS, HUB_KEYS, mockBadgeFor, type HubKey } from "@/lib/hub-mocks";
-import { STARTER_BLOCK } from "@/components/br/start-small";
 import { trackCta } from "@/lib/track-cta";
 import { usePriceText } from "@/lib/currency";
 import { MODELLED_PLAN_LABEL } from "@/components/br/modelled";
 export { MODELLED_PLAN_LABEL, PlanChip } from "@/components/br/modelled";
-import { RATE_SURFACES, fmtUsd } from "../../../../api-server/src/lib/overhaul/pricing";
-import { useCurrency } from "@/lib/currency";
+import { RATE_SURFACES } from "../../../../api-server/src/lib/overhaul/pricing";
 import { AGENCY_TEST } from "../../../../api-server/src/lib/twoLane";
 
 export const MID_TIER_LINE = `Agency blocks are quoted on an insertion order. A written ${AGENCY_TEST.cashPct}% agency commission off the published rate card.`;
@@ -107,7 +105,6 @@ export function DepositMock({ hub = "sole" }: { hub?: HubKey }) {
 }
 
 export function MidTier({ where, showMock = true }: { where: string; compact?: boolean; kit?: KitPrefill | null; showMock?: boolean }) {
-  const C = useCurrency().currency.toUpperCase();
   return (
     <section className="rounded-3xl p-5 text-white md:p-6" style={{ background: NAVY }} data-testid="mid-tier" data-where={where}>
       <div className={showMock ? "flex flex-col gap-4 md:flex-row md:items-center md:justify-between" : ""}>
@@ -123,7 +120,7 @@ export function MidTier({ where, showMock = true }: { where: string; compact?: b
       <Details dark label="Agency terms and view blocks" testId="mid-tier-details">
         <p data-testid="mid-tier-agency-terms">{MID_TIER_LINE} One IO per client. {AGENCY_REPORTING_LINE}.</p>
         <p data-testid="mid-tier-refund">{MID_TIER_REFUND}</p>
-        <p>View block: from {fmtUsd(STARTER_BLOCK.startingUsd)} {C} for 100K modelled views. <a href={withUtm("/?inquire=pack&block=100000&surfaces=landing#quick-buy", where, "block")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-block-cta">Request a block</a></p>
+        <p>View blocks (100K modelled views and up) are quoted on the insertion order. <a href={`${withUtm("/intake", where, "view_block")}#big-block`} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-block-cta">Request a quote</a></p>
         <p>Bigger buys: agency blocks from $25K are quoted on an insertion order, and premium slots are by invoice. <a href={withUtm("/intake", where, "agency_block")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-agency-block">Request a quote</a></p>
       </Details>
     </section>

@@ -337,7 +337,7 @@ function BlockLane() {
       ) : (
         <div className="mt-4 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="min-w-0">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Budget">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Budget">
               {BLOCK_BANDS.map((b) => (
                 <button key={b.key} type="button" role="radio" aria-checked={band === b.key} onClick={() => setBand(b.key)} data-testid={`lane-band-${b.key}`} className={`min-w-0 rounded-2xl p-3 text-left transition ${band === b.key ? "bg-[#0b1f3a] text-white ring-2 ring-lime-300" : "bg-foreground/[0.03] ring-1 ring-foreground/15 hover:ring-foreground/40"}`}>
                   <span className="block font-display text-xl leading-none sm:text-3xl">{b.label}</span>

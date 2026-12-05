@@ -92,7 +92,7 @@ export const BRAND_QUESTIONS_ASKED = [
   "How do agency blocks work?",
   "How does reporting work with our UTM links?",
   "Shared category seat or premium lock?",
-  "Can an agency prepay a client test?",
+  "Can an agency buy for a client?",
   "How is a view block priced?",
   "Do you guarantee impressions or results?",
 ] as const;

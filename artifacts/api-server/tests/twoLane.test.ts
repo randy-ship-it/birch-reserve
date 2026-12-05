@@ -64,12 +64,12 @@ test("refund lines are the live /terms wording, unchanged", () => {
 });
 
 test("Lane B: bands, lead payload on the existing /v1/leads kinds, draft IO says cheque/wire/EFT and no bank details", () => {
-  assert.deepEqual(BLOCK_BANDS.map((b) => b.label), ["$10K", "$25,000–$1.5M", "$100K+"]);
+  // v3 (Dec 2026): the $10K test block is parked; bigger buys start at the quoted $25K+ bands.
+  assert.deepEqual(BLOCK_BANDS.map((b) => b.label), ["$25,000–$1.5M", "$100K+"]);
   assert.equal(bandAmountLabel("category_lock"), "$25,000–$1.5M USD");
   assert.equal(bandAmountLabel("network_100k"), "$100,000+ USD");
   assert.equal(agencyCashLabel("category_lock"), "$3,750–$225,000 USD");
-  assert.equal(agencyCashLabel("test_10k"), "$1,500 USD");
-  const p = blockLeadPayload({ band: "test_10k", flightStart: "2027-01-05", flightEnd: "2027-02-05", client: "Acme", agency: "Ad Co", email: "x@y.co" }, "BR-IO-1");
+  const p = blockLeadPayload({ band: "category_lock", flightStart: "2027-01-05", flightEnd: "2027-02-05", client: "Acme", agency: "Ad Co", email: "x@y.co" }, "BR-IO-1");
   assert.equal(p.kind, "premium_inquiry");
   assert.equal(p.fields.lane, "big_block");
   assert.equal(p.company, "Ad Co for Acme");
