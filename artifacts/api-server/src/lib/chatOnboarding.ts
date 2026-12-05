@@ -13,7 +13,6 @@
  */
 import { DEPOSIT_TIERS } from "./sponsorKit";
 import { CARRY_OVER_CLAUSE } from "./sponsorTerms";
-import { EXCLUSIVE_RESERVE } from "./exclusiveReserveTerms";
 import { PUBLIC_CAD_AMOUNT_CENTS, PREPAY_REFUND_CUTOFF_DAYS } from "./reserveOffers";
 import { MEDIA_KIT_OFFERS, AGENCY_CASH_PCT } from "./overhaul/mediaKit";
 import { ACT_OPENNESS, ACT_EXCLUSIONS, ACT_REVIEW_NOTE } from "./overhaul/adActivation";
@@ -76,7 +75,6 @@ const cur = (n: number, c: "USD" | "CAD") => `$${n.toLocaleString("en-US")} ${c}
 export const ALLOWED_CAD_AMOUNTS: ReadonlySet<number> = new Set([
   PUBLIC_CAD_AMOUNT_CENTS["hold-190"] / 100,
   PUBLIC_CAD_AMOUNT_CENTS["reserve-490"] / 100,
-  EXCLUSIVE_RESERVE.amountCents / 100,
   ...DEPOSIT_TIERS.flatMap((t) => [t.cad, Math.round(t.cad * (1 + t.bonusPct / 100))]),
 ]);
 
@@ -110,7 +108,7 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
     `1. Free Monetization Kit: ${U("/intake")}. One short form (website and work email, no card). It builds a free, modelled kit for the brand. Same form for the brand's SKUs and for onboarding a clinic layer; ${U("/intake/supplier")} opens it supplier-first.`,
     `2. Pick channels. A brand can reach three channels: (a) branded ScaleHealth.ca clinic layers; (b) the ${RETAIL_TAG} across Canada and the USA (${RETAIL_COPY}); (c) our owned digital clinic Calm Joints plus the Street Team Ambassadors, with on-site product sampling and door-to-door (${STREET_REACH_FIG.v} ${STREET_REACH_FIG.l}). Say these are modelled estimates from listed partners, as reach and audience, never as delivered impressions or a guarantee.`,
     `3. Start small: the ${cur(cadLook, "CAD")} 7-day look or the ${cur(cadSeat, "CAD")} category placement (CAD; US buyers pay $133 / $344 USD). ${payLive ? `Look: ${U("/buycalc?sku=hold-190")}. Reserve: ${U("/buycalc?sku=reserve-490")}.` : `Card checkout is OFF right now: send them to the request form ${U("/buycalc#request")} instead of a pay link.`} DEFAULT recommendation: the $${look.spendUsd} look for a first-timer, a mid-tier pack for a brand that already knows it wants to run.`,
-    `4. Scale up: sponsorship packs at ${U("/sponsor")}, or the $1,900 starter placement at ${U("/starter")}.`,
+    `4. Scale up: sponsorship packs at ${U("/sponsor")}, or agency blocks from $25K, quoted on an insertion order (request one at ${U("/intake")}).`,
     `5. Step 2 of 2 after the kit form (also ${U("/intake/activate")}): "Getting your ads turned on", two quick questions with ranges only: (a) a rough inventory estimate (pages, monthly views, email or SMS list size; ranges, never exact numbers; used for internal planning only and never changes the public figures); (b) which ads can run on their clinic layers: ${ACT_OPENNESS.map((o) => o.label.toLowerCase()).join(" / ")}, with category exclusions (${ACT_EXCLUSIONS.map((x) => x.label.toLowerCase()).join(", ")}). ${ACT_REVIEW_NOTE} Tell clinic layers and providers about this step; brands can skip (b).`,
     `6. Pay by card on Stripe, then the after-payment path below. Not ready: the request form ${U("/buycalc#request")} (no card, reply within 1 business day) or an email reply from the team.`,
     "",
@@ -126,14 +124,14 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
     "ALSO AVAILABLE",
     `- Street Team: ${U("/street-team")}. Running today for Calm Joints only; outside brands start in 2027 (join a running campaign, your own focused campaign, or door drop). Inquiry form ${U("/intake/street-team")}. No minimum published.`,
     `- B2B go-to-market, powered by Silver Birch Growth Inc.: SBG takes on only rare strategic projects and is pointed at portfolio value creation right now, so it isn't something you can buy (never quote a price). Separate from ad buying. Note: ${U("/intake/gtm")}.`,
-    `- /buy self-serve (3 steps, no password): ${U("/buy")}. Step 1 plan (7-day look, category placement, $1,900 starter placement), step 2 name, work email and website, step 3 where the ad shows plus upload now (PNG, JPG, WebP or GIF, up to 2 MB) or send it later, then card. A person reviews every creative before anything runs.`,
+    `- /buy self-serve (3 steps, no password): ${U("/buy")}. Step 1 plan (7-day look or category placement), step 2 name, work email and website, step 3 where the ad shows plus upload now (PNG, JPG, WebP or GIF, up to 2 MB) or send it later, then card. A person reviews every creative before anything runs.`,
     `- Media kit: ${U("/media-kit")}. Sample IO: ${U("/sample-io")}. Creative specs and templates: ${U("/ads/specs")}.`,
     "",
     "OFFERS AND PRICES (from the live price tables; say the amount in the visitor's currency)",
     `- 7-day look ${cur(cadLook, "CAD")} (US buyers: $133 USD). Converts in full to the category placement within 7 days, otherwise refunded. Does not lock a slot or category.`,
     `- Reserve ${cur(cadSeat, "CAD")} (US buyers: $344 USD): shared category placement, 100% media credit until the IO, usable for 12 months.`,
     `- Sponsorship packs: ${packs.join("; ")}. Bonus credit is media credit only (no cash value, not refunded). Carry-over: ${CARRY_OVER_CLAUSE}`,
-    `- Starter placement $1,900 (CAD for Canada, USD everywhere else, same number): holds one dedicated package in the category pending the IO, sized $5K to $50K on the IO; the package rate is set on the IO, at or below the rate card (no percentage discount is quoted). The full $1,900 counts toward the package. The $1,900 is refunded in full if you are bumped by another advertiser before you have finalized payment. Page ${U("/starter")}.`,
+    `- Agency blocks: committed blocks from $25K, quoted on an insertion order at or below the rate card (no percentage discount is quoted, no public price). Request access at ${U("/intake")}. The old starter placement is no longer offered; never quote it.`,
     "- Premium slots $25,000 to $1.5M USD: inquire only (request form), never a card purchase.",
     "",
     "CURRENCY RULES",
@@ -157,7 +155,7 @@ export function buildOnboardingModule(opts: { payLive?: boolean } = {}): string 
     `- 'What happens after I pay' answers always end with the [Creative specs](${U("/ads/specs")}) link (and [Sample IO](${U("/sample-io")}) when it fits).`,
     `- Any answer about Step 2 of 2, inventory estimates, which ads can run on a clinic layer, ad openness or category exclusions ALWAYS includes the [Step 2 of 2: get your ads turned on](${U("/intake/activate")}) link, for brands too.`,
     "- 'Which ads can run on my clinic layer / can I exclude a category' answers name the three options (curated health and wellness only, open to other premium brands with exclusions, or any approved ad), list the exclusions (alcohol, gambling, cannabis, tobacco and vape, competitors, political), say every ad is reviewed and nothing runs without approval, and end with the Step 2 of 2 link (never the intake link).",
-    "- Any answer about the $1,900 starter placement states the package size ($5K to $50K) and that it is held pending the IO and refunded if you are bumped by another advertiser before you have finalized payment. Never call it a reserve or a lock, and never use the word exclusive.",
+    "- The only card buys are the 7-day look and the category placement. Anything bigger is an agency block, quoted through /intake. Describe offers only in the words used here.",
     `- Refund, cancel and terms answers always end with the [Terms](${U("/terms")}) link.`,
     "- Always offer the request form or a human at the end of a path answer when the visitor has not already committed to buy.",
   ].join("\n");

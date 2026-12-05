@@ -1,5 +1,5 @@
 /**
- * Spend-down pacing + 2027 modelled inventory + the $1,900 starter placement card
+ * Spend-down pacing + 2027 modelled inventory + the agency block card (v3, Dec 4 2026: replaced the starter card)
  * (Randy, voice, Nov 21 2026 9:59 AM ET). Numbers come from api-server/src/lib/inventoryPlan.ts only.
  * Short on the page, math in expanders. Every figure labelled modelled; no impression guarantee, no CTR/ROAS.
  */
@@ -7,8 +7,6 @@ import { siteUrl } from "@/lib/siteSkin";
 import { ArrowRight } from "lucide-react";
 import { Details } from "@/components/br/details";
 import { PACING_ROWS, SPEND_DOWN_LINE, TAM_2027, EXPECTED_2027, VIEWS_PER_HUB_MONTHLY, BLENDED_STARTER_CPM, tam2027Views } from "../../../../api-server/src/lib/inventoryPlan";
-import { EXCLUSIVE_RESERVE, exclusiveReserveFor } from "../../../../api-server/src/lib/exclusiveReserveTerms";
-import { useCurrency } from "@/lib/currency";
 
 const chip = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider";
 
@@ -75,19 +73,18 @@ export function Tam2027({ compact = false, dark = false, testId = "tam-2027" }: 
   );
 }
 
+/** v3 (Randy, Dec 4 2026 "publish v3"): bigger buys are agency blocks, quoted through /intake. No public price. */
 export function ExclusiveReserveCard({ where, dark = true }: { where: string; dark?: boolean }) {
-  const { currency } = useCurrency();
-  const X = exclusiveReserveFor(currency);
-  const href = `${siteUrl("/starter")}?currency=${currency}&utm_source=birchreserve&utm_medium=next-step&utm_campaign=${encodeURIComponent(`${where}-starter-1900`)}`;
+  const href = `${siteUrl("/intake")}?ref=${encodeURIComponent(`${where}_agency_block`)}`;
   return (
-    <article className={`flex flex-col gap-3 rounded-2xl p-4 md:flex-row md:items-center md:justify-between md:gap-4 ${dark ? "bg-white/[0.06] ring-1 ring-lime-300/60" : "border border-[#0b1f3a]/15 bg-white shadow-sm"}`} data-testid="exclusive-reserve-card">
+    <article className={`flex flex-col gap-3 rounded-2xl p-4 md:flex-row md:items-center md:justify-between md:gap-4 ${dark ? "bg-white/[0.06] ring-1 ring-lime-300/60" : "border border-[#0b1f3a]/15 bg-white shadow-sm"}`} data-testid="agency-block-card">
       <div>
-        <p className={`text-[11px] font-bold uppercase tracking-wider ${dark ? "text-white/60" : "text-[#0b1f3a]/60"}`}>Starter placement · dedicated package</p>
-        <p className="mt-1 font-display text-2xl leading-none">{X.label}</p>
-        <p className={`mt-1 text-[13px] ${dark ? "text-white/75" : "text-foreground/75"}`}>Holds a {X.packageLabel} dedicated package pending your IO. All $1,900 counts toward it. Refunded if you are bumped by another advertiser before you have finalized payment.</p>
+        <p className={`text-[11px] font-bold uppercase tracking-wider ${dark ? "text-white/60" : "text-[#0b1f3a]/60"}`}>Agency block · quoted on an IO</p>
+        <p className="mt-1 font-display text-2xl leading-none">Committed blocks from $25K</p>
+        <p className={`mt-1 text-[13px] ${dark ? "text-white/75" : "text-foreground/75"}`}>Request access and we send an insertion order naming the clinic layers, surfaces and dates. Nothing runs until you approve it.</p>
       </div>
-      <a href={href} className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold ${dark ? "bg-lime-300 text-[#0b1f3a] hover:bg-white" : "bg-[#0b1f3a] text-white"}`} data-testid="exclusive-reserve-cta">
-        Starter placement · {X.label} <ArrowRight className="size-4" />
+      <a href={href} className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold ${dark ? "bg-lime-300 text-[#0b1f3a] hover:bg-white" : "bg-[#0b1f3a] text-white"}`} data-testid="agency-block-cta">
+        Request a quote <ArrowRight className="size-4" />
       </a>
     </article>
   );

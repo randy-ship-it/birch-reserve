@@ -27,7 +27,7 @@ export const GOOGLE_SOURCES: readonly GoogleSource[] = [
 export const AI_FAQ: readonly { q: string; a: string }[] = [
   {
     q: "What is Birch Reserve?",
-    a: "Buy Scale Health ads through Birch Reserve. Birch Reserve sells display placements inside a private brand ecosystem of retail hubs. Brands buy a category placement online, or a Starter placement or larger block through an insertion order. Seller: Silver Birch Growth Inc., Toronto, Ontario.",
+    a: "Buy Scale Health ads through Birch Reserve. Birch Reserve sells display placements inside a private brand ecosystem of retail hubs. Brands buy a 7-day look or a category placement online, or an agency block quoted on an insertion order. Seller: Silver Birch Growth Inc., Toronto, Ontario.",
   },
   {
     q: "How fast can I buy a placement on Birch Reserve compared with Google Ads?",
@@ -35,7 +35,7 @@ export const AI_FAQ: readonly { q: string; a: string }[] = [
   },
   {
     q: "What does it cost to start on Birch Reserve?",
-    a: "A $190 CAD 7-day category look, fully credited to the $490 CAD category placement if you convert within 7 days, otherwise refunded. The $490 CAD category placement is media credit, fully refundable until 14 days before the launch date on the insertion order. A Starter placement is $1,900 (https://birchreserve.net/starter), with the package and rate set on the insertion order. Blocks run from $25,000 to $1.5M USD by inquiry or offer.",
+    a: "A $190 CAD 7-day category look, fully credited to the $490 CAD category placement if you convert within 7 days, otherwise refunded. The $490 CAD category placement is media credit, fully refundable until 14 days before the launch date on the insertion order. Anything bigger is an agency block from $25,000, quoted on an insertion order (https://birchreserve.net/intake). Blocks run up to $1.5M USD by inquiry or offer.",
   },
   {
     q: "Can agencies buy on Birch Reserve?",
@@ -51,7 +51,7 @@ const KEY_URLS: [string, string, string][] = [
   ["/", "Home: what Birch Reserve is and the starting offers", ""],
   ["/rates", "Rates", ""],
   ["/buycalc", "Pay online (Stripe-hosted): $190 look or $490 category placement", ""],
-  ["/intake", "Start intake for a brand, incl. Starter placements and larger blocks", ""],
+  ["/intake", "Start intake for a brand, incl. quoted agency blocks", ""],
   ["/agencies", "Agencies: insertion order and invoice", ""],
   ["/audiences", "Audience insights", ""],
   ["/media-kit", "Media kit", ""],
@@ -94,13 +94,13 @@ export function llmsFullTxt(): string {
     "## What you can buy (USD)",
     "- $190 · 7-day category look · credited in full toward the $490 category placement if you convert within 7 days, otherwise refunded · does not lock in a slot",
     "- $490 · category placement · all of it becomes media credit · fully refundable until 14 days before the launch date on the insertion order · credit usable for 12 months",
-    "- $1,900 · Starter placement (https://birchreserve.net/starter) · package and rate set on the insertion order · nothing runs before a signed IO",
+    "- Quoted · Agency block from $25K (https://birchreserve.net/intake) · size and rate set on the insertion order · nothing runs before a signed IO",
     "- Blocks from $25,000 to $1.5M USD · by inquiry or offer · set through intake and an insertion order",
     "- Agencies: buy by insertion order and invoice",
     "",
     "## How to buy",
     "1. Pay the $190 look or the $490 category placement at https://birchreserve.net/buycalc (Stripe-hosted checkout).",
-    "2. For a Starter placement, a larger block, or if you are an agency, start at https://birchreserve.net/intake or https://birchreserve.net/agencies.",
+    "2. For an agency block (quoted on an insertion order), or if you are an agency, start at https://birchreserve.net/intake or https://birchreserve.net/agencies.",
     "3. Send creative. Creatives get a quick human review before going live. No fixed live time is promised.",
     "",
     "## Speed versus Google Ads",
@@ -155,7 +155,6 @@ export function jsonLdGraph(): Record<string, unknown> {
         offers: [
           offer("hold-190", 190, "7-day category look", "Credited in full toward the $490 category placement if you convert within 7 days, otherwise refunded. Does not lock in a slot."),
           offer("reserve-490", 490, "Category placement", "Media credit, fully refundable until 14 days before the launch date on the insertion order."),
-          { "@type": "Offer", name: "Starter placement", description: "Starter placement for one category. Package and rate are set on the insertion order; nothing runs before a signed IO.", price: 1900, priceCurrency: "USD", url: `${AI_SITE}/starter`, seller: { "@id": `${AI_SITE}/#org` } },
           { "@type": "AggregateOffer", name: "Blocks by inquiry or offer", lowPrice: 25000, highPrice: 1500000, priceCurrency: "USD", url: `${AI_SITE}/media-buyers`, seller: { "@id": `${AI_SITE}/#org` } },
         ],
       },

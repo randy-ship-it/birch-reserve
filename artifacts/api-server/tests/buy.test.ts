@@ -65,16 +65,15 @@ test("page: Randy's line is the headline, copy rules hold, three steps, honeypot
 test("slots: card plans only on self-serve spots, exclusive anywhere; prices come from the live offers", () => {
   // Randy, Nov 30 2026: CAD base $190 / $490; US buyers $133 / $344 USD (BUY_PLANS is the USD list).
   for (const o of PUBLIC_RESERVE_OFFERS) assert.ok(BUY_PLANS.some((p) => p.key === o.sku && p.price === offerPriceLabel(o, "usd")), o.sku);
-  // One price source, visitor currency (Nov 21 2026): CAD table for look / reserve, same $1,900 for the exclusive reserve.
-  assert.deepEqual(buyPlans("cad").map((p) => p.price), ["$490 CAD", "$190 CAD", "$1,900 CAD"]);
-  assert.deepEqual(buyPlans("usd").map((p) => p.price), ["$344 USD", "$133 USD", "$1,900 USD"]);
-  assert.match(buyPlans("cad").find((p) => p.key === "exclusive")!.line, /\$5K–\$50K CAD/);
-  assert.equal(findPlan("exclusive")!.pay, "reserve");
+  // v3 (Randy, Dec 4 2026 "publish v3"): the only card plans are the look and the category placement; no starter plan.
+  assert.deepEqual(buyPlans("cad").map((p) => p.price), ["$490 CAD", "$190 CAD"]);
+  assert.deepEqual(buyPlans("usd").map((p) => p.price), ["$344 USD", "$133 USD"]);
+  assert.equal(findPlan("exclusive"), null);
   const prem = BUY_FORMATS.find((f) => f.premium)!;
   const self = BUY_FORMATS.find((f) => !f.premium)!;
   assert.equal(validPick(findPlan("reserve-490"), prem), false);
   assert.equal(validPick(findPlan("reserve-490"), self), true);
-  assert.equal(validPick(findPlan("exclusive"), prem), true);
+  assert.equal(validPick(findPlan("hold-190"), prem), false);
   assert.equal(validPick(findPlan("nope"), self), false);
   assert.equal(validPick(findPlan("hold-190"), findFormat("motion_15s")), false);
 });
@@ -153,6 +152,12 @@ test("routes: account → upload → order (card hands back the /v1/checkout bod
     const page = await fetch(`${base}/buy`);
     assert.equal(page.status, 200);
     assert.match(page.headers.get("content-type") ?? "", /text\/html/);
+    // v3 (Dec 4 2026): retired starter plan links land on /intake.
+    for (const plan of ["exclusive", "starter", "seat-1900"]) {
+      const r = await fetch(`${base}/buy?plan=${plan}&ref=x`, { redirect: "manual" });
+      assert.equal(r.status, 308, plan);
+      assert.equal(r.headers.get("location"), "/intake", plan);
+    }
 
     assert.equal((await json("/v1/buy/account", { name: "Jo", email: "jo@acme.com", company: "Acme", website: "acme.com" }, { "user-agent": "curl/8" })).status, 403);
     const hp = await (await json("/v1/buy/account", { name: "Jo", email: "jo@acme.com", company: "Acme", website: "acme.com", fax: "x" })).json() as { account: string };
@@ -189,11 +194,10 @@ test("routes: account → upload → order (card hands back the /v1/checkout bod
     assert.equal(co.checkout.sku, "reserve-490");
     assert.equal(co.checkout.currency, "cad");
 
+    // v3 (Dec 4 2026): the retired starter plan is refused; nothing is stored.
     const inv = await json("/v1/buy/order", { account: acct.account, creative: crv.creative, plan: "exclusive", format: "post_checkout", terms: true, currency: "cad" });
-    const ex = (await inv.json()) as { next: string; reserve: Record<string, unknown> };
-    assert.equal(ex.next, "reserve");
-    assert.deepEqual(ex.reserve, { brand: "Acme", email: ex.reserve.email, category: "", agree: true, currency: "cad" });
-    assert.equal((await store.listOrders(10)).length, 2);
+    assert.equal(inv.status, 400);
+    assert.equal((await store.listOrders(10)).length, 1);
 
     // "Send it later" (Nov 21 2026): no image needed to order; the order carries no creative and stays pending review.
     const laterAcct = (await (await json("/v1/buy/account", { name: "QA Later", email: "qa+later@acme.com", company: "Acme", website: "acme.com" })).json()) as { account: string };
@@ -204,7 +208,7 @@ test("routes: account → upload → order (card hands back the /v1/checkout bod
     const lo = (await store.listOrders(10))[0]!;
     assert.equal(lo.creativeId, null);
     assert.equal(lo.reviewStatus, "pending_review");
-    assert.equal((await store.listOrders(10)).length, 3);
+    assert.equal((await store.listOrders(10)).length, 2);
     assert.ok((await store.listOrders(10)).every((o) => o.reviewStatus === "pending_review"));
 
     let last = 200;
@@ -220,7 +224,8 @@ test("page: ?plan= preselects a known plan; unknown keeps the default", () => {
   const checked = (html: string) => /name="plan" value="([^"]+)" checked/.exec(html)?.[1];
   assert.equal(checked(renderBuyPage({ checkoutLive: true })), "reserve-490");
   assert.equal(checked(renderBuyPage({ checkoutLive: true, plan: "hold-190" })), "hold-190");
-  assert.equal(checked(renderBuyPage({ checkoutLive: true, plan: "exclusive" })), "exclusive");
+  assert.equal(checked(renderBuyPage({ checkoutLive: true, plan: "exclusive" })), "reserve-490");
+  assert.doesNotMatch(renderBuyPage({ checkoutLive: true }), /1,900|[Ss]tarter placement/);
   assert.equal(checked(renderBuyPage({ checkoutLive: true, plan: "<x>" })), "reserve-490");
 });
 

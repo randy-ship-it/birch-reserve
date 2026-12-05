@@ -40,7 +40,7 @@ export function BuyJourney({ where, title = "Buy small. Offer mid. Inquire big."
           <span className="mt-1 text-[13px] opacity-80">{price.look} look · {price.seat} category placement</span>
           <span className="mt-auto flex flex-wrap gap-2 pt-3">
             <a href={lookHref(`journey_${where}`)} onClick={() => trackCta("cta_hold_190", { offer: "hold-190" })} className={`${btn} bg-[#0b1f3a] text-white hover:bg-white hover:text-[#0b1f3a]`} data-testid={`${testId}-buy-look`}>7-day look <ArrowRight className="size-4" aria-hidden /></a>
-            <a href={RESERVE_HREF} onClick={() => trackCta("cta_reserve_490", { offer: "reserve-490" })} className={`${btn} bg-white text-[#0b1f3a] ring-1 ring-[#0b1f3a]/20 hover:ring-[#0b1f3a]`} data-testid={`${testId}-buy-reserve`}>Reserve</a>
+            <a href={RESERVE_HREF} onClick={() => trackCta("cta_reserve_490", { offer: "reserve-490" })} className={`${btn} bg-white text-[#0b1f3a] ring-1 ring-[#0b1f3a]/20 hover:ring-[#0b1f3a]`} data-testid={`${testId}-buy-reserve`}>Category placement</a>
           </span>
         </li>
         <li aria-hidden className="hidden items-center text-foreground/30 md:flex"><ChevronRight className="size-6" /></li>

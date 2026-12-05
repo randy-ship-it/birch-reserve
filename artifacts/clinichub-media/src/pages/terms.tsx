@@ -1,7 +1,6 @@
 import { Link } from "wouter";
 import { SELLER_IDENTITY } from "@/lib/seller-identity";
 import { CARRY_OVER_CLAUSE, SPONSOR_PACK_TERMS } from "../../../api-server/src/lib/sponsorTerms";
-import { EXCLUSIVE_RESERVE_TERMS } from "../../../api-server/src/lib/exclusiveReserveTerms";
 import { SPEND_DOWN_TERM } from "../../../api-server/src/lib/inventoryPlan";
 
 export default function Terms() {
@@ -17,7 +16,7 @@ export default function Terms() {
           <span className="text-foreground">hold-190</span>, a 7-day category
           look that does not lock a category), $490 CAD or $344 USD (
           <span className="text-foreground">reserve-490</span>, a shared
-          self-serve category placement; it does not lock the category) and $1,900 USD or CAD (the starter placement, below). CAD is the base price for the 7-day look and the
+          self-serve category placement; it does not lock the category). Larger agency blocks are quoted on an insertion order. CAD is the base price for the 7-day look and the
           category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.
         </p>
         <p>
@@ -37,7 +36,7 @@ export default function Terms() {
           public sample is <Link href="/sample-io" className="text-foreground underline">/sample-io</Link>.
         </p>
         <p>
-          8 brand categories across clinic layers, not eight websites. reserve-490 is a shared self-serve category placement; it does not lock the category. More than one brand can reserve in a category. A category to yourself comes with a premium slot ($25,000 to $1.5M USD, set on an insertion order) or a package secured by the $1,900 starter placement (below). Reporting is aggregate only. No PHI. No clinical pixels.
+          8 brand categories across clinic layers, not eight websites. reserve-490 is a shared self-serve category placement; it does not lock the category. More than one brand can reserve in a category. A category to yourself comes with a premium slot ($25,000 to $1.5M USD, set on an insertion order). Reporting is aggregate only. No PHI. No clinical pixels.
         </p>
         <h2 id="sponsorship-packs" className="pt-4 font-display text-2xl text-foreground">Sponsorship packs</h2>
         <ul className="list-disc space-y-2 pl-5" data-testid="terms-sponsor-packs">
@@ -52,10 +51,9 @@ export default function Terms() {
         <p id="promo-credit" data-testid="terms-promo-credit">
           <strong className="text-foreground">Promo credit.</strong> Promo codes (street-team and partner codes, each with its own stated USD credit) give free ad credit: ad spend only, no cash value, not transferable, one per business. Promo credit is valued and spent at regular rate-card rates, not a discounted package rate, and runs under the same review and insertion-order rules as paid credit.
         </p>
-        <h2 id="exclusive" className="pt-4 font-display text-2xl text-foreground">Starter placement ($1,900 USD or CAD)</h2>
-        <ul className="list-disc space-y-2 pl-5" data-testid="terms-exclusive">
-          {EXCLUSIVE_RESERVE_TERMS.map((t) => <li key={t}>{t}</li>)}
-        </ul>
+        <p id="exclusive" data-testid="terms-legacy-placements">
+          <strong className="text-foreground">Earlier placements.</strong> A placement bought before December 4, 2026 keeps the terms shown at its checkout and in its insertion order.
+        </p>
         <p>
           Checkout is Stripe-hosted. Silver Birch Growth Inc. does not store
           full card numbers. Questions:{" "}

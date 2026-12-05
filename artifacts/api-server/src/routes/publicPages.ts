@@ -11,7 +11,6 @@ import {
   rewriteExclusiveInsightCopy,
 } from "@workspace/db";
 import { CARRY_OVER_CLAUSE, SPONSOR_PACK_TERMS } from "../lib/sponsorTerms";
-import { EXCLUSIVE_RESERVE_TERMS } from "../lib/exclusiveReserveTerms";
 import { SPEND_DOWN_TERM } from "../lib/inventoryPlan";
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
 import { Router, type IRouter } from "express";
@@ -143,19 +142,18 @@ function sendPage(res: { type: (value: string) => { send: (body: string) => void
 
 const TERMS_HTML = documentPage(
   "Terms of sale — Birch Reserve",
-  "Terms of sale for Birch Reserve hold-190, reserve-490, sponsorship packs and the $1,900 starter placement.",
+  "Terms of sale for Birch Reserve hold-190, reserve-490 and sponsorship packs. Larger agency blocks are quoted on an insertion order.",
   `<h1>Terms of sale</h1>
 <p class="fine">${escapeHtml(SELLER)}</p>
-<p>Birch Reserve is operated by Silver Birch Growth Inc. Public prices are $190 CAD or $133 USD (<strong>hold-190</strong>, a 7-day category look that does not lock a category), $490 CAD or $344 USD (<strong>reserve-490</strong>, a shared self-serve category placement; it does not lock the category) and $1,900 USD or CAD (the starter placement, below). CAD is the base price for the 7-day look and the category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.</p>
+<p>Birch Reserve is operated by Silver Birch Growth Inc. Public prices are $190 CAD or $133 USD (<strong>hold-190</strong>, a 7-day category look that does not lock a category), $490 CAD or $344 USD (<strong>reserve-490</strong>, a shared self-serve category placement; it does not lock the category). Larger agency blocks are quoted on an insertion order. CAD is the base price for the 7-day look and the category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.</p>
 <p>hold-190 is a 100% credit if the buyer converts within 7 days. Otherwise it is a cash refund. It does not lock a category. reserve-490 is 100% display credit, fully refundable until 14 days before the launch date written in your insertion order. To cancel, reply to your confirmation email. We refund the full amount to the original card. After that date the credit is not refundable but stays usable for 12 months after payment. A cash refund is also available if no approved surface is named within 60 days of payment.</p>
 <p>Payment is a reservation credit, not a live flight and not an impression guarantee. Nothing runs until an insertion order names the surface. After that order, cancellation and makegood follow IAB. The public sample is <a href="/sample-io">/sample-io</a>.</p>
-<p>8 brand categories across clinic layers, not eight websites. reserve-490 is a shared self-serve category placement; it does not lock the category. More than one brand can reserve in a category. A category to yourself comes with a premium slot ($25,000 to $1.5M USD, set on an insertion order) or a $5,000 to $50,000 package secured by the $1,900 starter placement (below). Reporting is aggregate only. No PHI. No clinical pixels.</p>
+<p>8 brand categories across clinic layers, not eight websites. reserve-490 is a shared self-serve category placement; it does not lock the category. More than one brand can reserve in a category. A category to yourself comes with a premium slot ($25,000 to $1.5M USD, set on an insertion order). Reporting is aggregate only. No PHI. No clinical pixels.</p>
 <h2 id="sponsorship-packs">Sponsorship packs</h2>
 <ul>${SPONSOR_PACK_TERMS.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
 <p id="carry-over"><strong>Carry-over.</strong> ${escapeHtml(CARRY_OVER_CLAUSE)}</p>
 <p id="spend-down"><strong>Spend-down.</strong> ${escapeHtml(SPEND_DOWN_TERM)}</p>
-<h2 id="exclusive">Starter placement ($1,900 USD or CAD)</h2>
-<ul>${EXCLUSIVE_RESERVE_TERMS.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
+<p id="exclusive"><strong>Earlier placements.</strong> A placement bought before December 4, 2026 keeps the terms shown at its checkout and in its insertion order.</p>
 <p>Checkout is Stripe-hosted. Silver Birch Growth Inc. does not store full card numbers. Questions: <a href="mailto:randy@scalehealth.ca">Email sales</a>.</p>
 <p><a href="/privacy">Privacy</a></p>`,
   "/terms",
@@ -166,7 +164,7 @@ const PRIVACY_HTML = documentPage(
   "Draft privacy note for Birch Reserve reservations. Final terms for any purchase are in your insertion order.",
   `<h1>Privacy</h1>
 <p class="fine">${escapeHtml(SELLER)}</p>
-<p>Draft. This page describes what Birch Reserve collects to sell the public $190 CAD and $490 CAD reservations and the $1,900 starter placement. Final terms for any purchase are in your insertion order.</p>
+<p>Draft. This page describes what Birch Reserve collects to sell the public $190 CAD 7-day look and the $490 CAD category placement, and quoted agency blocks. Final terms for any purchase are in your insertion order.</p>
 <p>Reservation checkout collects the brand legal name, work email, optional website, format preference, and an idempotency key so a repeated request does not open a second hold. Stripe hosts the card form. Silver Birch Growth Inc. receives payment status from Stripe and does not store full card numbers on its servers.</p>
 <p>Birch Reserve does not collect protected health information, clinical pixels, or patient-level reporting. Birch Guide does not collect patient or PHI data. Placement reporting, when an insertion order later authorizes a flight, is aggregate only.</p>
 <h2 id="ads">Ad delivery, the conversion pixel and storage on your device</h2>
@@ -180,19 +178,24 @@ const PRIVACY_HTML = documentPage(
 
 const SAMPLE_IO_HTML = documentPage(
   "Sample insertion order — Birch Reserve",
-  "Blank sample insertion order. Nothing runs until an approved insertion order names the surface.",
-  `<p class="fine">Draft sample. Final terms are in your insertion order.</p>
-<h1>Sample insertion order</h1>
-<p>Nothing runs until an approved insertion order names the surface. This page is a blank sample, not a flight and not a receipt.</p>
+  "Example insertion order and media plan for a $50,000 CAD agency block. Every figure is an example.",
+  `<p class="fine">Sample buy · agency partnership · EXAMPLE · illustrative data only</p>
+<h1>A $50,000 block, planned end to end.</h1>
+<p>An example insertion order and media plan for an agency placing an enterprise block inside Scale Health clinic layers through Birch Reserve. Agency partnerships are committed blocks of $25,000, $50,000 or $100,000 CAD. This example is the $50,000 block, for a fictional brand. It is not a flight, a receipt or a record of delivered media.</p>
+<h2>Insertion order summary (example)</h2>
 <dl>
-<div><dt><strong>Advertiser</strong></dt><dd>[Brand legal name]</dd></div>
-<div><dt><strong>SKU</strong></dt><dd>reserve-490 · $490 CAD shared category placement (more than one brand can reserve; it does not lock the category), or hold-190 · $190 CAD 7-day look, or the $1,900 starter placement (holds one dedicated package pending the IO; refunded if you are bumped by another advertiser before you have finalized payment)</dd></div>
-<div><dt><strong>Named surface</strong></dt><dd>[Clinic Layer URL, for example a listed Scale Health clinic layer]</dd></div>
-<div><dt><strong>Format</strong></dt><dd>post-checkout, recovery plan, booking confirmation, native clinic layer module, or motion :15</dd></div>
-<div><dt><strong>Category</strong></dt><dd>One of eight: pain relief / topicals, recovery hardware, nutrition, sleep, meal prep, women’s health, men’s health, diagnostics / services</dd></div>
-<div><dt><strong>Credit</strong></dt><dd>100% display credit. Fully refundable until 14 days before the launch date. Credit expires 12 months. Cash refund if no approved surface can be named within 60 days.</dd></div>
+<div><dt><strong>IO number</strong></dt><dd>BR-IO-EX-50K</dd></div>
+<div><dt><strong>Advertiser</strong></dt><dd>Example Recovery Co. (fictional)</dd></div>
+<div><dt><strong>Agency</strong></dt><dd>[Agency name] · [Media lead]</dd></div>
+<div><dt><strong>Block</strong></dt><dd>$50,000 CAD enterprise block</dd></div>
+<div><dt><strong>Categories</strong></dt><dd>Recovery · Sleep (shared)</dd></div>
+<div><dt><strong>Flight</strong></dt><dd>Feb 1 – Apr 25, 2027 · 12 weeks</dd></div>
+<div><dt><strong>Markets</strong></dt><dd>ON · BC · AB · QC</dd></div>
+<div><dt><strong>Cost build (example)</strong></dt><dd>Recovery $39,750 · Sleep $10,250 · Gross $50,000 · Agency commission 15% ($7,500) · Net payable $42,500, CAD before tax</dd></div>
+<div><dt><strong>Planned views (modelled)</strong></dt><dd>1,675,733 across seven lines and four clinic layers</dd></div>
 </dl>
-<p class="fine">Draft sample. Final terms are in your insertion order.</p>
+<p>Request access, receive the insertion order, approve it, then it runs. <a href="/intake?ref=sample_io_agency_block">Request access</a> · <a href="/examples/Birch-Reserve-Sample-Buy-IO-and-Media-Plan-EXAMPLE.pdf">Sample IO and media plan (PDF, example)</a> · <a href="/examples/Birch-Reserve-Placement-Menu-EXAMPLE.pdf">Placement menu (PDF, example)</a></p>
+<p class="fine">Two trims. This page is the agency partnership trim. A separate self-serve trim is paid by card, for brands spending under $1,000: the 7-day look ($190 CAD) and the category placement ($490 CAD). Every figure on this page is an example for illustration, not a record of delivered media, reach or results.</p>
 <p><a href="/terms">Terms of sale</a></p>`,
   "/sample-io",
 );

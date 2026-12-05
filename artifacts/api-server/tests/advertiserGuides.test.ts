@@ -15,7 +15,8 @@ test("every guide is self-canonical, titled, described, cited and links to the r
     assert.match(html, new RegExp(`<link rel="canonical" href="https://birchreserve\\.net/${g.slug}" />`));
     assert.match(html, /<title>[^<]{20,}<\/title>/);
     assert.match(html, /<meta name="description" content="[^"]{60,}">/);
-    assert.match(html, /href="\/starter(\?category=[^"]+)?" data-cta="reserve"|data-cta="reserve" href="\/starter/);
+    assert.match(html, /data-cta="reserve" href="\/intake\?ref=guide/);
+    assert.doesNotMatch(html, /\/starter|1,900/);
     assert.match(html, /href="\/media-kit"/);
     assert.ok(g.sources.length >= 2, `${g.slug} cites sources`);
     for (const s of g.sources) assert.match(s.url, /^https:\/\//);
@@ -63,7 +64,7 @@ test("buyer-answer + category pages: answer box, FAQPage schema, reserve CTA, Ma
     assert.match(html, /"@type":"FAQPage"/);
     assert.match(html, /modelled estimates from listed partners/i);
     assert.match(html, /data-cta="reserve"/);
-    assert.match(html, /\$1,900/);
+    assert.doesNotMatch(html, /\$1,900/);
     assert.match(html, /rel="alternate" type="text\/markdown"/);
     for (const re of SITE_BANNED) assert.doesNotMatch(html.replace(/No impression guarantee/g, ""), re, `${g.slug} ${re}`);
   }
@@ -89,7 +90,7 @@ test("Scale mirror: server pages speak as Scale Health, Scale logo, Birch only i
   assert.match(named[0]!, /^Birch Reserve \(Silver Birch Growth Inc\.\)/);
   assert.doesNotMatch(body.replace(/Birch Reserve \(Silver Birch Growth Inc\.\)/g, "").replace(/Silver Birch Growth/g, ""), /\bBirch\b/);
   assert.match(out, /alt="Scale Health"/);
-  assert.match(out, /href="\/intake\/_m\/starter"/);
+  assert.match(out, /href="\/intake\?ref=guide/);
   assert.match(body, /Scale Health/);
 });
 

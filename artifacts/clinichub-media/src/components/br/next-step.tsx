@@ -12,7 +12,6 @@
  * Refund wording is the live /terms line for the $490 category placement; everything else says the IO sets the terms.
  * Copy rules: no counts, never "open/available/unclaimed", no impression/CTR/ROAS guarantees, modelled figures labelled.
  */
-import { siteUrl } from "@/lib/siteSkin";
 import { URGENCY_LINE } from "../../../../api-server/src/lib/overhaul/pilotPath";
 import { useEffect, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
@@ -28,7 +27,6 @@ import { MODELLED_PLAN_LABEL } from "@/components/br/modelled";
 export { MODELLED_PLAN_LABEL, PlanChip } from "@/components/br/modelled";
 import { RATE_SURFACES, fmtUsd } from "../../../../api-server/src/lib/overhaul/pricing";
 import { DEPOSIT_TIERS } from "../../../../api-server/src/lib/sponsorKit";
-import { exclusiveReserveFor } from "../../../../api-server/src/lib/exclusiveReserveTerms";
 import { useCurrency } from "@/lib/currency";
 import { CARRY_OVER_CLAUSE } from "../../../../api-server/src/lib/sponsorTerms";
 import { AGENCY_TEST, agencyPrepayLeadPayload, clampAgencyBudget, draftRef } from "../../../../api-server/src/lib/twoLane";
@@ -212,7 +210,6 @@ export function DepositMock({ hub = "sole" }: { hub?: HubKey }) {
 export function MidTier({ where, kit, showMock = true }: { where: string; compact?: boolean; kit?: KitPrefill | null; showMock?: boolean }) {
   const cur = useCurrency().currency;
   const C = cur.toUpperCase();
-  const X = exclusiveReserveFor(cur);
   const [agencyOpen, setAgencyOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const cardCls = "flex flex-col rounded-2xl bg-white/[0.06] p-4 ring-1 ring-white/15";
@@ -270,7 +267,7 @@ export function MidTier({ where, kit, showMock = true }: { where: string; compac
         <p data-testid="mid-tier-agency-terms">{MID_TIER_LINE} One IO per client. {AGENCY_REPORTING_LINE}.</p>
         <p data-testid="mid-tier-refund">{MID_TIER_REFUND}</p>
         <p>View block: from {fmtUsd(STARTER_BLOCK.startingUsd)} {C} for 100K modelled views. <a href={withUtm("/?inquire=pack&block=100000&surfaces=landing#quick-buy", where, "block")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-block-cta">Request a block</a></p>
-        <p>Premium: hold a {X.packageLabel} package pending your IO with the <a href={withUtm(siteUrl("/starter"), where, "starter-1900")} className="font-semibold text-lime-300 underline underline-offset-2">starter placement · {X.label}</a>, or ask about a $25,000–$1.5M premium slot by invoice. <a href={withUtm("/buy?plan=exclusive", where, "exclusive")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-exclusive">Start on /buy</a></p>
+        <p>Bigger buys: agency blocks from $25K are quoted on an insertion order, and premium slots are by invoice. <a href={withUtm("/intake", where, "agency_block")} className="font-semibold text-lime-300 underline underline-offset-2" data-testid="mid-tier-agency-block">Request a quote</a></p>
         <TwoSurfaceExample dark />
       </Details>
     </section>

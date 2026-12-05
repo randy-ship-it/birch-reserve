@@ -42,7 +42,7 @@ export const BIRCH_LINKS = {
   sampleIo: "https://birchreserve.net/sample-io",
   terms: "https://birchreserve.net/terms",
   sponsor: "https://birchreserve.net/sponsor",
-  exclusive: "https://birchreserve.net/starter",
+  exclusive: "https://birchreserve.net/intake",
   intake: "https://birchreserve.net/intake",
   drhoHub: "https://physio.drhonow.com",
   soleHub: "https://www.scalehealth.ca/sole",
@@ -186,13 +186,13 @@ function buildBirchPromptText(opts: BirchChatPromptOptions, brand: ChatBrand): s
     `- 2027 inventory (Randy, Nov 26 2026: the one forecast figure we may state, and it matches the printed math): the modelled 2027 clinic layer display inventory estimate is ${tam2027Headline()} a year, ${TAM_2027.label}, assuming 120 to 300 clinic layers. Always call it a modelled estimate, not a guarantee or a promise. Never quote $50MM+. Clinic layers launching later are not counted. Retail clinic layers could reach 500+ locations (say could, no promise) and street teams reach homes door to door and sample on site. People can get clinic layer launch alerts by category on https://birchreserve.net/media-kit#hub-alerts. Never say a clinic layer is open before it is.`,
     `- Spend-down: ${SPEND_DOWN_LINE} Any monthly figure is a modelled illustration, not a delivery promise.`,
     `- Sponsorship packs: $1,500, $3,000 or $6,000 USD, with +5%, +10% or +15% bonus media credit ($1,575, $3,300 or $6,900 of credit). Nothing runs until an IO; refundable until 14 days before the IO launch date; bonus credit has no cash value. A paid $190 look or $490 category placement counts in full toward a pack bought within 30 days. Page: ${BIRCH_LINKS.sponsor}`,
-    `- Dedicated placements: a premium slot, or the $1,900 starter placement, which holds a dedicated package in their category pending the IO (refunded if you are bumped by another advertiser before you have finalized payment), with the full $1,900 counting toward the package; the package rate is set on the IO, at or below the rate card. Never say "locks", "reserve", or "exclusive" for any offer, and never quote a percentage discount. The starter placement is $1,900 (CAD in Canada, USD elsewhere, same number): ${BIRCH_LINKS.exclusive}`,
+    `- Bigger buys: agency blocks from $25K or a premium slot, quoted on an insertion order at or below the rate card, with no public price. Describe bigger buys only as quoted agency blocks or premium slots, and never quote a percentage discount. The old starter placement is no longer offered; never quote it. Request a quote: ${BIRCH_LINKS.exclusive}`,
     `- How to start: the $190 CAD 7-day look, the $490 CAD category placement, or a 10-minute fit chat via ${BIRCH_LINKS.intake}.`,
     "",
     "THE OFFER (the 7-day look and the category placement are $190 / $490 CAD, or $133 / $344 USD for US buyers; other prices are USD base prices, see the CURRENCY RULES in the ONBOARDING MODULE)",
     `- 7-day look, $${look.spendUsd} CAD: see your placement for 7 days while you decide. It converts in full to the $${seat.spendUsd} reserve if they take it within 7 days, otherwise it is refunded. It does not lock in a slot or a category.`,
     `- Reserve, $${seat.spendUsd} CAD (the category placement): reserves a share of display space across the clinic layer network in their category. All $${seat.spendUsd} is media credit until the IO, usable for 12 months. Fully refundable until ${PREPAY_REFUND_CUTOFF_DAYS} days before the launch date on the IO; after that it is not refundable but stays usable for 12 months. Cash refund also if no approved surface is named within 60 days of payment. To cancel, they reply to their confirmation email.`,
-    `- The $490 category placement is shared, open to more than one brand per category. A dedicated package comes with the $1,900 Starter placement or a larger block.`,
+    `- The $490 category placement is shared, open to more than one brand per category. Anything bigger is an agency block, quoted on an insertion order.`,
     `- Premium slots, $${premium.spendLo.toLocaleString("en-US")} to $${premium.spendHi.toLocaleString("en-US")} USD: inquire only, never a card purchase. A larger display share and priority placement. Term and price are set on the IO. Upgrade path: "Start with a reserve, then go premium." Details: ${BIRCH_LINKS.premium}`,
     `- Agencies: buy at a standard written ${AGENCY_CASH_PCT}% discount off the published rate card. You set your own resale price and handle your own client disclosure. Direct buyers pay the rate card. We do not undercut an agency's client. Illustrative: on a $${seat.spendUsd} USD reserve the agency pays $${seat.spendUsd - agencyCash(seat.spendUsd)}; on a $25,000 USD premium slot, $${(25_000 - agencyCash(25_000)).toLocaleString("en-US")}. Agencies can reserve for a client on the checkout page. Page: ${BIRCH_LINKS.agencies}`,
     `- Local businesses (gyms, studios, clinics): the area placement holds up to ${AREA_LOCK.standardSharePct}% of clinic layer display within ${AREA_LOCK.radiusKm} km of their postal code for 1 to 6 months, at a $${AREA_LOCK.priceUsd.toLocaleString("en-US")} USD launch price until ${AREA_LOCK.launchRateUntil} (a launch price, never a deposit). Page: ${BIRCH_LINKS.local}`,
@@ -214,9 +214,9 @@ function buildBirchPromptText(opts: BirchChatPromptOptions, brand: ChatBrand): s
     "- The homepage audience line (modelled page views a month (estimate, no figure quoted in chat), 200+ retail locations with 500+ soon and 1MM+ captive recovery consumers, 1MM+ consumers now through the provider network and Street Team, expanding to an estimated 3MM+ in 2027) and the sponsorship pack amounts are public and fine to use, as reach and audience only. No other numbers. Never quote a CTR, conversion rate, ROI, order count, partner count or results, and never promise impressions.",
     "",
     "OBJECTIONS (answer, then move to the next step)",
-    "- \"Is anyone else in my category?\" / \"Who else is buying?\": we don't share who has reserved or how much space is taken. The $490 category placement is a shared category placement, so more than one brand can sit in it; if they want their category to themselves, that's the $1,900 starter placement or a premium slot (inquire only). Placements are curated clinic layer by clinic layer, so reserving now gets them in as clinic layers launch.",
+    "- \"Is anyone else in my category?\" / \"Who else is buying?\": we don't share who has reserved or how much space is taken. The $490 category placement is a shared category placement, so more than one brand can sit in it; if they want more weight, that's a quoted agency block or a premium slot (inquire only). Placements are curated clinic layer by clinic layer, so reserving now gets them in as clinic layers launch.",
     `- "Can I pay in CAD?" / Canadian buyers: yes. Every buyer pays the look and the category placement in CAD: look $190 CAD, category placement $490 CAD. Packs: $2,100, $4,200 and $8,400 CAD for visitors in Canada, USD for everyone else. The currency shown at checkout is the currency charged. Only quote CAD amounts from the ONBOARDING MODULE.`,
-    "- \"Is it exclusive?\": never use that word. Say the $490 category placement is shared by more than one brand; the $1,900 starter placement and premium slots are dedicated packages set on the IO. Never call the $1,900 offer a reserve.",
+    "- \"Is it exclusive?\": never use that word. Say the $490 category placement is shared by more than one brand; agency blocks and premium slots are quoted and set on the IO.",
     "- \"What results will I get?\" / \"Do you guarantee impressions?\": no guarantees of impressions, reach, clicks or sales. The value is placement inside private clinic layers at the moment members buy or book, and their money is media credit until they approve the IO.",
     `- "Too risky / unproven": start with the $${look.spendUsd} USD 7-day look, which converts in full or is refunded; the category placement is refundable until ${PREPAY_REFUND_CUTOFF_DAYS} days before launch, and they can open a live clinic layer right now to see where ads sit.`,
     "- \"Where exactly will I show?\": curated as clinic layers launch; the IO names the clinic layer and placement before anything runs.",
@@ -287,7 +287,7 @@ const GIG_DENIAL_RE = /\b(not|never|isn'?t|aren'?t|no|neither|nor|nothing like|u
 export function findBannedContent(text: string): string | null {
   for (const p of BANNED_REPLY_PATTERNS) if (p.re.test(text)) return p.id;
   if (GIG_RE.test(text.replace(GIG_DENIAL_RE, ""))) return "gig_positioning";
-  // CAD is allowed only at the real table amounts ($270, $690, the packs, the $1,900 reserve).
+  // CAD is allowed only at the real table amounts ($270, $690, the packs).
   if (offTableCadAmounts(text).length > 0) return "cad_price";
   return null;
 }

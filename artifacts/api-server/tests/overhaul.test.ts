@@ -172,9 +172,10 @@ test("agent quote: public offers only, CAD", () => {
   assert.match(llms, /\/v1\/agent\/catalog\.json/);
   assert.match(llms, /\$190 CAD/);
   assert.match(llms, /\$490 CAD/);
-  // CAD appears on the $1,900 CAD starter line and the two public offers ($190 / $490 CAD for every buyer, Randy Nov 29 2026).
-  assert.doesNotMatch(llms.replace(/^.*(\$1,900|exclusive|starter-placement|hold-190|reserve-490|priced in CAD for every buyer).*$/gim, ""), /(?<!\$(?:190|490) )CAD|sponsor-|All eight/);
-  assert.match(llms, /starter-placement-1900-cad · \$1,900 CAD/);
+  // CAD appears on the agency block lines (blocks are CAD, v3 Dec 4 2026) and the two public offers ($190 / $490 CAD for every buyer, Randy Nov 29 2026).
+  assert.doesNotMatch(llms.replace(/^.*(agency.block|exclusive|hold-190|reserve-490|priced in CAD for every buyer).*$/gim, ""), /(?<!\$(?:190|490) )CAD|sponsor-|All eight/);
+  assert.doesNotMatch(llms, /\$1,900|starter-placement/);
+  assert.match(llms, /agency-block · quoted/);
   assert.match(llms, /Based on signed partnership contracts, not a commitment/);
 });
 

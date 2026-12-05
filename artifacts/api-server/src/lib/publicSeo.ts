@@ -349,7 +349,6 @@ export function homeOfferJsonLd(currency: ReserveCurrency): string {
           itemListElement: [
             { "@type": "Offer", name: "7-day category look", sku: look.sku, price: String(offerAmountCents(look, currency) / 100), priceCurrency: offerCurrency(look, currency).toUpperCase(), url: `${PUBLIC_SITE_ORIGIN}/buycalc?sku=${look.sku}` },
             { "@type": "Offer", name: "Category placement", sku: offer.sku, price: String(offerAmountCents(offer, currency) / 100), priceCurrency: offerCurrency(offer, currency).toUpperCase(), url: `${PUBLIC_SITE_ORIGIN}/buycalc?sku=${offer.sku}` },
-            { "@type": "Offer", name: "Starter placement", sku: `exclusive-reserve-1900-${currency}`, price: "1900", priceCurrency: cur, url: `${PUBLIC_SITE_ORIGIN}/starter` },
             { "@type": "AggregateOffer", name: "Blocks by inquiry or offer", lowPrice: "25000", highPrice: "1500000", priceCurrency: "USD", url: `${PUBLIC_SITE_ORIGIN}/media-buyers` },
           ],
         },
