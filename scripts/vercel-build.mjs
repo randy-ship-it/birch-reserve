@@ -237,6 +237,10 @@ const routes = [
   // Scale mirror (artifacts/api-server/src/middlewares/mirrorHost.ts): every path is also served at /intake/_m/<path>,
   // so scalehealth.ca can forward only its /intake namespace. Static files resolve through the filesystem check;
   // everything else falls through to the function, which strips the same prefix.
+  // v3 (Randy, Dec 4 2026 "publish v3"): the starter placement is retired. /starter and /exclusive (any query string,
+  // also under the Scale mirror prefix) land on /intake. Return trips from an older paid checkout (?reserve=) still reach
+  // the function, which shows their receipt (routes/exclusiveReserve.ts).
+  { src: "^/(?:intake/_m/)?(?:starter|exclusive)/?$", status: 308, headers: { Location: "/intake" }, missing: [{ type: "query", key: "reserve" }] },
   { src: "^/intake/_m/?$", dest: "/api" },
   { src: "^/intake/_m/(.+)$", dest: "/$1", check: true },
   // The home page is served by the function so its Offer JSON-LD matches the visitor's currency.

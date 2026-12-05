@@ -462,7 +462,7 @@ export const LIST_PRICE_HREF = "/media-kit#start-small";
 export function ListPriceLine({ className = "" }: { className?: string }) {
   const { currency } = useCurrency();
   const steps = priceLadder(currency);
-  const short: Record<string, string> = { "hold-190": "7-day look", "reserve-490": "category placement", exclusive: "starter placement" };
+  const short: Record<string, string> = { "hold-190": "7-day look", "reserve-490": "category placement", agency: "agency block" };
   return (
     <div className={`flex flex-wrap items-center justify-center gap-1.5 text-[13px] text-foreground/70 ${className}`} data-testid="agency-list-price">
       <b className="mr-1 text-[#0b1f3a]">List price =</b>

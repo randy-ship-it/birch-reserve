@@ -174,9 +174,11 @@ test("network explainer: what the private display network is, spend-down, packs,
   assert.match(p, /Never call it gig, on-demand or Uber-like/);
   assert.match(p, /up to 6 months once your IO starts/);
   assert.match(p, /\$1,500, \$3,000 or \$6,000 USD/);
-  assert.ok(p.includes("https://birchreserve.net/starter"));
+  assert.ok(p.includes("https://birchreserve.net/intake"));
+  assert.ok(!p.includes("https://birchreserve.net/starter"));
   assert.doesNotMatch(p, /\bsigned partners\b|unclaimed|\bAlign\b/i);
-  assert.match(p, /\$1,900/);
+  // v3 (Dec 4 2026): the starter placement is retired; the prompt never quotes it as an offer.
+  assert.doesNotMatch(p, /\$1,900/);
 });
 
 test("prompt explains the performance-only path without rejecting anyone or quoting rates", () => {

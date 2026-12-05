@@ -5,13 +5,15 @@ import { priceFor, useCurrency } from "@/lib/currency";
 /**
  * BR-89 (Randy, Nov 29 2026): the homepage opens as an order desk. Pick a placement, order it.
  * Prices follow the visitor's currency (Randy, Nov 30 2026): C$190 / C$490 or US$133 / US$344 from the server
- * table; the Starter is $1,900 in either currency.
+ * table. v3 (Randy, Dec 4 2026 "publish v3"): the starter card is gone. The third column is the agency block, quoted
+ * on an insertion order through /intake, with no public price.
  * Detail lives in the folded rows. Copy rules: no reserve/lock wording, no guarantees, premium placements only.
  */
 type Row = {
-  key: "look" | "reserve" | "exclusive";
+  key: "look" | "reserve" | "agency";
   name: string;
-  amount: number;
+  /** Card price, or null for a quoted block (shows "Quoted"). */
+  amount: number | null;
   line: string;
   cta: string;
   href: string;
@@ -53,16 +55,16 @@ export function OrderDesk() {
       ],
     },
     {
-      key: "exclusive",
-      name: "Starter placement",
-      amount: 1900,
-      line: "The first step into a dedicated package.",
-      cta: "Order the starter",
-      href: `/starter?ref=home_desk&currency=${currency}`, // the Starter opens in the currency the desk shows (same $1,900)
-      attn: "desk.starter",
+      key: "agency",
+      name: "Agency block",
+      amount: null,
+      line: "Committed blocks from $25K, set on an insertion order.",
+      cta: "Request a quote",
+      href: "/intake?ref=home_desk_agency",
+      attn: "desk.agency",
       details: [
-        `Counts in full toward a $5K–$50K ${code} dedicated package in your category.`,
-        "Set on your insertion order. Nothing runs before you sign.",
+        "Sized to your plan and quoted on an insertion order.",
+        "It names the clinic layers, surfaces and dates. Nothing runs before you approve it.",
       ],
     },
   ];
@@ -81,8 +83,8 @@ export function OrderDesk() {
             <span className={r.featured ? "text-[#0b1f3a]" : ""}>{r.name}</span>
           </p>
           <p className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-[2.75rem] leading-none tracking-tight text-[#0b1f3a] md:text-5xl" data-testid={`home-strip-${r.key}-price`} data-currency-fixed>${r.amount.toLocaleString("en-US")}</span>
-            <span className="text-[13px] font-semibold text-foreground/55" data-testid={`home-strip-${r.key}-currency`}>{code}</span>
+            <span className="font-display text-[2.75rem] leading-none tracking-tight text-[#0b1f3a] md:text-5xl" data-testid={`home-strip-${r.key}-price`} data-currency-fixed>{r.amount === null ? "Quoted" : `$${r.amount.toLocaleString("en-US")}`}</span>
+            {r.amount !== null && <span className="text-[13px] font-semibold text-foreground/55" data-testid={`home-strip-${r.key}-currency`}>{code}</span>}
           </p>
           <p className="mt-3 text-[15px] leading-snug text-foreground/75 md:min-h-[2.75em]">{r.line}</p>
           <a
@@ -93,7 +95,7 @@ export function OrderDesk() {
               r.featured ? "bg-[#0b1f3a] text-white hover:bg-lime-300 hover:text-[#0b1f3a]" : "border border-[#0b1f3a]/30 text-[#0b1f3a] hover:border-[#0b1f3a]"
             }`}
           >
-            <span data-currency-fixed>{r.cta} · ${r.amount.toLocaleString("en-US")} {code}</span>
+            <span data-currency-fixed>{r.amount === null ? r.cta : `${r.cta} · $${r.amount.toLocaleString("en-US")} ${code}`}</span>
             <ArrowRight className="size-4 shrink-0" aria-hidden />
           </a>
           <details className="group mt-4" data-testid={`home-strip-${r.key}-more`}>

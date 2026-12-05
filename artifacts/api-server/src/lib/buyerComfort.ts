@@ -107,7 +107,7 @@ export const BUYER_FAQ: Array<{ q: string; a: string; link?: BuyerLink; tail?: s
   },
   {
     q: "Is my category mine alone, or shared?",
-    a: "Shared. The $490 CAD category placement is a shared category seat, open to more than one brand in the same category. It does not lock your category, and neither does the $190 CAD look. Dedicated placements start with the $1,900 Starter placement, which holds a $5,000 to $50,000 package in your currency pending your IO, or a premium slot ($25,000 to $1.5M USD, inquire only). Both are set on an insertion order.",
+    a: "Shared. The $490 CAD category placement is a shared category seat, open to more than one brand in the same category. Bigger buys are agency blocks from $25,000 or a premium slot (up to $1.5M USD, inquire only), quoted and set on an insertion order.",
   },
   {
     q: "How do larger or priority placements work?",

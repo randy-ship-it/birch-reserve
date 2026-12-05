@@ -360,6 +360,13 @@ function Router() {
         <Route path="/list-inventory">
           <Redirect to="/sell-ads" />
         </Route>
+        {/* v3 (Randy, Dec 4 2026 "publish v3"): the starter placement is retired; /starter and /exclusive land on /intake. */}
+        <Route path="/starter">
+          <Redirect to="/intake" replace />
+        </Route>
+        <Route path="/exclusive">
+          <Redirect to="/intake" replace />
+        </Route>
         <Route path="/buy-ads">
           <Redirect to="/advertise/brands" />
         </Route>

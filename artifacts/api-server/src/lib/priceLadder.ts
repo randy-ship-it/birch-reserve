@@ -3,17 +3,17 @@
  * "it is based on where you are coming from").
  *
  * The same three steps everywhere, in the visitor's currency:
- *   $190 7-day look → $490 category placement → $1,900 starter placement that holds a $5K–$50K dedicated package.
- * Look and reserve: C$190 / C$490 or US$133 / US$344 (reserveOffers.ts PUBLIC_FX). The $1,900 starter placement has no
- * CAD/USD table, so it is the same number in both. $25,000–$1.5M premium slots stay inquire-only at the top.
+ *   $190 7-day look → $490 category placement → agency block, quoted on an insertion order (no public price).
+ * Look and placement: C$190 / C$490 or US$133 / US$344 (reserveOffers.ts PUBLIC_FX). v3 (Randy, Dec 4 2026
+ * "publish v3"): the old starter card is gone; the only card buys are the look and the category placement.
+ * Anything bigger is an agency block ($25K and up), quoted through /intake.
  *
  * Pure module: safe for the API and the browser bundle (no Node or Express imports).
  */
 import { PUBLIC_RESERVE_OFFERS, offerPriceLabel, type ReserveCurrency } from "./reserveOffers";
-import { EXCLUSIVE_RESERVE, exclusiveReserveFor } from "./exclusiveReserveTerms";
 
 export type LadderStep = {
-  key: "hold-190" | "reserve-490" | "exclusive";
+  key: "hold-190" | "reserve-490" | "agency";
   price: string;
   name: string;
   line: string;
@@ -27,11 +27,10 @@ const seat = PUBLIC_RESERVE_OFFERS.find((o) => o.sku === "reserve-490")!;
 export const PREMIUM_RANGE = "$25,000–$1.5M USD" as const;
 
 export function priceLadder(currency: ReserveCurrency): readonly LadderStep[] {
-  const ex = exclusiveReserveFor(currency);
   return [
     { key: "hold-190", price: offerPriceLabel(look, currency), name: "7-day look", line: "See your placement for 7 days. Converts in full to the category placement, or refunded.", href: "/buy?plan=hold-190", cta: "Take a look" },
     { key: "reserve-490", price: offerPriceLabel(seat, currency), name: "Category placement", line: "A shared category seat. 100% media credit, refundable until 14 days before launch.", href: "/buy?plan=reserve-490", cta: "Get a placement" },
-    { key: "exclusive", price: ex.label, name: "Starter placement", line: `Holds a ${ex.packageLabel} dedicated package in your category pending your IO. All $1,900 counts toward it.`, href: "/starter", cta: "Get started" },
+    { key: "agency", price: "Quoted", name: "Agency block", line: "Committed blocks from $25K, quoted on an insertion order. Nothing runs until you approve it.", href: "/intake?ref=ladder_agency", cta: "Request a quote" },
   ];
 }
 

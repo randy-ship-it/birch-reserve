@@ -10,7 +10,6 @@
  * network figures only as "modelled estimates from listed partners", Scale never gig / on-demand, no promo codes.
  */
 import { AI_NETWORK_LINE } from "./aiDiscovery";
-import { EXCLUSIVE_RESERVE } from "./exclusiveReserveTerms";
 import type { AdvertiserGuide } from "./advertiserGuides";
 
 const SRC = {
@@ -26,9 +25,8 @@ const SRC = {
   googleReview: { label: "Google Ads Help: About the ad review process", url: "https://support.google.com/google-ads/answer/9208915" },
 } as const;
 
-const R = EXCLUSIVE_RESERVE;
-/** The $1,900 starter placement, in the terms' own words (lib/exclusiveReserveTerms.ts). */
-const RESERVE_ANSWER = `Dedicated placements from $1,900, paid by card (CAD in Canada, USD elsewhere). A starter placement holds one ${R.packageRange} dedicated package in your category pending your insertion order, and all $1,900 counts toward that package. You are refunded in full if you are bumped by another advertiser before you have finalized payment. Nothing runs until you sign an insertion order naming the clinic layer, placement and dates. Refundable until 14 days before the IO launch date, and refunded in full if your category is committed to another brand before your IO is signed.`;
+/** v3 (Randy, Dec 4 2026 "publish v3"): card buys are the $190 look and $490 category placement; bigger is quoted. */
+const RESERVE_ANSWER = "Two small card buys: a $190 CAD 7-day look, or a $490 CAD category placement that is all media credit and refundable until 14 days before launch. Bigger buys are agency blocks from $25,000, quoted on an insertion order: request one through the interest form. Nothing runs until you approve an insertion order naming the clinic layer, placement and dates.";
 const NETWORK_ANSWER = `${AI_NETWORK_LINE}. Audience volumes on a specific clinic layer are modelled until an insertion order names it. No impression guarantee; reporting is aggregate only.`;
 const PRIVACY_ANSWER = "No. Placements are chosen by clinic layer and category, never by anyone's health data. You get aggregate views, clicks, UTM visits and promo redemptions per clinic layer and surface. Nobody's identity or condition is shared.";
 
@@ -52,7 +50,7 @@ export const BUYER_ANSWERS: AdvertiserGuide[] = [
     h1: "How to advertise to recovery, physio and wellness patients in Canada",
     description: "Where to reach physio, recovery and wellness customers in Canada, the claim rules that apply, and how dedicated placements work in Scale Health Network clinic layers.",
     lede: "Show up on the pages those customers already use, keep claims inside your product licence, and buy by insertion order.",
-    answer: "Reach them inside the clinic layers where they book and buy care: booking confirmations, member dashboards and product pages. Birch Reserve sells dedicated placements there, starting from $1,900, which counts in full toward your package.",
+    answer: "Reach them inside the clinic layers where they book and buy care: booking confirmations, member dashboards and product pages. Birch Reserve sells placements there: a $490 CAD category placement by card, or an agency block quoted on an insertion order.",
     tiles: PLACEMENT_TILES,
     sections: [
       { h2: "Where these customers already are", bullets: ["Right after they book a physio or recovery visit.", "In their member dashboard between sessions.", "On clinic layer product and service pages.", "On the thank-you screen after an order."] },
@@ -80,7 +78,7 @@ export const BUYER_ANSWERS: AdvertiserGuide[] = [
     h1: "Clinic waiting-room advertising vs clinic layer display",
     description: "How clinic waiting-room screens compare with clinic layer display on clinic and recovery brands' own pages, and how health brands buy dedicated clinic layer placements by category.",
     lede: "Waiting-room screens reach people for a few minutes in the clinic. Clinic layer display reaches the same customers on their phone, before and after the visit.",
-    answer: "Clinic layer display puts your brand on the clinic or recovery brand's own booking, dashboard and thank-you pages. Birch Reserve sells it by category, on a dedicated package, starting from $1,900.",
+    answer: "Clinic layer display puts your brand on the clinic or recovery brand's own booking, dashboard and thank-you pages. Birch Reserve sells it by category: a $490 CAD category placement by card, or a larger block quoted on an insertion order.",
     tiles: PLACEMENT_TILES,
     mock: true,
     sections: [
@@ -94,7 +92,7 @@ export const BUYER_ANSWERS: AdvertiserGuide[] = [
         ["When", "While the patient waits", "Before and after the visit, on their phone"],
         ["Measurement", "Varies by vendor", "Aggregate views, clicks, UTM visits, promo redemptions"],
         ["Dedicated package", "Varies by vendor", "A dedicated package, set on the IO"],
-        ["How you buy", "Vendor contract", "$1,900 starter placement, then an insertion order"],
+        ["How you buy", "Vendor contract", "$490 CAD category placement by card, or a quoted insertion order"],
       ],
     },
     faq: [
@@ -154,16 +152,16 @@ export const CATEGORY_PAGES: AdvertiserGuide[] = AD_CATEGORIES.map((c) => ({
   exclusiveCategory: c.exclusiveCategory,
   title: `${c.name} brand advertising in Scale Health Network clinic layers | Birch Reserve`,
   h1: `Advertise your ${c.name.toLowerCase()} brand in Scale Health Network clinic layers`,
-  description: `Dedicated placements for ${c.name.toLowerCase()} brands inside Scale Health Network clinic layers: who sees it, what fits, and how the $1,900 starter placement works.`,
+  description: `Dedicated placements for ${c.name.toLowerCase()} brands inside Scale Health Network clinic layers: who sees it, what fits, and how an agency block is quoted.`,
   lede: c.who,
-  answer: `${c.status === "now" ? `${c.name} is the first Scale Health category in market.` : `${c.name} is queued after Recovery.`} One brand gets the dedicated package for the category. Start with $1,900, counted in full toward a ${R.packageRange} package; the package rate is set on the IO, at or below the rate card.`,
+  answer: `${c.status === "now" ? `${c.name} is the first Scale Health category in market.` : `${c.name} is queued after Recovery.`} Start with the $490 CAD category placement, or request an agency block from $25,000, quoted on an insertion order at or below the rate card.`,
   tiles: [{ k: "Who", v: c.who }, { k: "Fits", v: c.fits.slice(0, 2).join(" · ") }, { k: "Status", v: c.status === "now" ? "Reserving now" : "Queued: reserve ahead" }],
   sections: [
     { h2: "Brands that fit", bullets: c.fits },
     { h2: "All Scale Health categories", bullets: AD_CATEGORIES.map((x) => `${x.name}: ${x.status === "now" ? "reserving now" : "queued"}`) },
   ],
   faq: [
-    { q: `What does a dedicated placement mean for ${c.name}?`, a: "A dedicated package. That starts when you sign the insertion order, which names the clinic layer, placement and dates. The $1,900 is refunded in full if you are bumped by another advertiser before you have finalized payment." },
+    { q: `What does a dedicated placement mean for ${c.name}?`, a: "A block set on your insertion order, which names the clinic layer, placement and dates. It is quoted for your plan, and nothing runs until you approve it." },
     ...SHARED_FAQ,
   ],
   sources: [SRC.hcNhp, SRC.hcPreclear],

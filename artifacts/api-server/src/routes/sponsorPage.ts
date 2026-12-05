@@ -252,7 +252,7 @@ ${statsStrip()}
 <h2>Ways to buy</h2>
 <ul>
 <li>Sponsorship credit: ${DEPOSIT_TIERS.map((t) => `${money(currency === "cad" ? t.cad : t.usd, currency)} (+${t.bonusPct}% credit)`).join(" · ")} or your own amount. <a href="/sponsor">Sponsor</a></li>
-<li>${priceLadder(currency).map((s) => `${s.name}: ${s.price}`).join(" · ")} (the $1,900 starter placement holds a $5K–$50K ${currency.toUpperCase()} package pending your IO; the category placement does not lock the category). <a href="/buycalc">Calculator</a> · <a href="/starter">Starter</a></li>
+<li>${priceLadder(currency).map((s) => `${s.name}: ${s.price}`).join(" · ")} (agency blocks from $25K are quoted on an insertion order). <a href="/buycalc">Calculator</a> · <a href="/intake?ref=sponsor_agency_block">Request a quote</a></li>
 <li>Programs across several clinic layers, or annual programs: reserve or ask at <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a></li>
 </ul>
 <h2>What to send</h2>

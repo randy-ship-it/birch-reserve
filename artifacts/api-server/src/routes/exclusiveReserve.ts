@@ -81,7 +81,7 @@ ${open ? `<form id="f"><p class="ft">Start your placement</p><label>Brand<input 
     : `<form id="f"><p><b>Card checkout is paused right now.</b> Leave your details and we'll send the insertion order and a payment link within 1 business day.</p><label>Brand<input name="brand" required></label><label>Work email<input name="email" type="email" required></label><label>Category<select name="category"><option value="">Choose a category</option>${cats}</select></label><input type="hidden" name="agree" value="on"><input type="hidden" name="currency" value="${currency}"><button id="b" type="submit">Request this placement</button><p id="m" class="fine" role="status"></p></form>`}
 <p class="fine">Card checkout by Stripe, charged in ${C}, the currency shown on this page. Statement shows BIRCHRSV* RESERVE.</p>
 </div></div>
-${priceLadderHtml(currency, { title: "Where this sits", current: "exclusive" })}
+${priceLadderHtml(currency, { title: "Where this sits", current: "agency" })}
 <details><summary>Placement terms</summary><ul>${EXCLUSIVE_RESERVE_TERMS.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></details>
 <details><summary>How the 6-month spend-down works</summary><p><span class="mc">Modelled</span>A ${esc(pace.credit)} package paced over 6 months is ${esc(pace.perMonth)}, about ${esc(pace.viewsPerMonth)} at today's blended starter CPM. Spend faster if you like. No impression guarantee; reporting is aggregate only.</p></details>
 </main><footer class="fine">Silver Birch Growth Inc. · Toronto, Ontario · <a href="mailto:randy@scalehealth.ca">randy@scalehealth.ca</a></footer>
@@ -90,7 +90,19 @@ ${PROMO_SCRIPT_TAG}
 </body></html>`;
 }
 
+/**
+ * v3 (Randy, Dec 4 2026 "publish v3"): the $1,900 starter placement is retired. /starter and /exclusive (any query,
+ * also under the Scale mirror prefix) land on /intake, where bigger buys are quoted as agency blocks. The edge does
+ * the same redirect (scripts/vercel-build.mjs); this one covers local runs and the mirror. New starter checkouts are
+ * refused; the success lookup below stays for anyone returning from an older paid checkout.
+ */
+export const STARTER_RETIRED = true;
+
 router.get(["/exclusive", "/exclusive/", "/starter", "/starter/"], async (req: Request, res: Response) => {
+  if (STARTER_RETIRED && req.query.reserve !== "success") {
+    res.redirect(308, "/intake");
+    return;
+  }
   res.set("Cache-Control", "private, no-store");
   let status: Status = null;
   if (req.query.reserve === "cancelled") status = { kind: "cancelled" };
@@ -110,6 +122,10 @@ router.get(["/exclusive", "/exclusive/", "/starter", "/starter/"], async (req: R
 });
 
 router.post("/v1/exclusive/reserve", express.json({ limit: "8kb" }), async (req: Request, res: Response) => {
+  if (STARTER_RETIRED) {
+    res.status(410).json({ error: "The starter placement is no longer offered. Agency blocks are quoted at /intake.", next: "/intake" });
+    return;
+  }
   const b = (req.body ?? {}) as Record<string, unknown>;
   if (!sponsorDepositsOpen()) {
     const email = typeof b.email === "string" ? b.email.trim().slice(0, 320) : "";

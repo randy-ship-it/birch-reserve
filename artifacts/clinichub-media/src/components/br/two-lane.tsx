@@ -419,7 +419,7 @@ export function TwoLane() {
         </button>
         <button type="button" onClick={() => open("block")} aria-expanded={lane === "block"} className={btn(lane === "block")} data-testid="lane-entry-block">
           <span className={`grid size-11 shrink-0 place-items-center rounded-xl ${lane === "block" ? "bg-lime-300 text-[#0b1f3a]" : "bg-lime-100"}`}><Landmark className="size-5" /></span>
-          <span className="min-w-0"><span className="block text-base font-extrabold">Big block / agency (IO + cheque)</span><span className={`block text-[12px] ${lane === "block" ? "text-white/70" : "text-foreground/60"}`}>$10K to $100K+ · draft IO now</span></span>
+          <span className="min-w-0"><span className="block text-base font-extrabold">Big block / agency (IO + cheque)</span><span className={`block text-[12px] ${lane === "block" ? "text-white/70" : "text-foreground/60"}`}>From $25K · quoted on an IO</span></span>
           <ArrowRight className="ml-auto size-5 shrink-0 transition group-hover:translate-x-0.5" />
         </button>
       </div>
