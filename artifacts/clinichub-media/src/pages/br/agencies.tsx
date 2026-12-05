@@ -39,7 +39,7 @@ const AGENCY_BENEFITS = [
 function HeroCtas({ className }: { className?: string }) {
   return (
     <div className={className}>
-      <Cta href="#talk" testId="agency-cta-io">Book a starter block</Cta>
+      <Cta href="#talk" testId="agency-cta-io">Request a quote</Cta>
       <a href="#model" className="text-sm font-semibold text-[#0b1f3a] underline underline-offset-4" data-testid="agency-cta-model">See the rate card</a>
       <a href={RESERVE_HREF} className="text-sm text-[#0b1f3a]/70 underline underline-offset-4" data-testid="agency-cta-reserve">Or a category placement · $490 CAD</a>
     </div>
@@ -162,7 +162,7 @@ export default function BrAgencies() {
         <Eyebrow>The details</Eyebrow>
         <H2>Everything a client will ask. Folded.</H2>
         <div className="mt-6 border-t border-[#0b1f3a]/15">
-          <Fold id="two-ways-to-buy" title="Card or insertion order" sub="Self-serve from $190 CAD, or a managed $1K–$5K USD client test">
+          <Fold id="two-ways-to-buy" title="Card or insertion order" sub="Self-serve from $190 CAD, or a quoted agency block from $25K">
             <BuyPaths reserveHref={RESERVE_HREF} lookHref={lookHref("agencies_paths_look")} />
           </Fold>
           <Fold id="payouts" title="The 15% commission, worked out" sub="An illustrative $10,000 USD example off the gross rate card">
@@ -205,8 +205,8 @@ export default function BrAgencies() {
       <Section tone="soft" id="talk" className="scroll-mt-24">
         <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <H2>Book a starter block for a client.</H2>
-            <p className="mt-4 text-sm text-muted-foreground">Starter blocks, upfront blocks and partner access all come here. We reply in writing within one business day with clinic layer fit, flight dates and a draft insertion order.</p>
+            <H2>Request an agency block for a client.</H2>
+            <p className="mt-4 text-sm text-muted-foreground">Agency blocks, upfront blocks and partner access all come here. We reply in writing within one business day with clinic layer fit, flight dates and a draft insertion order.</p>
           </div>
           <LeadForm
             kind="agency_inquiry"
@@ -216,7 +216,7 @@ export default function BrAgencies() {
             fields={[
               { name: "email", label: "Work email", type: "email", required: true },
               { name: "company", label: "Agency", required: true },
-              { name: "test_budget", label: "What are you after?", type: "select", options: ["Starter block ($1K–$5K USD)", "Upfront block ($25,000–$1.5M USD)", "Partner access", "Not sure yet"] },
+              { name: "test_budget", label: "What are you after?", type: "select", options: ["Agency block (from $25K, quoted)", "Upfront block ($25,000–$1.5M USD)", "Partner access", "Not sure yet"] },
             ]}
           />
         </div>

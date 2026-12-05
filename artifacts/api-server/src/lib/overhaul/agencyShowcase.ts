@@ -54,13 +54,8 @@ export function agencyPayoutRows(seatPrice: number, cur: "USD" | "CAD") {
   const pays = (n: number) => m(n - agencyCash(n));
   return [
     { key: "seat", label: `${m(seatPrice)} ${cur} category placement (card)`, spend: m(seatPrice), cash: m(agencyCash(seatPrice)), pays: pays(seatPrice) },
-    {
-      key: "client_test",
-      label: "Client test (IO)",
-      spend: `${m(AGENCY_CLIENT_TEST.lo / 1000)}K–${m(AGENCY_CLIENT_TEST.hi / 1000)}K`,
-      cash: `${m(agencyCash(AGENCY_CLIENT_TEST.lo))}–${m(agencyCash(AGENCY_CLIENT_TEST.hi))}`,
-      pays: `${pays(AGENCY_CLIENT_TEST.lo)}–${pays(AGENCY_CLIENT_TEST.hi)}`,
-    },
+    // v3 (Dec 2026): the $1K–$5K client test is retired; agency blocks are quoted on the IO.
+    { key: "agency_block", label: "Agency block (IO)", spend: "From $25K, quoted", cash: `${AGENCY_CASH_PCT}% of the IO`, pays: "Set on the IO" },
     {
       key: "premium",
       label: `Premium slot from ${m(MEDIA_KIT_OFFERS.premium.spendLo / 1000)}K (inquire)`,
@@ -194,8 +189,8 @@ export const BUY_PATHS = {
   io: {
     key: "io",
     kicker: "Insertion order (IO) · managed",
-    price: `$${AGENCY_CLIENT_TEST.lo / 1000}K–$${AGENCY_CLIENT_TEST.hi / 1000}K USD`,
-    sub: "Per client test · premium slots by inquiry",
+    price: "Quoted",
+    sub: "Agency blocks from $25K · premium slots by inquiry",
   },
   rows: [
     { k: "Best for", card: "One client, starting now", io: "Several clients or a bigger test" },
@@ -261,15 +256,15 @@ export const PARTNER_VALUE = {
 /**
  * Committing inventory blocks (Randy, Nov 25 2026 5:21 PM ET): small first commitment that scales, standard
  * cancellation window, makegoods for under-delivery, clear flight dates. Every figure is an existing Birch price:
- * the $1K–$5K USD client test (AGENCY_CLIENT_TEST) and the $25,000–$1.5M USD premium band (MEDIA_KIT_OFFERS.premium).
+ * the quoted agency block (from $25K; v3 Dec 2026 retired the $1K–$5K client test) and the $25,000–$1.5M USD premium band.
  * Cancellation restates the 14-days-before-launch refund already on /terms; makegoods follow IAB (already on the spec).
  */
 export const BLOCK_LADDER = [
   {
     key: "starter",
     step: "Start",
-    name: "Starter block",
-    price: `$${AGENCY_CLIENT_TEST.lo / 1000}K–$${AGENCY_CLIENT_TEST.hi / 1000}K USD`,
+    name: "First agency block",
+    price: "From $25K, quoted",
     line: "One client, one flight, one insertion order. Prove it before you scale.",
     rate: `${AGENCY_CASH_PCT}% agency commission`,
   },

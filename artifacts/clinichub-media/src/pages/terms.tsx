@@ -1,6 +1,5 @@
 import { Link } from "wouter";
 import { SELLER_IDENTITY } from "@/lib/seller-identity";
-import { CARRY_OVER_CLAUSE, SPONSOR_PACK_TERMS } from "../../../api-server/src/lib/sponsorTerms";
 import { SPEND_DOWN_TERM } from "../../../api-server/src/lib/inventoryPlan";
 
 export default function Terms() {
@@ -17,7 +16,7 @@ export default function Terms() {
           look that does not lock a category), $490 CAD or $344 USD (
           <span className="text-foreground">reserve-490</span>, a shared
           self-serve category placement; it does not lock the category). Larger agency blocks are quoted on an insertion order. CAD is the base price for the 7-day look and the
-          category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. Sponsorship packs are priced and charged in USD. The currency you see at checkout is the currency you are charged.
+          category placement; the USD prices are fixed at the Bank of Canada USD/CAD rate of 1.4247 (Nov 27 2026), rounded to whole dollars. The currency you see at checkout is the currency you are charged.
         </p>
         <p>
           hold-190 is a 100% credit if the buyer converts within 7 days.
@@ -38,12 +37,9 @@ export default function Terms() {
         <p>
           8 brand categories across clinic layers, not eight websites. reserve-490 is a shared self-serve category placement; it does not lock the category. More than one brand can reserve in a category. A category to yourself comes with a premium slot ($25,000 to $1.5M USD, set on an insertion order). Reporting is aggregate only. No PHI. No clinical pixels.
         </p>
-        <h2 id="sponsorship-packs" className="pt-4 font-display text-2xl text-foreground">Sponsorship packs</h2>
-        <ul className="list-disc space-y-2 pl-5" data-testid="terms-sponsor-packs">
-          {SPONSOR_PACK_TERMS.map((t) => <li key={t}>{t}</li>)}
-        </ul>
-        <p id="carry-over" data-testid="terms-carry-over">
-          <strong className="text-foreground">Carry-over.</strong> {CARRY_OVER_CLAUSE}
+        <h2 id="sponsorship-packs" className="pt-4 font-display text-2xl text-foreground">Sponsorship</h2>
+        <p id="carry-over" data-testid="terms-sponsor-packs">
+          Sponsorship is quoted as an agency block on an insertion order and is not sold by card. A sponsorship pack bought before this change keeps the terms shown at its checkout and in its insertion order, including its bonus credit, carry-over and refund terms.
         </p>
         <p id="spend-down" data-testid="terms-spend-down">
           <strong className="text-foreground">Spend-down.</strong> {SPEND_DOWN_TERM}

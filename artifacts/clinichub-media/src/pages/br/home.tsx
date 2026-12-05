@@ -52,7 +52,7 @@ const FAQ = [
   { q: "Are the audience numbers measured?", a: "Not yet. Audience and view figures on this site are modelled estimates from listed partners, not measured delivery. We don't publish a measured network views figure (the 2027 inventory figure is a modelled estimate); your insertion order sizes views against live clinic layer supply. Reporting on your campaign is measured with UTM links and promo codes." },
   { q: "Can a local business or studio buy?", a: "Yes. Start with the same $190 CAD 7-day look or $490 CAD category placement. A share of clinic layer display near your postal code is a premium option, by inquiry." },
   { q: "How does my business become a clinic layer?", a: `Studios and retailers activate a clinic layer on ScaleHealth.ca, the platform that hosts the clinic layers (scalehealth.ca/clinichubs), and earn cash or ad credit once they activate their audience (email, text, a link on their site, at checkout, social). It is paid ${PUBLISHER_INCENTIVE.paidDaysAfterFirstTransaction} days after we see real traffic or transactions; self-purchases are excluded. Brands with a recovery audience can apply for a co-branded clinic layer.` },
-  { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also prepay a client test budget and get UTM and promo-code reporting per clinic layer and surface.` },
+  { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also request a quoted agency block (from $25K) and get UTM and promo-code reporting per clinic layer and surface.` },
 ];
 
 const TILES = [
@@ -244,7 +244,7 @@ export default function BrHome() {
             </div>
           </Expand>
 
-          <Expand title="Bigger budgets" sub="Agency client tests and sponsorship credit" testId="home-mid-tier">
+          <Expand title="Bigger budgets" sub="Agency blocks, quoted on an insertion order" testId="home-mid-tier">
             <div><MidTier where="home" compact /></div>
           </Expand>
 

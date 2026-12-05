@@ -9,7 +9,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCurrency, usePriceText } from "@/lib/currency";
 import { LINGER_STATE_EVENT, isLingerOpen } from "@/lib/overlay-bus";
 import { Activity, Apple, Bed, Brain, ChevronDown, Dumbbell, HeartPulse, Microscope, Soup, X } from "lucide-react";
-import { STARTER_BLOCK } from "@/components/br/start-small";
 import { AGENCY_TEST } from "../../../../api-server/src/lib/twoLane";
 import { DEPOSIT_TIERS } from "../../../../api-server/src/lib/sponsorKit";
 import { RATE_SURFACES, fmtUsd } from "../../../../api-server/src/lib/overhaul/pricing";
@@ -64,8 +63,8 @@ export const BRAND_QUESTIONS = [
   { q: "What are the sponsorship packs?", a: `${packs} USD. Bonus is media credit only, no cash value. Packs are refundable until 14 days before the IO launch date.` },
   { q: "How does reporting work with our UTM links?", a: "You send UTM-tagged links and an optional promo code. Reports show views, clicks, UTM-tagged visits and promo-code redemptions, per clinic layer and surface. Aggregate only: never who saw your card. Reports go out on the schedule your IO sets." },
   { q: "Category placement or an agency block?", a: "The $490 category placement is a shared category seat: more than one brand can sit in a category. Bigger buys are agency blocks from $25,000, quoted on an insertion order: request one through the interest form. Blocks run up to $1.5M USD by inquiry or offer." },
-  { q: "Can an agency prepay a client test?", a: `Yes. ${fmtUsd(AGENCY_TEST.lowUsd)}–${fmtUsd(AGENCY_TEST.highUsd)} USD per client on a pre-filled IO request, no card. A written ${AGENCY_TEST.cashPct}% discount off the published rate card. One IO per client.` },
-  { q: "How is a view block priced?", a: `At each surface’s starter CPM (clinic layer landing page from $${landing.cpmStarter[0]}), less a bundle discount when you add surfaces. 100K modelled views on the landing page start at ${fmtUsd(STARTER_BLOCK.startingUsd)} USD. Your IO sets the final rate.` },
+  { q: "Can an agency buy for a client?", a: `Yes. Agency blocks from $25K are quoted on an insertion order, one IO per client, at a written ${AGENCY_TEST.cashPct}% agency commission off the published rate card. No card checkout.` },
+  { q: "How is a view block priced?", a: `At each surface’s starter CPM (clinic layer landing page from $${landing.cpmStarter[0]}), less a bundle discount when you add surfaces. View blocks are quoted on an insertion order, and your IO sets the final rate.` },
   { q: "Do you guarantee impressions or results?", a: "No. Reach and view figures are modelled planning estimates, not delivery promises. Nothing runs until you sign the insertion order, which names the clinic layer, surface and dates." },
 ] as const;
 
@@ -137,7 +136,7 @@ export const BRAND_QUESTIONS_COMPACT = [
   { q: `Does the $490 credit carry into a ${packRange} pack?`, a: "Yes. A paid $190 look or $490 category placement counts in full toward any sponsorship pack bought within 30 days." },
   { q: "How does UTM reporting work if it’s aggregate only?", a: "Views, clicks, UTM visits and promo-code redemptions are counted per clinic layer and surface, never who saw your card." },
   { q: "Category placement or an agency block?", a: "The $490 category placement is a shared category seat. Agency blocks from $25,000 are quoted on an insertion order through the interest form, up to $1.5M USD by inquiry or offer." },
-  { q: `Can an agency prepay a client test at the written ${AGENCY_TEST.cashPct}% discount?`, a: `Yes. ${fmtUsd(AGENCY_TEST.lowUsd).replace(/,000$/, "K")}–${fmtUsd(AGENCY_TEST.highUsd).replace(/,000$/, "K")} USD per client on a pre-filled IO, no card, at a written ${AGENCY_TEST.cashPct}% discount off the published rate card.` },
+  { q: `Can an agency buy for a client at the written ${AGENCY_TEST.cashPct}% commission?`, a: `Yes. Agency blocks from $25K are quoted on an insertion order, one IO per client, at a written ${AGENCY_TEST.cashPct}% agency commission off the published rate card. No card checkout.` },
   { q: "What if we change our mind?", a: "The $490 category placement and packs are fully refundable until 14 days before the IO launch date; an unconverted $190 look is refunded." },
 ] as const;
 

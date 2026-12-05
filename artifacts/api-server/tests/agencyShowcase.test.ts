@@ -120,7 +120,8 @@ test("/agencies (Nov 16 2026, rebuilt Nov 24): fast lock path, brokers folded in
   assert.match(page, /RESERVE_HREF/);
   assert.match(page, /lookHref\("agencies_paths_look"\)/);
   // Brokers & resellers: same agency-of-record terms (agency tier copy), no new commission number.
-  assert.match(page, /Starter blocks, upfront blocks and partner access all come here/);
+  assert.match(page, /Agency blocks, upfront blocks and partner access all come here/);
+  assert.doesNotMatch(page, /\$1K–\$5K|[Ss]tarter block/);
   assert.match(page, /<BlockLadder \/>/);
   assert.doesNotMatch(read("../clinichub-media/src/pages/br/home.tsx"), /blocking out dedicated inventory chunks/);
   assert.doesNotMatch(page, /\b(5|8|12|15|20)% (broker|referral|finder)/i);
@@ -187,12 +188,14 @@ test("home (Nov 18 2026): one FAQPage for the page, not two", () => {
 test("start small (Nov 19 2026): $190 / $490 / starter block / $1K–$5K agency tiers, refundable deposit, no zero-demand or exclusive wording", async () => {
   const { startSmallHtml, START_SMALL_BLOCK_USD } = await import("../src/lib/startSmallHtml");
   const html = startSmallHtml();
-  for (const k of ["look", "seat", "block", "agency"]) assert.match(html, new RegExp(`data-testid="start-small-${k}"`));
+  for (const k of ["look", "seat", "block"]) assert.match(html, new RegExp(`data-testid="start-small-${k}"`));
+  assert.doesNotMatch(html, /data-testid="start-small-agency"|\$1K–\$5K|\$1,000–\$5,000|client test/); // v3: client test retired
   assert.match(html, /Start small from \$190\. Fully refundable deposit\./);
-  assert.match(html, /\$190 CAD/); assert.match(html, /\$490 CAD/); assert.match(html, /\$1K–\$5K USD/);
+  assert.match(html, /\$190 CAD/); assert.match(html, /\$490 CAD/);
   assert.equal(START_SMALL_BLOCK_USD, 400);
   assert.match(html, /data-pick-sku="hold-190"/); assert.match(html, /data-pick-sku="reserve-490"/);
-  assert.equal((html.match(/Deposit collected at confirmation/g) ?? []).length, 2);
+  assert.equal((html.match(/Deposit collected at confirmation/g) ?? []).length, 0);
+  assert.match(html, /data-testid="start-small-block"[^]*?Quoted/); // v3: view blocks are quoted
   assert.match(html, /<details><summary>Refund terms<\/summary>/);
   const src = read("../clinichub-media/src/components/br/start-small.tsx");
   for (const t of [html, src]) {
@@ -210,11 +213,10 @@ test("start small (Nov 19 2026): $190 / $490 / starter block / $1K–$5K agency 
 test("Nov 23 (15% from Nov 25): /agencies payout table pays the agency commission on the seat price actually shown (CAD $690 -> $69, not $49)", async () => {
   const { agencyPayoutRows } = await import("../src/lib/overhaul/agencyShowcase");
   const cad = agencyPayoutRows(690, "CAD");
-  assert.deepEqual(cad.map((r) => r.key), ["seat", "client_test", "premium"]);
+  assert.deepEqual(cad.map((r) => r.key), ["seat", "agency_block", "premium"]);
   assert.equal(cad[0]!.label, "$690 CAD category placement (card)");
   assert.equal(cad[0]!.cash, "$103.50");
-  assert.equal(cad[1]!.spend, "$1K–$5K");
-  assert.equal(cad[1]!.cash, "$150–$750");
+  assert.equal(cad[1]!.spend, "From $25K, quoted");
   assert.equal(cad[2]!.cash, "$3,750");
   const usd = agencyPayoutRows(490, "CAD");
   assert.equal(usd[0]!.label, "$490 CAD category placement (card)");
@@ -227,7 +229,7 @@ test("Nov 23 (15% from Nov 25): /agencies payout table pays the agency commissio
 test("Nov 24: /agencies leads with two ways to buy (card vs insertion order), published terms only", async () => {
   const { BUY_PATHS } = await import("../src/lib/overhaul/agencyShowcase");
   assert.deepEqual(BUY_PATHS.rows.map((r) => r.k), ["Best for", "Pay", "Before it runs", "Refunds", "Agency commission"]);
-  assert.equal(BUY_PATHS.io.price, "$1K–$5K USD");
+  assert.equal(BUY_PATHS.io.price, "Quoted");
   assert.match(BUY_PATHS.io.kicker, /^Insertion order \(IO\)/);
   const text = JSON.stringify(BUY_PATHS);
   for (const t of ["$190 CAD", "$490 CAD", "15% off the published rate card", "14 days before launch", "Deposit collected at confirmation", "Stripe-hosted"]) assert.ok(text.includes(t), t);

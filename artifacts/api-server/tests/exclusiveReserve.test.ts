@@ -51,7 +51,7 @@ test("terms keep IO-first, refund window and no guarantees", () => {
 });
 
 test("pacing and 2027 figure are modelled and never zero", () => {
-  assert.equal(PACING_ROWS.length, 6);
+  assert.equal(PACING_ROWS.length, 2); // v3: $490 placement + quoted agency block (packs and client test retired)
   for (const r of PACING_ROWS) assert.match(r.perMonth, /\/mo$/);
   for (const c of TAM_2027.cases) assert.ok(c.usdYear > 0 && c.viewsYear > 0);
   assert.match(tam2027Headline(), /^\$\d/);

@@ -4,8 +4,8 @@
  *
  * Lane A · Reserve space (card): brand, email, category -> a live-looking mock of their card on a live hub (DR-HO'S or
  *   SOLE only) -> the EXISTING /buycalc card checkout (it posts /v1/checkout -> Stripe and asks for the terms tick).
- *   No new payment code. Brand + email ride in sessionStorage, never in the URL. Agency client tests ($1K–$5K) have
- *   no checkout, so they are an inquiry on the existing /v1/leads path.
+ *   No new payment code. Brand + email ride in sessionStorage, never in the URL. Agencies placing for a
+ *   client are sent to the quoted agency block (v3, Dec 2026: the $1K–$5K client test is retired).
  * Lane B · Big block / agency (IO + cheque): band, flight, client, agency, email -> existing /v1/leads path (sales
  *   alert) + a downloadable draft IO / pro-forma PDF (cheque, wire or EFT to Silver Birch Growth Inc.).
  *
@@ -32,7 +32,6 @@ import {
   TERM_CHIPS,
   TWO_LANE_CATEGORIES,
   agencyCashLabel,
-  agencyTestLeadPayload,
   blockLeadPayload,
   draftRef,
   quickReserveHref,
@@ -227,7 +226,7 @@ function CardLane({ initialSku }: { initialSku: CardSku }) {
             <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-[#0b1f3a]">
               <input type="checkbox" checked={agency} onChange={(e) => setAgency(e.target.checked)} className="size-4 accent-[#0b1f3a]" data-testid="lane-agency-toggle" /> Placing for a client?
             </label>
-            {agency ? <AgencyTest brand={brand} email={email} /> : <p className="mt-1 text-[12px] text-foreground/60">Agencies buy at a written {AGENCY_TEST.cashPct}% discount off the published rate card.</p>}
+            {agency ? <AgencyTest /> : <p className="mt-1 text-[12px] text-foreground/60">Agencies buy at a written {AGENCY_TEST.cashPct}% discount off the published rate card.</p>}
           </div>
         </div>
         <div className="min-w-0">
@@ -255,32 +254,20 @@ function CardLane({ initialSku }: { initialSku: CardSku }) {
   );
 }
 
-function AgencyTest({ brand, email: emailIn }: { brand: string; email: string }) {
-  const mock = twoLaneMock();
-  const [agency, setAgency] = useState("");
-  const [email, setEmail] = useState(emailIn);
-  const [state, setState] = useState<"idle" | "busy" | "sent" | "error">("idle");
-  useEffect(() => { if (!email) setEmail(emailIn); }, [emailIn]); // eslint-disable-line react-hooks/exhaustive-deps
-  const send = async () => {
-    if (!EMAIL_RE.test(email.trim())) { setState("error"); return; }
-    setState("busy");
-    trackIntake("advertiser", "cta_click", "agency_test");
-    if (mock) { setState("sent"); return; }
-    try {
-      const r = await fetch("/v1/leads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(agencyTestLeadPayload({ email, agency, client: brand })) });
-      setState(r.ok ? "sent" : "error");
-    } catch { setState("error"); }
-  };
-  if (state === "sent") return <p className="mt-2 text-sm font-semibold text-[#0b1f3a]" data-testid="lane-agency-sent"><Check className="mr-1 inline size-4 text-lime-600" />Request in. We reply with a client IO. No card was charged.{mock ? " (Preview · mock: nothing sent.)" : ""}</p>;
+/** v3 (Dec 2026): the $1K–$5K agency client test is retired. Agencies placing for a client get the quoted agency block. */
+function AgencyTest() {
+  const href = "/intake?ref=lane_agency_block#big-block";
   return (
     <div className="mt-2" data-testid="lane-agency-test">
-      <p className="text-sm text-foreground/75"><b className="text-[#0b1f3a]">Client test $1K–$5K USD.</b> One IO per client. Written {AGENCY_TEST.cashPct}% discount off the published rate card. UTM + promo-code reporting.</p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
-        <input aria-label="Agency" placeholder="Agency" autoComplete="organization" className={input} value={agency} onChange={(e) => setAgency(e.target.value)} data-testid="lane-agency-name" />
-        <input aria-label="Your email" placeholder="you@agency.com" type="email" inputMode="email" autoComplete="email" className={input} value={email} onChange={(e) => setEmail(e.target.value)} data-testid="lane-agency-email" />
-      </div>
-      <button type="button" onClick={send} disabled={state === "busy"} className="mt-2 inline-flex h-11 items-center gap-2 rounded-full bg-[#0b1f3a] px-5 text-sm font-bold text-white" data-testid="lane-agency-send">{state === "busy" ? <Loader2 className="size-4 animate-spin" /> : null}Request a client test</button>
-      {state === "error" ? <p className="mt-1 text-[12px] font-semibold text-red-700" role="alert">Add a work email, or email randy@scalehealth.ca.</p> : null}
+      <p className="text-sm text-foreground/75"><b className="text-[#0b1f3a]">Agency block, quoted on an IO.</b> Committed blocks from $25K. Written {AGENCY_TEST.cashPct}% agency commission off the published rate card. UTM + promo-code reporting.</p>
+      <a
+        href={href}
+        onClick={(e) => { trackIntake("advertiser", "cta_click", "lane_block"); if (openLane({ lane: "block" })) e.preventDefault(); }}
+        className="mt-2 inline-flex h-11 items-center gap-2 rounded-full bg-[#0b1f3a] px-5 text-sm font-bold text-white"
+        data-testid="lane-agency-quote"
+      >
+        Request a quote <ArrowRight className="size-4" />
+      </a>
     </div>
   );
 }
@@ -350,7 +337,7 @@ function BlockLane() {
       ) : (
         <div className="mt-4 grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
           <div className="min-w-0">
-            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Budget">
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Budget">
               {BLOCK_BANDS.map((b) => (
                 <button key={b.key} type="button" role="radio" aria-checked={band === b.key} onClick={() => setBand(b.key)} data-testid={`lane-band-${b.key}`} className={`min-w-0 rounded-2xl p-3 text-left transition ${band === b.key ? "bg-[#0b1f3a] text-white ring-2 ring-lime-300" : "bg-foreground/[0.03] ring-1 ring-foreground/15 hover:ring-foreground/40"}`}>
                   <span className="block font-display text-xl leading-none sm:text-3xl">{b.label}</span>

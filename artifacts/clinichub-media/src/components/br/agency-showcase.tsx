@@ -11,7 +11,6 @@ import { ChevronDown } from "lucide-react";
 import { skinText } from "@/lib/siteSkin";
 import { priceLadder } from "../../../../api-server/src/lib/priceLadder";
 import {
-  AGENCY_CLIENT_TEST,
   AGENCY_DISCOUNT_EXAMPLE,
   AGENCY_DISCOUNT_PCT,
   AGENCY_EXAMPLES,
@@ -560,7 +559,6 @@ export function InventoryCanister({ compact = false }: { compact?: boolean }) {
 
 /** Three tier cards under the canister. Brands + agencies go to the existing checkout; exclusive partners send a bid. */
 export function AgencyTierCards({ reserveHref, buyHref, bidHref = "#talk", ioHref = "#talk" }: { reserveHref: string; buyHref: string; bidHref?: string; ioHref?: string }) {
-  const io = `$${AGENCY_CLIENT_TEST.lo / 1000}K–$${AGENCY_CLIENT_TEST.hi / 1000}K USD`;
   return (
     <div className="grid gap-4 md:grid-cols-3" data-testid="agency-tier-cards">
       {AGENCY_TIERS.map((t, i) => {
@@ -583,7 +581,7 @@ export function AgencyTierCards({ reserveHref, buyHref, bidHref = "#talk", ioHre
               ) : t.key === "agency" ? (
                 <>
                   <Cta href={reserveHref} variant="ink" testId="tier-agency-cta" className="w-full">Category placement for a client · $490 CAD</Cta>
-                  <a href={ioHref} data-testid="tier-agency-io" className="text-center text-[13px] font-semibold text-[#0b1f3a] underline underline-offset-2">or a {io} client test on an insertion order (IO)</a>
+                  <a href={ioHref} data-testid="tier-agency-io" className="text-center text-[13px] font-semibold text-[#0b1f3a] underline underline-offset-2">or request a quote for an agency block on an insertion order (IO)</a>
                 </>
               ) : (
                 <Cta href={bidHref} variant="ink" testId="tier-exclusive-cta" className="w-full">Send a bid or interest</Cta>

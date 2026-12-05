@@ -49,10 +49,6 @@ function row(key: string, label: string, lo: number, hi: number | null, cur: "US
 /** Illustrative 6-month pacing for every buyable item. Modelled at the blended starter CPM. */
 export const PACING_ROWS: readonly PacingRow[] = [
   row("reserve-490", "$490 category placement", 490, null, "USD"),
-  row("pack-1500", "Starter sponsor ($1,575 credit)", 1575, null, "USD"),
-  row("pack-3000", "Partner sponsor ($3,300 credit)", 3300, null, "USD"),
-  row("pack-6000", "Network sponsor ($6,900 credit)", 6900, null, "USD"),
-  row("agency-test", "Agency client test", 1000, 5000, "USD"),
   row("agency-block", "Agency block, quoted on the IO (example sizes)", 25000, 100000, "CAD", "Rate set on the IO, at or below the rate card"),
 ];
 

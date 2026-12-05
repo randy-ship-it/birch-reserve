@@ -28,7 +28,7 @@ export function buyerHeaderHtml(active: BuyerNavKey | null, extra = ""): string 
   const items: Array<[BuyerNavKey, string, string]> = [
     ["buycalc", "/buycalc", "Prices"],
     ["buy", "/buy", "Buy"],
-    ["sponsor", "/sponsor", "Packs"],
+    ["sponsor", "/sponsor", "Sponsorship"],
     ["media-kit", "/media-kit", "Media kit"],
   ];
   const links = items.map(([k, href, label]) => `<a href="${href}"${k === active ? ' aria-current="page"' : ""}>${label}</a>`).join("");
