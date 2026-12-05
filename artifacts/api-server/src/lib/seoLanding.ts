@@ -228,7 +228,7 @@ export const LANDING_PAGES: LandingPage[] = [
       { k: "Hub home", v: "A branded tile in the category aisle." },
       { k: "Product page", v: "A sponsored card next to related products." },
     ],
-    fits: ["Grooming", "Pelvic floor training", "Apparel", "Fitness", "Hair and scalp care, non-prescription", "Non-prescription wellness"],
+    fits: ["Grooming and hair care", "Pelvic floor care", "Training and recovery gear", "Sleep", "Supplements where Health Canada allows", "Skin care"],
     notFits: ["Prescription drugs", "Cure or treatment claims", "Shame-based copy"],
     details: [
       { q: "Why men's health ads get rejected", bullets: ["Topics like pelvic floor, hair and intimate health trip automated review.", "Rejections are often wording, not the product.", "Here a person reviews creative, and the same Health Canada claim rules still apply."] },
