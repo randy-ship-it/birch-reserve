@@ -47,18 +47,62 @@ export type Campaign = {
   isTest: boolean;
   notes: string | null;
   createdAt: Date;
+  /**
+   * Negotiated rates (agreed on an IO), CAD cents per 1,000 viewable impressions / per click. Blank (null/undefined) = the
+   * starter rate-card rate, exactly as before. A per-placement entry wins over the campaign rate.
+   */
+  negotiatedCpmCents?: number | null;
+  negotiatedCpcCents?: number | null;
+  placementRates?: PlacementRates | null;
+  /** Agency commission in basis points (1500 = 15%), earned on delivered spend only. Blank = none. Tracked, never paid out automatically. */
+  commissionBps?: number | null;
 };
+
+export type PlacementRates = Partial<Record<Placement, { cpmCents?: number | null; cpcCents?: number | null }>>;
 
 export type Eligibility = "primary" | "substitute" | null;
 
 const fx = (c: Pick<Campaign, "currency">) => (c.currency === "cad" ? CAD_PER_USD : 1);
 
-/** Cost of one billable event in the campaign's currency (micros). CPM bills viewable impressions; CPC bills clicks. */
-export function eventCostMicros(c: Pick<Campaign, "pricing" | "rateMultiplierBps" | "currency">, slot: Pick<AdSlot, "cpmUsd" | "cpcUsd">, kind: "view" | "click"): number {
+type CostCampaign = Pick<Campaign, "pricing" | "rateMultiplierBps" | "currency"> &
+  Partial<Pick<Campaign, "orderKind" | "negotiatedCpmCents" | "negotiatedCpcCents" | "placementRates">>;
+
+/** Negotiated rates are CAD only, and promo credit always runs at regular rates. */
+const negotiatedApplies = (c: CostCampaign): boolean => c.currency === "cad" && !isPromoCampaign({ orderKind: c.orderKind ?? null });
+
+/**
+ * The negotiated rate (cents) that bills `kind` on `placement`, or null when the starter rate applies.
+ * Precedence: per-placement override, then the campaign rate, then null (starter rate-card rate).
+ */
+export function negotiatedRateCents(c: CostCampaign, placement: Placement, kind: "view" | "click"): number | null {
+  if (!negotiatedApplies(c)) return null;
+  const o = c.placementRates?.[placement];
+  const field = kind === "view" ? "cpmCents" : "cpcCents";
+  const own = o?.[field];
+  if (typeof own === "number" && own > 0) return own;
+  const base = kind === "view" ? c.negotiatedCpmCents : c.negotiatedCpcCents;
+  return typeof base === "number" && base > 0 ? base : null;
+}
+
+/**
+ * Cost of one billable event in the campaign's currency (micros). CPM bills viewable impressions; CPC bills clicks.
+ * A negotiated rate (per-placement override, else the campaign rate) bills as agreed. With none set, the slot's
+ * starter rate × the rate multiplier bills exactly as it always has.
+ */
+export function eventCostMicros(c: CostCampaign, slot: Pick<AdSlot, "cpmUsd" | "cpcUsd"> & Partial<Pick<AdSlot, "placement">>, kind: "view" | "click"): number {
+  if ((c.pricing === "cpm" && kind !== "view") || (c.pricing === "cpc" && kind !== "click")) return 0;
+  const neg = slot.placement ? negotiatedRateCents(c, slot.placement, kind) : null;
+  if (neg !== null) return kind === "view" ? Math.round(neg * 10) : Math.round(neg * 10_000); // cents per 1,000 → micros per view; cents per click → micros
   const mult = c.rateMultiplierBps / 10_000;
-  if (c.pricing === "cpm" && kind === "view") return Math.round((slot.cpmUsd / 1000) * mult * fx(c) * MICROS);
-  if (c.pricing === "cpc" && kind === "click") return Math.round(slot.cpcUsd * mult * fx(c) * MICROS);
-  return 0;
+  if (kind === "view") return Math.round((slot.cpmUsd / 1000) * mult * fx(c) * MICROS);
+  return Math.round(slot.cpcUsd * mult * fx(c) * MICROS);
+}
+
+/** Agency commission earned so far: commission % × spend to date. Unspent budget carries none. */
+export function commissionEarnedMicros(c: Pick<Campaign, "spentMicros"> & Partial<Pick<Campaign, "commissionBps">>): number {
+  const bps = c.commissionBps ?? 0;
+  if (!bps || bps <= 0) return 0;
+  return Math.floor((Math.max(0, c.spentMicros) * bps) / 10_000);
 }
 
 export function eligibility(c: Campaign, slot: AdSlot): Eligibility {

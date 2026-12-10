@@ -6,13 +6,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { AD_SLOTS, findSlot } from "../src/lib/adserver/config";
-import { allowedSpendMicros, canSpend, eligibility, eventCostMicros, landingUrl, pacingState, pickAd, type Campaign } from "../src/lib/adserver/engine";
+import { allowedSpendMicros, canSpend, commissionEarnedMicros, eligibility, eventCostMicros, negotiatedRateCents, landingUrl, pacingState, pickAd, type Campaign } from "../src/lib/adserver/engine";
 import * as store from "../src/lib/adserver/store";
 import { draftCampaignFromCheckoutSafe, recordClick, recordConversion, recordView, resetServeCacheForTests, serve } from "../src/lib/adserver/service";
 import { buyStore } from "../src/lib/buyFlow";
 import { pixelId, verify, visitorHash } from "../src/lib/adserver/auth";
 import { EMBED_JS, PIXEL_JS } from "../src/lib/adserver/embed";
 import { campaignPayload } from "../src/lib/adserver/friday";
+import { parseCad, parseCommissionPct, parseRatesInput, RATE_BOUNDS } from "../src/lib/adserver/rateInput";
+import { adminPage } from "../src/lib/adserver/adminPage";
 
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
 const DAY = 864e5;
@@ -502,5 +504,161 @@ test("paid /buy checkout: draft campaign takes the order's company + format, and
   assert.equal(crs[0]!.sourceRef, "buy:ord-new");
   assert.equal(await draftCampaignFromCheckoutSafe(session), "exists"); // webhook retry: no second campaign or creative
   assert.equal((await store.listCreatives({ campaignId: c.id })).length, 1);
+  store.setAdPoolForTests(null);
+});
+
+test("negotiated rate: bills any agreed CAD rate; per-placement override wins; no rate = starter rate exactly as before", () => {
+  const pp = findSlot("sole.post_purchase")!;
+  const land = findSlot("sole.landing")!;
+  // Starter fallback is untouched (CAD ladder: $30 USD x 1.4 = $42 CAD).
+  assert.equal(eventCostMicros(camp({ currency: "cad" }), pp, "view"), 42_000);
+  assert.equal(eventCostMicros(camp({ currency: "cad", negotiatedCpmCents: null, placementRates: null }), pp, "view"), 42_000);
+  // A negotiated CPM bills exactly as agreed, above or below the starter, including the card's $63 top end.
+  assert.equal(eventCostMicros(camp({ currency: "cad", negotiatedCpmCents: 6300 }), pp, "view"), 63_000);
+  assert.equal(eventCostMicros(camp({ currency: "cad", negotiatedCpmCents: 5250 }), pp, "view"), 52_500);
+  assert.equal(eventCostMicros(camp({ currency: "cad", negotiatedCpmCents: 3100 }), pp, "view"), 31_000);
+  // The campaign rate applies to the placements it runs on; a per-placement rate wins over it.
+  const c = camp({ currency: "cad", negotiatedCpmCents: 5000, placementRates: { post_purchase: { cpmCents: 6300 } } });
+  assert.equal(eventCostMicros(c, pp, "view"), 63_000);
+  assert.equal(eventCostMicros(c, land, "view"), 50_000);
+  assert.equal(negotiatedRateCents(c, "post_purchase", "view"), 6300);
+  assert.equal(negotiatedRateCents(c, "landing", "click"), null);
+  // Per-placement only: other placements stay at the starter rate.
+  const only = camp({ currency: "cad", placementRates: { post_purchase: { cpmCents: 5800 } } });
+  assert.equal(eventCostMicros(only, pp, "view"), 58_000);
+  assert.equal(eventCostMicros(only, land, "view"), 5_600); // $4 USD x 1.4 = $5.60 CAD
+  // CPC: negotiated per click; a CPM campaign never bills clicks and a CPC campaign never bills views.
+  const cpc = camp({ currency: "cad", pricing: "cpc", negotiatedCpcCents: 275 });
+  assert.equal(eventCostMicros(cpc, pp, "click"), 2_750_000);
+  assert.equal(eventCostMicros(cpc, pp, "view"), 0);
+  assert.equal(eventCostMicros(camp({ currency: "cad", negotiatedCpmCents: 5000 }), pp, "click"), 0);
+  assert.equal(eventCostMicros(camp({ currency: "cad", pricing: "cpc" }), pp, "click"), 1_680_000); // starter fallback, $1.20 USD x 1.4
+  // Rates are CAD only and promo credit always runs at regular rates.
+  assert.equal(eventCostMicros(camp({ currency: "usd", negotiatedCpmCents: 5000 }), pp, "view"), 30_000);
+  assert.equal(eventCostMicros(camp({ currency: "cad", orderKind: "promo street100", negotiatedCpmCents: 5000 }), pp, "view"), 42_000);
+});
+
+test("negotiated rate input: positive, bounded, CAD cents; commission 0-50%", () => {
+  assert.deepEqual(parseCad("52.50", RATE_BOUNDS.cpmCents, "CPM"), { cents: 5250 });
+  assert.deepEqual(parseCad("", RATE_BOUNDS.cpmCents, "CPM"), { cents: null });
+  assert.deepEqual(parseCad("$1,000", [100, 200000], "CPM"), { cents: 100000 });
+  for (const bad of ["0", "-5", "abc", "52.555", "0.50", "500.01", "1e3", "NaN"]) assert.ok(parseCad(bad, RATE_BOUNDS.cpmCents, "CPM").error, `rejects ${bad}`);
+  assert.ok(parseCad("0.04", RATE_BOUNDS.cpcCents, "CPC").error);
+  assert.deepEqual(parseCommissionPct("15"), { bps: 1500 });
+  assert.deepEqual(parseCommissionPct(""), { bps: null });
+  assert.ok(parseCommissionPct("51").error);
+  assert.ok(parseCommissionPct("-1").error);
+  const ok = parseRatesInput({ cpm: "52.50", commissionPct: "15", cpm_post_purchase: "63", cpc_landing: "0.90" });
+  assert.deepEqual(ok.value, { negotiatedCpmCents: 5250, negotiatedCpcCents: null, placementRates: { post_purchase: { cpmCents: 6300 }, landing: { cpcCents: 90 } }, commissionBps: 1500 });
+  assert.ok(parseRatesInput({ cpm: "9999" }).error);
+  assert.ok(parseRatesInput({ placements: { nope: { cpm: "10" } } }).error);
+  assert.deepEqual(parseRatesInput({}).value, { negotiatedCpmCents: null, negotiatedCpcCents: null, placementRates: null, commissionBps: null });
+});
+
+test("commission: earned on delivered spend only, so unspent budget carries none", () => {
+  assert.equal(commissionEarnedMicros(camp({ spentMicros: 0, commissionBps: 1500 })), 0);
+  assert.equal(commissionEarnedMicros(camp({ spentMicros: 10_000 * 1e6, commissionBps: 1500 })), 1_500 * 1e6);
+  assert.equal(commissionEarnedMicros(camp({ spentMicros: 105_000, commissionBps: 1500 })), 15_750);
+  assert.equal(commissionEarnedMicros(camp({ spentMicros: 1_000_000, commissionBps: null })), 0);
+  assert.equal(commissionEarnedMicros(camp({ spentMicros: 1_000_000 })), 0);
+});
+
+test("negotiated rate on Postgres: billed at the agreed rate, mid-flight change is forward only, budget cap holds, commission on partial spend, rate log", async () => {
+  const db = new PGlite();
+  store.setAdPoolForTests(db as unknown as store.Queryable, "ads_negotiated_test");
+  resetServeCacheForTests();
+  const now = Date.now();
+  const png = Buffer.from("89504e470d0a1a0a0000000d49484452000001f4000001f40806000000", "hex");
+  const mk = async (ref: string, budgetMicros: number) => {
+    const { campaign } = await store.createCampaign({ accountEmail: "agency@example.com", brand: `Rate ${ref}`, orderRef: ref, orderKind: "insertion order", budgetMicros, currency: "cad", primaryPlacement: "post_purchase", hubs: ["sole"], actor: "test" });
+    const cr = await store.addCreative({ campaignId: campaign.id, mime: "image/png", width: 500, height: 500, data: png, alt: "Ad", uploadedBy: "test" });
+    await store.setCreativeStatus(cr.id, "approved", "test");
+    await store.updateCampaign(campaign.id, { status: "active", flightStart: new Date(now - 19 * DAY), flightEnd: new Date(now + DAY), clickUrl: "https://brand.com/offer" }, "test");
+    return campaign;
+  };
+  await store.setHubServing("sole", true, "Randy", "randy@silverbirchgrowth.com", "test: approved");
+  let n = 0;
+  const view = async (slot: string): Promise<boolean> => {
+    resetServeCacheForTests();
+    n += 1;
+    const r = await serve({ slot, vid: `negotiated${n}abcdefgh12`, ua: UA, origin: "https://birchreserve.net", now });
+    if (!r.fill) return false;
+    return (await recordView(new URL(r.view).searchParams.get("t"), UA, now + 1500)).billed;
+  };
+
+  // 1) Starter fallback: a campaign with no rate set bills the CAD starter ($42 CPM) exactly as before.
+  const base = await mk("io_base", 200_000);
+  assert.equal(await view("sole.post_purchase"), true);
+  assert.equal((await store.getCampaign(base.id))!.spentMicros, 42_000);
+  await store.updateCampaign(base.id, { status: "paused" }, "t");
+
+  // 2) Negotiated CPM $52.50 CAD, 15% agency commission. Budget $0.30: three views bill, a fourth would overspend.
+  const c = await mk("io_neg", 300_000);
+  const set = await store.setRates(c.id, { negotiatedCpmCents: 5250, negotiatedCpcCents: null, placementRates: null, commissionBps: 1500 }, "randy@silverbirchgrowth.com", "IO 1001");
+  assert.equal(set!.changed, true);
+  assert.equal(await view("sole.post_purchase"), true);
+  let cur = (await store.getCampaign(c.id))!;
+  assert.equal(cur.spentMicros, 52_500);
+  assert.equal(commissionEarnedMicros(cur), 7_875); // 15% of delivered only
+
+  // 3) Mid-flight change to $60 applies going forward: what was billed stays at $52.50.
+  await store.setRates(c.id, { negotiatedCpmCents: 6000, negotiatedCpcCents: null, placementRates: null, commissionBps: 1500 }, "jon@scalehealth.ca", "IO 1001 amendment");
+  assert.equal((await store.getCampaign(c.id))!.spentMicros, 52_500);
+  assert.equal(await view("sole.post_purchase"), true);
+  cur = (await store.getCampaign(c.id))!;
+  assert.equal(cur.spentMicros, 112_500);
+  const evs = (await db.query(`SELECT cost_micros FROM ads_negotiated_test.ad_events WHERE campaign_id = $1 AND kind = 'view' ORDER BY id`, [c.id])).rows.map((r) => Number((r as { cost_micros: unknown }).cost_micros));
+  assert.deepEqual(evs, [52_500, 60_000]);
+
+  // 4) Per-placement override: landing bills $20.00 even though the campaign rate is $60.
+  await store.setRates(c.id, { negotiatedCpmCents: 6000, negotiatedCpcCents: null, placementRates: { landing: { cpmCents: 2000 } }, commissionBps: 1500 }, "randy@silverbirchgrowth.com", null);
+  assert.equal(await view("sole.landing"), true);
+  cur = (await store.getCampaign(c.id))!;
+  assert.equal(cur.spentMicros, 132_500);
+
+  // 5) Spend never exceeds budget at the negotiated rate; the campaign completes when it cannot afford more.
+  let extra = 0;
+  for (let i = 0; i < 12; i += 1) if (await view("sole.post_purchase")) extra += 1;
+  cur = (await store.getCampaign(c.id))!;
+  assert.ok(cur.spentMicros <= cur.budgetMicros, "never past budget");
+  assert.equal(cur.spentMicros, 132_500 + extra * 60_000);
+  assert.equal(extra, 2); // 132,500 + 2 x 60,000 = 252,500; a third (312,500) would pass 300,000
+
+  // 6) Commission on partial spend: 15% of what ran, nothing on the $47,500 never delivered.
+  assert.equal(commissionEarnedMicros(cur), Math.floor((252_500 * 1500) / 10_000));
+  assert.equal(cur.budgetMicros - cur.spentMicros, 47_500);
+  // Dashboard totals and ledger use the same billed amounts.
+  const t = (await store.totalsByCampaign([c.id])).get(c.id)!;
+  assert.equal(t.spendMicros, cur.spentMicros);
+  const led = await store.ledger({ campaignId: c.id });
+  assert.equal(-led.filter((l) => l.kind === "charge").reduce((a, l) => a + l.amountMicros, 0), cur.spentMicros);
+  // Daily report rows (the CSV source) carry the negotiated spend.
+  assert.equal((await store.dailyFor([c.id], 30)).reduce((a, d) => a + d.spendMicros, 0), cur.spentMicros);
+
+  // 7) Rate log: who and when, before and after; a no-op save logs nothing; clearing returns to the starter rate.
+  assert.equal((await store.setRates(c.id, { negotiatedCpmCents: 6000, negotiatedCpcCents: null, placementRates: { landing: { cpmCents: 2000 } }, commissionBps: 1500 }, "randy@silverbirchgrowth.com", null))!.changed, false);
+  const log = (await store.listRateLog([c.id])).get(c.id)!;
+  assert.equal(log.length, 3);
+  assert.deepEqual(log.map((l) => l.actor).reverse(), ["randy@silverbirchgrowth.com", "jon@scalehealth.ca", "randy@silverbirchgrowth.com"]);
+  assert.match(log[2]!.after, /CPM \$52\.50/);
+  assert.match(log[2]!.after, /commission 15\.00%/);
+  assert.ok(log[0]!.at instanceof Date);
+  await store.setRates(c.id, { negotiatedCpmCents: null, negotiatedCpcCents: null, placementRates: null, commissionBps: null }, "randy@silverbirchgrowth.com", "cleared");
+  const cleared = (await store.getCampaign(c.id))!;
+  assert.equal(eventCostMicros(cleared, findSlot("sole.post_purchase")!, "view"), 42_000);
+  assert.equal(cleared.spentMicros, 252_500); // clearing never re-bills past delivery
+  assert.equal(commissionEarnedMicros(cleared), 0);
+
+  // 8) Admin console renders the rate, the commission and the history without errors.
+  await store.setRates(c.id, { negotiatedCpmCents: 5250, negotiatedCpcCents: null, placementRates: null, commissionBps: 1500 }, "randy@silverbirchgrowth.com", "IO 1001 final");
+  const camps = await store.listCampaigns();
+  const html = adminPage({
+    who: "randy@silverbirchgrowth.com", campaigns: camps.map((x) => ({ c: x, t: { serves: 0, views: 0, clicks: 0, convs: 0, convValueMicros: 0, spendMicros: x.spentMicros } })), pending: [], creativesByCampaign: new Map(),
+    rateLog: await store.listRateLog(camps.map((x) => x.id)), slotTotals: new Map(), ledger: [], royalties: [], shares: new Map(), orders: [], alerts: [], audit: [], day: { serves: 0, views: 0, clicks: 0, convs: 0, convValueMicros: 0, spendMicros: 0 }, friday: false, schema: "t",
+  } as unknown as Parameters<typeof adminPage>[0]);
+  assert.match(html, /Negotiated \$52\.50 CPM CAD/);
+  assert.match(html, /Agency commission 15\.00%/);
+  assert.match(html, /earned \$0\.0379 CAD/);
+  assert.match(html, /\/ads\/admin\/campaigns\/[0-9a-f-]+\/rates/);
   store.setAdPoolForTests(null);
 });

@@ -29,6 +29,8 @@ import { buildHoldConfirmationEmail, buildPrepayConfirmationEmail } from "../lib
 import { AD_SLOTS, ALERT_CATEGORIES, AD_DEFAULTS, PROMO_RATE_BPS, isPromoCampaign, MICROS, PLACEMENTS, adminEmails, adsLoginEmailEnabled, findSlot, placementLabel, type Placement } from "../lib/adserver/config";
 import { pixelId, postbackKey, safeEqual, sign, verify } from "../lib/adserver/auth";
 import * as store from "../lib/adserver/store";
+import { commissionEarnedMicros } from "../lib/adserver/engine";
+import { parseRatesInput } from "../lib/adserver/rateInput";
 import { maxPoolAllocationBps, maxReferrerAllocationBps, recipientsAt, splitReferralOrders } from "../lib/adserver/payoutSplit";
 import { listReferralOrders, toLine as toReferralLine } from "../lib/adserver/referrals";
 import { referralAdminHtml } from "../lib/adserver/referralAdmin";
@@ -560,7 +562,7 @@ router.get(["/ads/admin", "/ads/admin/"], (req, res) =>
           const vs = await store.listVariants(pend.map((x) => x.id));
           return pend.map((x) => ({ ...x, brand: brand.get(x.campaignId) ?? "", variants: vs.filter((y) => y.creativeId === x.id) }));
         })(),
-        creativesByCampaign: byC, slotTotals, ledger: led, royalties: roy, shares, alerts, audit, day: dayT, friday: fridayReady(), schema: store.adSchema(),
+        creativesByCampaign: byC, rateLog: await store.listRateLog(ids).catch(() => new Map()), slotTotals, ledger: led, royalties: roy, shares, alerts, audit, day: dayT, friday: fridayReady(), schema: store.adSchema(),
         promoHtml: await promoPanels(), partnersHtml: partnersAdminHtml(await getLeadStore().listBySource("partners", 300).catch(() => []), str(req.query["ptrack"], 20)) + activationAdminHtml(await getLeadStore().listBySource("activation", 500).catch(() => []), str(req.query["act"], 20)), ...(await referralPanel(recips)), hubServing: await store.hubServing(), hubs, testRoyalties, summary: realSt.summary, testSummary: testSt.summary, rates, recipients: recips, gates: gateMap, timing, channelRates,
         orders: orders.map((o) => ({ id: o.id, at: o.createdAt, email: o.email, company: o.company, website: o.website, plan: o.plan, format: o.format, creativeId: o.creativeId })),
       }),
@@ -757,6 +759,39 @@ router.post("/ads/admin/campaigns/:id", json, (req, res) =>
     }
     await store.updateCampaign(c.id, patch, who);
     res.json({ message: patch.status === "active" && c.status !== "active" ? "Live. It starts serving within a minute." : "Saved." });
+  }),
+);
+
+/**
+ * Negotiated rate and agency commission for one campaign (rates agreed on an IO). Sends the whole set; blank clears a value.
+ * Applies to delivery from now on and never re-bills what already ran. Rates are CAD only. Commission is tracked, never paid out here.
+ */
+router.post("/ads/admin/campaigns/:id/rates", json, (req, res) =>
+  safe(res, async () => {
+    const who = guard(req, res);
+    if (!who) return;
+    const c = await store.getCampaign(String(req.params.id));
+    if (!c) {
+      res.status(404).json({ message: "Not found." });
+      return;
+    }
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const { value, error } = parseRatesInput(b);
+    if (error || !value) {
+      res.status(400).json({ message: error ?? "Bad rates." });
+      return;
+    }
+    const hasRate = value.negotiatedCpmCents !== null || value.negotiatedCpcCents !== null || value.placementRates !== null;
+    if (hasRate && c.currency !== "cad") {
+      res.status(400).json({ message: "Negotiated rates are set in CAD. This campaign is billed in USD, so it stays on the starter rates." });
+      return;
+    }
+    if (hasRate && isPromoCampaign(c)) {
+      res.status(400).json({ message: "Promo credit always runs at regular rates." });
+      return;
+    }
+    const r = await store.setRates(c.id, value, who, str(b.note, 300) || null);
+    res.json({ message: !r ? "Not found." : r.changed ? "Saved. New rates apply to delivery from now on; nothing already billed changes." : "No change." });
   }),
 );
 
@@ -1199,7 +1234,9 @@ router.get("/ads/admin/export/:what", (req, res) =>
     if (what === "campaigns") {
       const cs = await store.listCampaigns();
       const t = await store.totalsByCampaign("all");
-      rows = cs.map((c) => ({ id: c.id, seller: c.seller ?? "birch", brand: c.brand, email: c.accountEmail, status: c.status, test: c.isTest, order: c.orderRef, kind: c.orderKind, currency: c.currency, budget: (c.budgetMicros / MICROS).toFixed(2), spent: (c.spentMicros / MICROS).toFixed(2), pricing: c.pricing, placement: c.primaryPlacement, auto_move: c.allowSubstitute, flight_start: c.flightStart, flight_end: c.flightEnd, viewable: t.get(c.id)?.views ?? 0, clicks: t.get(c.id)?.clicks ?? 0, conversions: t.get(c.id)?.convs ?? 0 }));
+      rows = cs.map((c) => ({ id: c.id, seller: c.seller ?? "birch", brand: c.brand, email: c.accountEmail, status: c.status, test: c.isTest, order: c.orderRef, kind: c.orderKind, currency: c.currency, budget: (c.budgetMicros / MICROS).toFixed(2), spent: (c.spentMicros / MICROS).toFixed(2), pricing: c.pricing, placement: c.primaryPlacement, auto_move: c.allowSubstitute, flight_start: c.flightStart, flight_end: c.flightEnd, viewable: t.get(c.id)?.views ?? 0, clicks: t.get(c.id)?.clicks ?? 0, conversions: t.get(c.id)?.convs ?? 0, negotiated_cpm: c.negotiatedCpmCents ? (c.negotiatedCpmCents / 100).toFixed(2) : "", negotiated_cpc: c.negotiatedCpcCents ? (c.negotiatedCpcCents / 100).toFixed(2) : "", commission_pct: c.commissionBps ? (c.commissionBps / 100).toFixed(2) : "", commission_earned: (commissionEarnedMicros(c) / MICROS).toFixed(2) }));
+    } else if (what === "commission") {
+      rows = (await store.listCampaigns()).filter((c) => c.commissionBps).map((c) => ({ campaign_id: c.id, brand: c.brand, email: c.accountEmail, status: c.status, test: c.isTest, currency: c.currency, budget: (c.budgetMicros / MICROS).toFixed(2), delivered_spend: (c.spentMicros / MICROS).toFixed(2), commission_pct: ((c.commissionBps ?? 0) / 100).toFixed(2), commission_earned: (commissionEarnedMicros(c) / MICROS).toFixed(2), paid_out: "no (tracked only, nothing is paid automatically)" }));
     } else if (what === "ledger") {
       rows = (await store.ledger({ limit: 50_000 })).map((l) => ({ at: l.at, campaign_id: l.campaignId, kind: l.kind, slot: l.slotKey, partner: l.partner, units: l.units, amount: (l.amountMicros / MICROS).toFixed(6), currency: l.currency, note: l.note, actor: l.actor, test: l.isTest }));
     } else if (what === "royalties") {
