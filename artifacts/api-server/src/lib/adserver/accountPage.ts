@@ -39,6 +39,16 @@ export type AccountView = {
 
 const STATE_LABEL: Record<string, string> = { draft: "Getting ready", not_started: "Scheduled", behind: "Live · catching up", on_pace: "Live · on pace", ahead: "Live · ahead", spent: "Fully spent", ended: "Ended", paused: "Paused" };
 
+const hasNegotiated = (c: AccountView["campaigns"][number]["c"]) => Boolean(c.negotiatedCpmCents || c.negotiatedCpcCents || Object.keys(c.placementRates ?? {}).length);
+function negotiatedLine(c: AccountView["campaigns"][number]["c"]): string {
+  if (!hasNegotiated(c)) return "";
+  const bits: string[] = [];
+  if (c.negotiatedCpmCents) bits.push(`$${(c.negotiatedCpmCents / 100).toFixed(2)} CPM`);
+  if (c.negotiatedCpcCents) bits.push(`$${(c.negotiatedCpcCents / 100).toFixed(2)} CPC`);
+  if (Object.keys(c.placementRates ?? {}).length) bits.push("placement rates as agreed");
+  return `<br>Your agreed rate: ${bits.join(" · ")} CAD. Every figure here is billed at it.`;
+}
+
 function campaignCard(v: AccountView["campaigns"][number], now: number): string {
   const { c, t } = v;
   const st = pacingState(c, now);
@@ -73,7 +83,7 @@ ${promoCamp ? `<p class="fine" style="margin:6px 0 0">${esc(regularRateSummary()
 <div class="grid two" style="margin-top:8px"><div><div class="fine">Credit used ${fmtMoney(c.spentMicros, c.currency)} of ${fmtMoney(c.budgetMicros, c.currency)} · <b>${fmtMoney(remaining, c.currency)} left</b></div>
 <div class="bar" title="Spent ${spentPct.toFixed(0)}% · flight ${flightPct.toFixed(0)}% through"><i style="width:${spentPct.toFixed(1)}%"></i>${c.flightStart ? `<em style="left:${flightPct.toFixed(1)}%"></em>` : ""}</div>
 <div class="fine">${c.flightStart ? `Even pacing over ${fmtDate(c.flightStart)} – ${fmtDate(c.flightEnd)}. Green mark = where an even plan would be today.` : "Pacing starts when your flight is set (up to 6 months, or faster)."}</div></div>
-<div class="fine">Bought: <b>${esc(placementLabel(c.primaryPlacement))}</b> · ${c.pricing.toUpperCase()}${c.allowSubstitute ? "<br>Can also run on equal-or-lower-rate placements on your hubs, so your credit keeps pacing. Each placement is charged at its own card rate." : ""}${c.rateMultiplierBps !== 10000 ? `<br>Your rate: ${(100 - c.rateMultiplierBps / 100).toFixed(0)}% below card` : ""}</div></div>
+<div class="fine">Bought: <b>${esc(placementLabel(c.primaryPlacement))}</b> · ${c.pricing.toUpperCase()}${c.allowSubstitute ? "<br>Can also run on equal-or-lower-rate placements on your hubs, so your credit keeps pacing. Each placement is charged at its own card rate." : ""}${negotiatedLine(c)}${c.rateMultiplierBps !== 10000 && !hasNegotiated(c) ? `<br>Your rate: ${(100 - c.rateMultiplierBps / 100).toFixed(0)}% below card` : ""}</div></div>
 <ol class="steps">${steps.map((s, i) => `<li class="${s.done ? "done" : ""}"><b>${s.done ? "✓" : i + 1}</b><span>${s.text}</span></li>`).join("")}</ol>
 ${delivery}
 ${v.creatives.length ? `<div class="fine" style="margin-top:8px">Your creatives: ${v.creatives.slice(0, 6).map((x) => `<span class="chip c-${esc(x.status)}">${esc(x.status)}</span> ${esc(findFormat(x.format)?.label ?? (x.kind === "video" ? "Video" : "Image"))} ${x.width}×${x.height}`).join(" · ")}</div>` : ""}

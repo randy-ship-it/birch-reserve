@@ -3,8 +3,8 @@ import { CREATIVE_UPLOAD_JS, creativeFields } from "./creativeUploadJs";
 import { findFormat } from "./creativeSpec";
 import type { CreativeVariant } from "./store";
 import { AD_SLOTS, PLACEMENTS, placementLabel } from "./config";
-import { flightProgress, pacingState, type Campaign } from "./engine";
-import type { Creative, LedgerLine, MonthSummary, PayoutSettings, RoyaltyRow, Totals } from "./store";
+import { commissionEarnedMicros, flightProgress, pacingState, type Campaign } from "./engine";
+import type { RateLogLine, Creative, LedgerLine, MonthSummary, PayoutSettings, RoyaltyRow, Totals } from "./store";
 import { CHANNEL_DEFAULT_BPS, CHANNEL_LABEL, gatePassed, overrideFor, ratesAt, recipientsAt, workedExample, type ChannelRateRow, type Gate, type RateRow, type RecipientRow } from "./payoutSplit";
 import { esc, fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPct, isoDay, shell } from "./ui";
 import { activationUrl } from "../overhaul/adActivation";
@@ -27,6 +27,7 @@ export type AdminView = {
   campaigns: Array<{ c: Campaign; t: Totals }>;
   pending: Array<Creative & { brand: string; variants?: CreativeVariant[] }>;
   creativesByCampaign: Map<string, Creative[]>;
+  rateLog?: Map<string, RateLogLine[]>;
   slotTotals: Map<string, Totals>;
   ledger: LedgerLine[];
   royalties: RoyaltyRow[];
@@ -170,6 +171,58 @@ function hubServingHtml(v: AdminView): string {
 <h3>Hubs</h3><div class="tw"><table><thead><tr><th>Hub</th><th>Ads</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table></div></section>`;
 }
 
+const money2 = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** "Rate $52.50 CPM CAD (negotiated)" line under a campaign's placement, or "" when it bills at the starter rate. */
+function rateSummary(c: Campaign): string {
+  const bits: string[] = [];
+  if (c.negotiatedCpmCents) bits.push(`${money2(c.negotiatedCpmCents)} CPM`);
+  if (c.negotiatedCpcCents) bits.push(`${money2(c.negotiatedCpcCents)} CPC`);
+  const n = Object.keys(c.placementRates ?? {}).length;
+  if (n) bits.push(`${n} placement override${n === 1 ? "" : "s"}`);
+  return bits.length ? `<br><b>Negotiated ${esc(bits.join(" · "))} CAD</b>` : "";
+}
+
+/** Agency commission earned on delivered spend only (commission % × spend to date). Tracked, never paid automatically. */
+function commissionLine(c: Campaign): string {
+  if (!c.commissionBps) return "";
+  return `<div class="fine">Agency commission ${(c.commissionBps / 100).toFixed(2)}% · earned ${fmtMoney(commissionEarnedMicros(c), c.currency)} on delivered spend (tracked, not paid)</div>`;
+}
+
+const ratesPlacementKeys = PLACEMENTS;
+
+/** Agency commission earned across real (non-test) campaigns, per currency. Tracked only. */
+function commissionSummary(cs: Campaign[]): string {
+  const by = new Map<string, { earned: number; delivered: number; n: number }>();
+  for (const c of cs) {
+    if (!c.commissionBps || c.isTest) continue;
+    const a = by.get(c.currency) ?? { earned: 0, delivered: 0, n: 0 };
+    a.earned += commissionEarnedMicros(c); a.delivered += c.spentMicros; a.n += 1;
+    by.set(c.currency, a);
+  }
+  if (by.size === 0) return "";
+  return `<p class="fine"><b>Agency commission earned</b> (on delivered spend only, tracked, nothing paid automatically): ${[...by.entries()].map(([cur, a]) => `${fmtMoney(a.earned, cur)} on ${fmtMoney(a.delivered, cur)} delivered across ${a.n} campaign${a.n === 1 ? "" : "s"}`).join(" · ")}. <a href="/ads/admin/export/commission.csv">CSV</a></p>`;
+}
+
+function ratesForm(c: Campaign, log: RateLogLine[]): string {
+  const cad = c.currency === "cad";
+  const val = (cents: number | null | undefined) => (cents ? (cents / 100).toFixed(2) : "");
+  const per = ratesPlacementKeys.map((p) => {
+    const o = c.placementRates?.[p];
+    return `<label>${esc(placementLabel(p))}: CPM<input name="cpm_${p}" inputmode="decimal" value="${val(o?.cpmCents)}" placeholder="starter"></label><label>CPC<input name="cpc_${p}" inputmode="decimal" value="${val(o?.cpcCents)}" placeholder="starter"></label>`;
+  }).join("");
+  return `<details class="ed" style="margin-top:8px"><summary>Negotiated rate and agency commission</summary>
+<form class="f" data-post="/ads/admin/campaigns/${esc(c.id)}/rates" data-reload>
+${cad ? "" : `<p class="fine">This campaign is billed in USD, so it stays on the starter rates. Commission can still be tracked.</p>`}
+<p class="fine">Blank means the starter rate-card rate. Rates are CAD per 1,000 viewable impressions (CPM) or per click (CPC). A new rate applies to delivery from now on and never changes what has already been billed. A placement rate wins over the campaign rate.</p>
+<div class="row"><label>CPM, CAD (campaign)<input name="cpm" inputmode="decimal" value="${val(c.negotiatedCpmCents)}" placeholder="starter" ${cad ? "" : "disabled"}></label><label>CPC, CAD (campaign)<input name="cpc" inputmode="decimal" value="${val(c.negotiatedCpcCents)}" placeholder="starter" ${cad ? "" : "disabled"}></label><label>Agency commission %<input name="commissionPct" inputmode="decimal" value="${c.commissionBps ? (c.commissionBps / 100).toFixed(2) : ""}" placeholder="none"></label></div>
+${cad ? `<details class="ed"><summary>Per-placement overrides</summary><div class="row">${per}</div></details>` : ""}
+<label>Note (IO number or reason)<input name="note" maxlength="300"></label>
+<button class="ghost sm" type="submit">Save rate and commission</button>
+<p class="fine">Commission earned = commission % × spend to date, so unspent budget carries none. It is tracked here and in the CSV export only; nothing is paid automatically.</p></form>
+${log.length ? `<div class="fine" style="margin-top:6px"><b>Rate history</b><br>${log.slice(0, 8).map((l) => `${esc(fmtDateTime(l.at))} · ${esc(l.actor)}: ${esc(l.before)} → ${esc(l.after)}${l.note ? ` (${esc(l.note)})` : ""}`).join("<br>")}</div>` : ""}</details>`;
+}
+
 export function adminPage(v: AdminView, now = Date.now()): string {
   const live = v.campaigns.filter((x) => x.c.status === "active");
   const drafts = v.campaigns.filter((x) => x.c.status === "draft");
@@ -180,12 +233,13 @@ export function adminPage(v: AdminView, now = Date.now()): string {
     const crs = v.creativesByCampaign.get(c.id) ?? [];
     return `<tr><td><b>${esc(c.brand)}</b>${c.isTest ? ` <span class="chip c-test">Test</span>` : ""}${c.exclusive ? ` <span class="chip c-ahead">Excl.</span>` : ""}<div class="fine">${esc(c.accountEmail)}<br>${c.internal ? "Internal" : c.seller === "scale" ? "Scale direct" : "Birch"} · ${esc(c.orderKind ?? "manual")} · ${esc(c.id.slice(0, 8))}${c.referrer ? `<br>Referred by <b>${esc(c.referrer)}</b>${c.referrerQr ? ` (QR ${esc(c.referrerQr)})` : ""}${c.referrerSite === "scale" ? " · Scale mirror" : ""}` : ""}</div></td>
 <td><span class="chip c-${esc(c.status)}">${esc(c.status)}</span><br><span class="chip c-${esc(st)}" style="margin-top:4px">${esc(st.replace("_", " "))}</span></td>
-<td>${esc(placementLabel(c.primaryPlacement))}<div class="fine">${c.pricing.toUpperCase()}${c.allowSubstitute ? " · auto-move on" : ""}${c.rateMultiplierBps !== 10000 ? ` · ${c.rateMultiplierBps / 100}% of card` : ""}<br>${c.hubs.length ? esc(c.hubs.join(", ")) : "all live hubs"}</div></td>
-<td class="n">${fmtMoney(c.budgetMicros, c.currency)}<div class="fine">spent ${fmtMoney(c.spentMicros, c.currency)}</div><div class="bar" style="min-width:120px"><i style="width:${sp.toFixed(1)}%"></i>${c.flightStart ? `<em style="left:${fp.toFixed(1)}%"></em>` : ""}</div></td>
+<td>${esc(placementLabel(c.primaryPlacement))}<div class="fine">${c.pricing.toUpperCase()}${c.allowSubstitute ? " · auto-move on" : ""}${c.rateMultiplierBps !== 10000 ? ` · ${c.rateMultiplierBps / 100}% of card` : ""}${rateSummary(c)}<br>${c.hubs.length ? esc(c.hubs.join(", ")) : "all live hubs"}</div></td>
+<td class="n">${fmtMoney(c.budgetMicros, c.currency)}<div class="fine">spent ${fmtMoney(c.spentMicros, c.currency)}</div>${commissionLine(c)}<div class="bar" style="min-width:120px"><i style="width:${sp.toFixed(1)}%"></i>${c.flightStart ? `<em style="left:${fp.toFixed(1)}%"></em>` : ""}</div></td>
 <td class="fine">${fmtDate(c.flightStart)}<br>${fmtDate(c.flightEnd)}</td>
 <td class="n">${fmtInt(t.views)}<div class="fine">${fmtInt(t.clicks)} clk · ${fmtPct(t.clicks, t.views)}<br>${fmtInt(t.convs)} conv</div></td>
 <td class="fine">${crs.length ? crs.map((x) => `<span class="chip c-${esc(x.status)}">${esc(x.status)}</span>`).join(" ") : "none"}</td>
 <td style="min-width:120px"><details class="ed"><summary>Edit</summary><form class="f" data-post="/ads/admin/campaigns/${esc(c.id)}" data-reload>${campaignForm(c)}<button type="submit">Save</button></form>
+${ratesForm(c, v.rateLog?.get(c.id) ?? [])}
 <form class="f" data-post="/ads/admin/campaigns/${esc(c.id)}/budget" data-reload style="margin-top:8px"><div class="row"><label>Top up / adjust (±, ${c.currency.toUpperCase()})<input name="delta" type="number" step="0.01" required></label><label>Ledger note<input name="note" required maxlength="200" placeholder="IO #, top-up, refund"></label></div><button class="ghost sm" type="submit">Post to ledger</button></form>
 <form class="f" data-creative-upload="/ads/admin/creatives?campaign=${esc(c.id)}" data-variant-base="/ads/admin/creatives/" style="margin-top:8px">${creativeFields()}<label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" name="approve"> Approve now (stills; videos wait for the poster)</label><label style="display:flex;gap:6px;align-items:center;font-weight:500"><input type="checkbox" name="force"> Allow a size outside the specs</label><button class="ghost sm" type="submit">Upload</button><a class="fine" href="/ads/specs" target="_blank">Specs</a></form>
 <form data-post="/ads/admin/campaigns/${esc(c.id)}/login-link" style="margin-top:8px"><button class="ghost sm" type="submit">Copy customer dashboard link</button><pre data-out style="display:none;white-space:pre-wrap;word-break:break-all"></pre></form>
@@ -232,7 +286,7 @@ ${v.siteHtml ?? ""}<section id="overview" class="ck-kpis"><div class="grid k"><d
 <div class="card kpi"><span>Clicks · 24h</span><b>${fmtInt(v.day.clicks)}</b><small>CTR ${fmtPct(v.day.clicks, v.day.views)}</small></div>
 <div class="card kpi"><span>Conversions · 24h</span><b>${fmtInt(v.day.convs)}</b><small>pixel + postback</small></div></div></section>
 ${v.glanceHtml ?? ""}${v.businessHtml ?? ""}
-<section id="campaigns"><h2>Campaigns</h2><p class="fine">Paid checkouts open a draft automatically. To go live: approve a creative, set the flight (after the IO is signed), set the landing URL, then set status Active. Pacing is even across the flight, charged at each slot's card rate, and never past budget.</p>
+<section id="campaigns"><h2>Campaigns</h2><p class="fine">Paid checkouts open a draft automatically. To go live: approve a creative, set the flight (after the IO is signed), set the landing URL, then set status Active. Pacing is even across the flight, charged at each slot's card rate unless a negotiated rate is set on the campaign, and never past budget.</p>${commissionSummary(v.campaigns.map((x) => x.c))}
 <div class="tw"><table><thead><tr><th>Campaign</th><th>Status</th><th>Placement</th><th class="n">Budget</th><th>Flight</th><th class="n">Delivery</th><th>Creatives</th><th></th></tr></thead><tbody>${rows.join("") || `<tr><td colspan="8" class="muted">No campaigns yet.</td></tr>`}</tbody></table></div>
 <details class="ed"><summary>Customer dashboard link</summary><form data-post="/ads/admin/account-link" class="f"><div class="row"><label>Customer dashboard link by email (promo-only buyers)<input name="email" type="email" required></label></div><button class="ghost sm" type="submit">Copy dashboard link</button><pre data-out style="display:none;white-space:pre-wrap;word-break:break-all"></pre></form></details>
 <details class="ed"><summary>New campaign (manual or from an IO)</summary><form class="f" data-post="/ads/admin/campaigns" data-reload>${campaignForm(null)}<button type="submit">Create draft</button></form></details></section>

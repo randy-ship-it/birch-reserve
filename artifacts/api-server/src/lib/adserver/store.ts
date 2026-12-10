@@ -7,6 +7,7 @@ import { AD_DEFAULTS, AD_SLOTS, findSlot, setContractHubs, type ContractHub, typ
 import type { Campaign, CampaignStatus, Pricing } from "./engine";
 import { channelOf, dueDate, gatePassed, overrideLabel, ratesAt, splitCharges, splitReferralOrders, type Channel, type ChannelRateRow, type ChargeLine, type Gate, type MonthAgg, type RateRow, type RecipientRow, type Tier } from "./payoutSplit";
 import { listReferralOrders, toLine } from "./referrals";
+import { describeRates, normalizePlacementRates, type RatesInput } from "./rateInput";
 
 export type Queryable = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> };
 
@@ -100,6 +101,15 @@ const DDL = (s: string) => [
     status text NOT NULL DEFAULT 'live', is_test boolean NOT NULL DEFAULT false, created_by text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`,
   `ALTER TABLE ${s}.ad_campaigns ADD COLUMN IF NOT EXISTS seller text NOT NULL DEFAULT 'birch'`,
   `ALTER TABLE ${s}.ad_campaigns ADD COLUMN IF NOT EXISTS internal boolean NOT NULL DEFAULT false`,
+  // Negotiated rates (CAD cents) and agency commission (bps). All NULL = starter rate card, no commission: existing campaigns bill exactly as before.
+  `ALTER TABLE ${s}.ad_campaigns ADD COLUMN IF NOT EXISTS negotiated_cpm_cents integer`,
+  `ALTER TABLE ${s}.ad_campaigns ADD COLUMN IF NOT EXISTS negotiated_cpc_cents integer`,
+  `ALTER TABLE ${s}.ad_campaigns ADD COLUMN IF NOT EXISTS placement_rates jsonb`,
+  `ALTER TABLE ${s}.ad_campaigns ADD COLUMN IF NOT EXISTS commission_bps integer`,
+  // Who changed a campaign's negotiated rates or commission, and when. A change applies to delivery from then on only.
+  `CREATE TABLE IF NOT EXISTS ${s}.ad_rate_log (
+    id bigserial PRIMARY KEY, campaign_id uuid NOT NULL, at timestamptz NOT NULL DEFAULT now(), actor text NOT NULL, note text, before jsonb, after jsonb)`,
+  `CREATE INDEX IF NOT EXISTS ad_rate_log_campaign ON ${s}.ad_rate_log (campaign_id, at)`,
   // Per-hub ad serving switch (default OFF). Only Randy or Jon turn it on; every change is a new row (history) + audit line.
   `CREATE TABLE IF NOT EXISTS ${s}.ad_hub_serving (id bigserial PRIMARY KEY, hub text NOT NULL, enabled boolean NOT NULL, approved_by text NOT NULL, actor text NOT NULL, note text, at timestamptz NOT NULL DEFAULT now())`,
   // Channel is stamped on each charge when it is charged, so editing a campaign's seller / internal flag later never rewrites past lines. NULL (older lines) = brokerage.
@@ -206,6 +216,8 @@ function toCampaign(r: Record<string, unknown>): Campaign {
     status: String(r.status) as CampaignStatus, clickUrl: (r.click_url as string) ?? null, freqCapPerDay: num(r.freq_cap_per_day),
     clickWindowDays: num(r.click_window_days), viewWindowDays: num(r.view_window_days), exclusive: Boolean(r.exclusive),
     isTest: Boolean(r.is_test), notes: (r.notes as string) ?? null, createdAt: new Date(String(r.created_at)),
+    negotiatedCpmCents: r.negotiated_cpm_cents == null ? null : num(r.negotiated_cpm_cents), negotiatedCpcCents: r.negotiated_cpc_cents == null ? null : num(r.negotiated_cpc_cents),
+    placementRates: normalizePlacementRates(r.placement_rates), commissionBps: r.commission_bps == null ? null : num(r.commission_bps),
   };
 }
 
@@ -293,6 +305,47 @@ export async function updateCampaign(id: string, patch: CampaignPatch, actor: st
   const { rows } = await p.query(`UPDATE ${S()}.ad_campaigns SET ${sets.join(", ")}, updated_at = now() WHERE id = $${params.length} RETURNING *`, params);
   await audit(actor, "campaign.update", id, JSON.stringify(patch));
   return rows[0] ? toCampaign(rows[0]) : null;
+}
+
+export type RateLogLine = { id: number; campaignId: string; at: Date; actor: string; note: string | null; before: string; after: string };
+
+const ratesOf = (c: Campaign): RatesInput => ({ negotiatedCpmCents: c.negotiatedCpmCents ?? null, negotiatedCpcCents: c.negotiatedCpcCents ?? null, placementRates: c.placementRates ?? null, commissionBps: c.commissionBps ?? null });
+
+/**
+ * Set a campaign's negotiated rates and agency commission (the whole set; null clears). Applies to delivery from now on:
+ * nothing already charged is touched, because every charge stores its own cost when it is billed. Logged with who and when.
+ */
+export async function setRates(id: string, input: RatesInput, actor: string, note?: string | null): Promise<{ campaign: Campaign; changed: boolean } | null> {
+  const r: RatesInput = { ...input, placementRates: normalizePlacementRates(input.placementRates) };
+  const before = await getCampaign(id);
+  if (!before) return null;
+  const was = ratesOf(before);
+  if (JSON.stringify(was) === JSON.stringify(r)) return { campaign: before, changed: false };
+  const p = await db();
+  const { rows } = await p.query(
+    `UPDATE ${S()}.ad_campaigns SET negotiated_cpm_cents = $2, negotiated_cpc_cents = $3, placement_rates = $4::jsonb, commission_bps = $5, updated_at = now() WHERE id = $1 RETURNING *`,
+    [id, r.negotiatedCpmCents, r.negotiatedCpcCents, r.placementRates ? JSON.stringify(r.placementRates) : null, r.commissionBps],
+  );
+  if (!rows[0]) return null;
+  await p.query(`INSERT INTO ${S()}.ad_rate_log (campaign_id, actor, note, before, after) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb)`, [id, actor, note?.slice(0, 300) ?? null, JSON.stringify(was), JSON.stringify(r)]);
+  await audit(actor, "campaign.rates", id, `${describeRates(was)} → ${describeRates(r)}${note ? ` (${note})` : ""}`);
+  return { campaign: toCampaign(rows[0]), changed: true };
+}
+
+export async function listRateLog(campaignIds: string[], limit = 400): Promise<Map<string, RateLogLine[]>> {
+  const out = new Map<string, RateLogLine[]>();
+  if (campaignIds.length === 0) return out;
+  const p = await db();
+  const { rows } = await p.query(`SELECT id, campaign_id, at, actor, note, before, after FROM ${S()}.ad_rate_log WHERE campaign_id = ANY($1::uuid[]) ORDER BY at DESC, id DESC LIMIT ${Math.max(1, Math.min(2000, limit))}`, [campaignIds]);
+  const parse = (v: unknown): RatesInput => {
+    const o = (typeof v === "string" ? JSON.parse(v) : v ?? {}) as Partial<RatesInput>;
+    return { negotiatedCpmCents: o.negotiatedCpmCents ?? null, negotiatedCpcCents: o.negotiatedCpcCents ?? null, placementRates: normalizePlacementRates(o.placementRates), commissionBps: o.commissionBps ?? null };
+  };
+  for (const r of rows) {
+    const line: RateLogLine = { id: num(r.id), campaignId: String(r.campaign_id), at: new Date(String(r.at)), actor: String(r.actor), note: (r.note as string) ?? null, before: describeRates(parse(r.before)), after: describeRates(parse(r.after)) };
+    out.set(line.campaignId, [...(out.get(line.campaignId) ?? []), line]);
+  }
+  return out;
 }
 
 /** Top up / adjust credit with a ledger line. Budget can never drop below what is already spent. */
