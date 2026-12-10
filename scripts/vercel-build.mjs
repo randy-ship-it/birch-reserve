@@ -255,6 +255,10 @@ const routes = [
   { src: "^/reel/?$", dest: "/reel/index.html", check: true },
   // Unlisted build spec for the brand onboarding form (static, noindex via meta + header, not linked anywhere).
   { src: "^/dev/brand-onboarding/?$", dest: "/dev/brand-onboarding/index.html", headers: { "X-Robots-Tag": "noindex, nofollow, noarchive", "Cache-Control": "public, max-age=0, must-revalidate" }, check: true },
+  // Unlisted pilot buy share page (static, Randy Dec 10 2026): example PDFs under /pilot/. Not in the nav or sitemap;
+  // noindex via meta on the page and X-Robots-Tag on the page and every file under /pilot/.
+  { src: "^/pilot(?:/.*)?$", headers: { "X-Robots-Tag": "noindex, nofollow, noarchive" }, continue: true },
+  { src: "^/pilot/?$", dest: "/pilot/index.html", headers: { "Cache-Control": "public, max-age=0, must-revalidate" }, check: true },
   { handle: "filesystem" },
   ...API_PATHS.map((src) => ({ src, dest: "/api" })),
   ...SPA_INDEX_PATHS.map((src) => ({ src, dest: "/index.html" })),
