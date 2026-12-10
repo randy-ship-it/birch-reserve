@@ -53,9 +53,9 @@ test("Nov 24 PM: /agencies is the published rate-card model (standard 15% agency
   const ui = read("../clinichub-media/src/components/br/agency-showcase.tsx");
   assert.match(page, /<AgencyRateCardModel \/>/);
   assert.match(page, /<AgencyDiscountExample \/>/);
-  assert.match(page, /We do not undercut an agency/);
-  assert.match(page, /set their own resale price/);
-  assert.match(page, /handle their own client disclosure/);
+  // Dec 10 2026 redesign: the hero strip states the resale and no-undercut promise; the rate-card model fold carries the rest.
+  assert.match(page, /we do not undercut an agency/i);
+  assert.match(page, /You set your own resale price/);
   assert.doesNotMatch(page, /10–25%|paid in cash to the agency of record|keep 10% of spend|GTM bot|go-to-market sales motions/);
   assert.doesNotMatch(page + ui, /book a call|schedule a call|talk to (the founder|randy)|chat with randy/i);
   assert.doesNotMatch(page, /Clairvoyant|\bAlign\b|MedVibe|Kalaya/);
@@ -128,8 +128,10 @@ test("/agencies (Nov 16 2026, rebuilt Nov 24): fast lock path, brokers folded in
   // No invented deadlines, countdowns or seat counts.
   assert.doesNotMatch(page, /\d+ (seats?|spots?|placements?) (left|remaining|open)/i);
   assert.doesNotMatch(page, /only \d+ left|countdown|ends (today|tonight)|Dec(ember)? 31/i);
-  // USD only until the CAD checkout is tested (Randy, Nov 16 2026).
-  assert.doesNotMatch(page, /(?<!\$(?:190|490) )\bCAD\b|t\.cad/);
+  // v3 pricing (Dec 2026): card buys are $190 / $490 CAD, blocks are quoted from $25K CAD; the retired tiers stay off the page.
+  assert.doesNotMatch(page, /\$1,900|\$1,?000|\$5K–\$50K|\$10K|\$10,000 (test|block)/i);
+  assert.match(page, /\/buycalc\?sku=hold-190#reserve/);
+  assert.match(page, /RESERVE_HREF/);
   // Reuses the shared spec sheet, IO steps and payout table (folded).
   for (const c of ["<InventorySpec />", "<IoProcess />", "<AgencyDiscountExample />"]) assert.ok(page.includes(c), c);
 });
@@ -263,7 +265,8 @@ test("Nov 24 PM (Randy t543u): /agencies is one canister, three tiers, Randy's e
   assert.ok(!TRACK_RECORD.cards.some((c) => c.key === "partner-launch"));
   for (const c of ["<InventoryCanister compact />", "<ListPriceLine />", "<BuyerValueCompare />", "<AgencyRateCardModel />", "<AgencyDiscountExample />", "<ExclusivePerks />"]) assert.ok(page.includes(c), c);
   // Canister is the hero visual, still before the rate card, so the tank explains the three buyer types at the top.
-  assert.ok(page.indexOf("agency-hero-canister") > page.indexOf("<H1>"));
+  // Dec 10 2026: the hero leads with the agency offer panel; the canister keeps its place just above the rate-card model.
+  assert.ok(page.indexOf("agency-hero-offer") > page.indexOf("<H1>"));
   assert.ok(page.indexOf('data-testid="agency-hero-canister"') < page.indexOf("<PulseCheckCard"));
   assert.ok(page.indexOf("<InventoryCanister") < page.indexOf("<AgencyRateCardModel"));
   assert.doesNotMatch(page, /<AgencyTierCards /);
@@ -276,10 +279,10 @@ test("Nov 24 PM (Randy t543u): /agencies is one canister, three tiers, Randy's e
   assert.equal((ui.match(/<ListPriceLine \/>/g) ?? []).length, 1);
   assert.ok(!EXCLUSIVE_PARTNER_PERKS.some((p) => /bot chats/.test(p)));
   assert.doesNotMatch(ui, /19 days|ready to sign|21 days|virtual care partner/i);
-  // One primary hero CTA, defined once and shown twice (desktop under the lede; mobile after the pulse card).
-  const hero = page.slice(page.indexOf("<H1>"), page.indexOf('id="model"'));
-  assert.equal((hero.match(/<HeroCtas /g) ?? []).length, 2);
-  assert.equal((page.match(/<Cta href="#talk"/g) ?? []).length, 1);
+  // One primary hero CTA group under the lede (Dec 10 2026 redesign), plus the quote CTA on the block card.
+  const hero = page.slice(page.indexOf("<H1>"), page.indexOf('id="where"'));
+  assert.equal((hero.match(/<HeroCtas /g) ?? []).length, 1);
+  assert.equal((page.match(/<Cta href="#talk"/g) ?? []).length, 2);
   assert.match(page, /<InventoryCanister compact \/>/);
   assert.match(page, /data-testid="agency-hero-canister"/);
   assert.doesNotMatch(page, /agency-hero-canister"[^>]*(md:hidden|hidden md:)/);

@@ -122,6 +122,7 @@ export default function SampleIo() {
         <a href="/intake?ref=sample_io_agency_block" className="inline-flex h-11 items-center rounded-full bg-[#0b1f3a] px-5 text-sm font-bold text-white hover:bg-lime-300 hover:text-[#0b1f3a]" data-testid="sample-io-request">Request access →</a>
         <a href="/examples/Birch-Reserve-Sample-Buy-IO-and-Media-Plan-EXAMPLE.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-pdf">Sample IO and media plan (PDF, example)</a>
         <a href="/examples/Birch-Reserve-Placement-Menu-EXAMPLE.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-menu-pdf">Placement menu (PDF, example)</a>
+        <a href="/examples/Birch-Reserve-Campaign-Report-EXAMPLE-v3.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-report-pdf">Example campaign report (PDF)</a>
       </div>
 
       <aside className="mt-10 rounded-xl border border-[#0b1f3a]/15 bg-[#0b1f3a]/[0.03] p-4 text-[13px] text-foreground/75" data-testid="sample-io-self-serve">
