@@ -52,7 +52,7 @@ const KEY_URLS: [string, string, string][] = [
   ["/rates", "Rates", ""],
   ["/buycalc", "Pay online (Stripe-hosted): $190 look or $490 category placement", ""],
   ["/intake", "Start intake for a brand, incl. quoted agency blocks", ""],
-  ["/agencies", "Agencies: insertion order and invoice", ""],
+  ["/agencies", "Agencies: 15% commission, $190 look, quoted blocks from $25K CAD, example report and IO to download", ""],
   ["/audiences", "Audience insights", ""],
   ["/media-kit", "Media kit", ""],
   ["/blog", "Blog: ads and distribution playbooks", ""],

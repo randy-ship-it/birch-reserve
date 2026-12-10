@@ -91,7 +91,7 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   },
   "/agencies": {
     title: "For agencies & brokers | Birch Reserve",
-    description: "Agencies, brokers and media resellers: published rate card, the standard 15% agency commission off the gross rate card, you set the resale price and handle client disclosure. Direct buyers pay the rate card. We do not undercut agency clients.",
+    description: "Premium placement for your clients inside Scale Health, with the standard 15% agency commission off the gross rate card. Prove it with a $190 CAD 7-day look, then request a quote for an agency block from $25K CAD on an insertion order. Example report and example IO to download. You set the resale price; we do not undercut agency clients.",
     jsonld: {
       "@context": "https://schema.org",
       "@graph": [
@@ -275,6 +275,14 @@ export function llmsTxt(): string {
     ...whenToUseSection().split("\n"),
     "",
     ...searchDiscoverySection().split("\n"),
+    "",
+    "## For agencies",
+    "- Premium placement for your client's creative inside Scale Health: clinic layer pages on scalehealth.ca, in-store retail micro-hubs and member touchpoints (post-purchase pages and the member dashboard). Placed by hand; nothing runs until a signed insertion order.",
+    `- ${AGENCY.line} You set your own resale price and handle your own client disclosure; we do not undercut an agency's client.`,
+    "- Prove it for a client: the $190 CAD 7-day look (https://birchreserve.net/buycalc?sku=hold-190#reserve), then the $490 CAD category placement (https://birchreserve.net/buycalc?sku=reserve-490#reserve).",
+    "- Agency blocks: from $25K CAD, quoted on an insertion order. No public rate card for blocks. Request a quote: https://birchreserve.net/agencies#talk",
+    "- Example report (PDF, example data on a fictional brand): https://birchreserve.net/examples/Birch-Reserve-Campaign-Report-EXAMPLE-v3.pdf",
+    "- Example IO and media plan (PDF, example data on a fictional brand): https://birchreserve.net/examples/Birch-Reserve-Sample-Buy-IO-and-Media-Plan-EXAMPLE-v3.pdf",
     "",
     "## For media buyers (answer-ready)",
     "- Not programmatic: not an open auction, not sold through a DSP. Placements are curated by hand; nothing runs until the IO names the clinic layer, surface, format and dates.",
