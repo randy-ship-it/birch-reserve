@@ -1,6 +1,6 @@
 /**
  * Sample insertion order (v3 example set, Randy Dec 4 2026 "publish v3"; source: launch/case-studies/v3).
- * Agency partnership trim: committed blocks of $25,000 / $50,000 / $100,000 CAD on an insertion order. The worked
+ * Agency partnership trim: quoted pilots of $10,000 / $25,000 / $50,000 CAD on an insertion order (BR-99, Dec 11 2026). The worked
  * example is a $50,000 block for a fictional brand. Every figure on this page is an example, labelled as such.
  * Self-serve ($190 look, $490 category placement) appears only in the footnote panel.
  */
@@ -20,9 +20,9 @@ const SUMMARY: ReadonlyArray<[string, string]> = [
 ];
 
 const LADDER = [
-  { n: "01", size: "$25,000", name: "First enterprise block", line: "A committed block across clinic layers, typically one or two categories, on an insertion order." },
-  { n: "02", size: "$50,000", name: "This example", line: "Two categories, four clinic layers, four markets, 12 weeks.", on: true },
-  { n: "03", size: "$100,000", name: "A larger block", line: "The same format, with more weight, a longer flight, or more clinic layers, set on the insertion order." },
+  { n: "01", size: "$10,000", name: "Starter pilot", line: "One or two placement types on one or two clinic layers, 4 weeks, on an insertion order." },
+  { n: "02", size: "$25,000", name: "Core pilot", line: "Two or three placement types across up to four clinic layers, 8 weeks." },
+  { n: "03", size: "$50,000", name: "This example", line: "Two categories, four clinic layers, four markets, 12 weeks.", on: true },
 ] as const;
 
 const LINES: ReadonlyArray<[string, string, string, string, string]> = [
@@ -52,7 +52,7 @@ export default function SampleIo() {
       <h1 className="mt-4 font-display text-4xl leading-tight md:text-5xl">A $50,000 block, planned end to end.</h1>
       <p className="mt-4 max-w-2xl text-[15px] text-foreground/75">
         An example insertion order and media plan for an agency placing an enterprise block inside Scale Health clinic layers through Birch Reserve.
-        Agency partnerships are committed blocks of $25,000, $50,000 or $100,000 CAD. This example is the $50,000 block, for a fictional brand.
+        Agency pilots are quoted at $10,000, $25,000 or $50,000 CAD, with 15% agency commission included and larger blocks by quote. This example is the $50,000 pilot, for a fictional brand.
         It is not a flight, a receipt or a record of delivered media.
       </p>
 
@@ -120,13 +120,14 @@ export default function SampleIo() {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <a href="/intake?ref=sample_io_agency_block" className="inline-flex h-11 items-center rounded-full bg-[#0b1f3a] px-5 text-sm font-bold text-white hover:bg-lime-300 hover:text-[#0b1f3a]" data-testid="sample-io-request">Request access →</a>
-        <a href="/examples/Birch-Reserve-Sample-Buy-IO-and-Media-Plan-EXAMPLE.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-pdf">Sample IO and media plan (PDF, example)</a>
+        <a href="/pilot/birch-reserve-sample-io-media-plan.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-pdf">Sample IO and media plan (PDF, example data)</a>
         <a href="/examples/Birch-Reserve-Placement-Menu-EXAMPLE.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-menu-pdf">Placement menu (PDF, example)</a>
-        <a href="/examples/Birch-Reserve-Campaign-Report-EXAMPLE-v3.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-report-pdf">Example campaign report (PDF)</a>
+        <a href="/pilot/birch-reserve-sample-campaign-report.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-report-pdf">Example campaign report (PDF, example data)</a>
+        <a href="/pilot/birch-reserve-pilot-buy-25k.pdf" className="text-[13px] font-semibold underline underline-offset-4" data-testid="sample-io-pilot-pdf">Example $25K CAD agency pilot (PDF)</a>
       </div>
 
       <aside className="mt-10 rounded-xl border border-[#0b1f3a]/15 bg-[#0b1f3a]/[0.03] p-4 text-[13px] text-foreground/75" data-testid="sample-io-self-serve">
-        <p><span className="font-semibold text-[#0b1f3a]">Two trims.</span> This page is the agency partnership trim: relationship-based blocks of $25,000, $50,000 or $100,000 CAD, placed on an insertion order, with agency commission.
+        <p><span className="font-semibold text-[#0b1f3a]">Two trims.</span> This page is the agency partnership trim: quoted pilots of $10,000, $25,000 or $50,000 CAD, placed on an insertion order, with agency commission included.
           A separate self-serve trim is paid by card, for brands spending under $1,000: the 7-day look ($190 CAD) and the category placement ($490 CAD). It is not the path shown here.</p>
       </aside>
 
