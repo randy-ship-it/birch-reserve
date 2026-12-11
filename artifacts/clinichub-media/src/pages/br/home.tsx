@@ -52,7 +52,7 @@ const FAQ = [
   { q: "Are the audience numbers measured?", a: "Not yet. Audience and view figures on this site are modelled estimates from listed partners, not measured delivery. We don't publish a measured network views figure (the 2027 inventory figure is a modelled estimate); your insertion order sizes views against live clinic layer supply. Reporting on your campaign is measured with UTM links and promo codes." },
   { q: "Can a local business or studio buy?", a: "Yes. Start with the same $190 CAD 7-day look or $490 CAD category placement. A share of clinic layer display near your postal code is a premium option, by inquiry." },
   { q: "How does my business become a clinic layer?", a: `Studios and retailers activate a clinic layer on ScaleHealth.ca, the platform that hosts the clinic layers (scalehealth.ca/clinichubs), and earn cash or ad credit once they activate their audience (email, text, a link on their site, at checkout, social). It is paid ${PUBLISHER_INCENTIVE.paidDaysAfterFirstTransaction} days after we see real traffic or transactions; self-purchases are excluded. Brands with a recovery audience can apply for a co-branded clinic layer.` },
-  { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also request a quoted agency block (from $25K) and get UTM and promo-code reporting per clinic layer and surface.` },
+  { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also request a quoted pilot ($10K, $25K or $50K CAD) at a negotiated CPM or CPC, with commission earned on delivered spend only, and get reporting per clinic layer and surface.` },
 ];
 
 const TILES = [
@@ -148,11 +148,17 @@ export default function BrHome() {
               <h1 className="mt-3 font-display text-[2.6rem] leading-[1.0] tracking-[-0.01em] text-[#0b1f3a] md:text-[4.25rem]">Pick a placement.<span className="block text-[#0b1f3a]/45">Order it here.</span></h1>
             </div>
             <div className="md:pb-2">
-              <p className="max-w-[26rem] text-[15px] leading-relaxed text-foreground/70 md:text-base" data-testid="home-desk-sub">Premium placements inside private clinic layers: after checkout, on a plan or at a booking. Not in a feed.</p>
+              <p className="max-w-[26rem] text-[15px] leading-relaxed text-foreground/70 md:text-base" data-testid="home-desk-sub">Display ads inside the private health and wellness pages brands and clinics give their customers, right after they buy or book. Not in a feed.</p>
               <p className="mt-3 text-[12px] font-semibold uppercase tracking-[0.18em] text-foreground/50" data-testid="home-desk-currency">{pricesInLabel(currency)}</p>
             </div>
           </div>
           <div className="mt-6 md:mt-10"><OrderDesk /><OrderAfter /></div>
+          {/* BR-99 (Randy t690u): what a skeptical buyer can check, stated once. Each line is something the ad system does today. */}
+          <ul className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-[#0b1f3a]/10 pt-4 text-[12px] text-foreground/60 md:flex md:flex-wrap md:gap-x-8" data-testid="home-desk-proof">
+            {["Served by our own ad server", "Impressions and clicks by placement", "Negotiated CPM or CPC on IOs", "Nothing runs before you approve"].map((t) => (
+              <li key={t} className="flex items-center gap-2"><span className="size-1.5 shrink-0 rounded-full bg-lime-400" aria-hidden />{t}</li>
+            ))}
+          </ul>
           <div className="mt-5 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <BuyCta placement="hero_home" className="mt-0" onClick={() => trackAttn("hero_cta.buy")} />
             <p className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-foreground/60" data-testid="home-hero-agencies">
@@ -163,10 +169,10 @@ export default function BrHome() {
           <details className="group mt-5 border-t border-[#0b1f3a]/10" data-testid="home-desk-blocks">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 pt-2 text-[13px] font-semibold text-[#0b1f3a] [&::-webkit-details-marker]:hidden">Bigger plans and agencies<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
             <div className="grid gap-4 pb-2 pt-2 md:grid-cols-2">
-              <p className="text-[14px] leading-relaxed text-foreground/70">Premium blocks run from $25,000 to $1.5M {code}, by inquiry or offer. Nothing runs until an insertion order names the clinic layer.</p>
+              <p className="text-[14px] leading-relaxed text-foreground/70">Agency pilots run $10K, $25K or $50K CAD, with flexible spend-down. Larger blocks, up to $1.5M {code}, are quoted. Nothing runs until an insertion order names the clinic layer.</p>
               {/* Agencies get their own door (Randy, Nov 24 2026 12:57 PM ET, t543u). */}
               <a href="/agencies?ref=home_strip" data-testid="home-strip-agencies" onClick={() => trackAttn("strip.agencies")} className="group/a block text-[14px] leading-relaxed text-foreground/70">
-                <span className="font-semibold text-[#0b1f3a]">For agencies &amp; brokers:</span> a standard 15% agency commission off the gross rate card. You set the resale price. We do not undercut your clients. <span className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover/a:decoration-[#0b1f3a]">See agency terms →</span>
+                <span className="font-semibold text-[#0b1f3a]">For agencies &amp; brokers:</span> a standard 15% agency commission off the gross rate card, included in the total and earned on delivered spend only. You set the resale price. We do not undercut your clients. <span className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover/a:decoration-[#0b1f3a]">See agency terms →</span>
               </a>
             </div>
           </details>
@@ -191,7 +197,7 @@ export default function BrHome() {
       {/* 2. What you're buying (Randy, voice, Nov 23 2026 2:37 PM ET): the inventory, plain and visual, for a cold advertiser. */}
       <section className="container mx-auto max-w-5xl px-4 pb-10 pt-2" data-testid="home-stats">
         <WhatYoureBuying testId="home-what-youre-buying" />
-        <div className="mt-12 border-t border-[#0b1f3a] pt-6"><Tam2027 compact testId="home-tam-2027" /><details className="group mt-3 rounded-xl border border-[#0b1f3a]/10" data-testid="home-alerts-expand"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#0b1f3a] [&::-webkit-details-marker]:hidden">Get launch alerts for your category<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary><div className="border-t border-[#0b1f3a]/10 p-3"><HubAlerts compact where="home" pagePath="/" /></div></details></div>
+        <div className="mt-8"><details className="group mt-3 rounded-xl border border-[#0b1f3a]/10" data-testid="home-alerts-expand"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-[#0b1f3a] [&::-webkit-details-marker]:hidden">Get launch alerts for your category<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary><div className="border-t border-[#0b1f3a]/10 p-3"><HubAlerts compact where="home" pagePath="/" /></div></details></div>
         <p className="mt-2 text-[12px] text-foreground/60" data-testid="home-stats-label">{MODELLED_FOOTER}</p>
       </section>
 
@@ -214,6 +220,11 @@ export default function BrHome() {
             <h2 className="font-display text-3xl text-[#0b1f3a] md:text-4xl">The details</h2>
             <MediaKitPdfLink variant="line" testId="home-media-kit-pdf" />
           </div>
+
+          {/* BR-99: the modelled 2027 inventory estimate moved here from the main flow, so the first scroll shows only what is live. */}
+          <Expand title="Modelled 2027 inventory" sub="An estimate, not a delivery promise" testId="home-tam-expand">
+            <div><Tam2027 compact testId="home-tam-2027" /></div>
+          </Expand>
 
           <Expand title="Example report and expected ranges" sub="What a flight report shows. Estimates, not guarantees" testId="home-reports">
             <div className="space-y-4"><FlightReportExample where="home" /><PerformanceRanges where="home" /></div>

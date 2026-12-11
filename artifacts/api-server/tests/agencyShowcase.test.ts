@@ -129,7 +129,13 @@ test("/agencies (Nov 16 2026, rebuilt Nov 24): fast lock path, brokers folded in
   assert.doesNotMatch(page, /\d+ (seats?|spots?|placements?) (left|remaining|open)/i);
   assert.doesNotMatch(page, /only \d+ left|countdown|ends (today|tonight)|Dec(ember)? 31/i);
   // v3 pricing (Dec 2026): card buys are $190 / $490 CAD, blocks are quoted from $25K CAD; the retired tiers stay off the page.
-  assert.doesNotMatch(page, /\$1,900|\$1,?000|\$5K–\$50K|\$10K|\$10,000 (test|block)/i);
+  // Dec 11 2026 (BR-99): Randy's agency pilot ladder ($10K / $25K / $50K CAD, Dec 10 calls) replaces the retired $10K block ban.
+  assert.doesNotMatch(page, /\$1,900|\$1,?000|\$5K–\$50K|\$10,000 (test|block)/i);
+  assert.match(page, /\$10K[^]*\$25K[^]*\$50K/);
+  assert.match(page, /\/pilot\/birch-reserve-pilot-buy-25k\.pdf/);
+  assert.match(page, /included in the total/i);
+  assert.match(page, /delivered spend only/i);
+  assert.doesNotMatch(page, /Birch-Reserve-.*-v3\.pdf|No public rate card/);
   assert.match(page, /\/buycalc\?sku=hold-190#reserve/);
   assert.match(page, /RESERVE_HREF/);
   // Reuses the shared spec sheet, IO steps and payout table (folded).
