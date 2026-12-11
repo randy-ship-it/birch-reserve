@@ -129,9 +129,15 @@ test("/agencies (Nov 16 2026, rebuilt Nov 24): fast lock path, brokers folded in
   assert.doesNotMatch(page, /\d+ (seats?|spots?|placements?) (left|remaining|open)/i);
   assert.doesNotMatch(page, /only \d+ left|countdown|ends (today|tonight)|Dec(ember)? 31/i);
   // v3 pricing (Dec 2026): card buys are $190 / $490 CAD, blocks are quoted from $25K CAD; the retired tiers stay off the page.
-  // Dec 11 2026 (BR-99): Randy's agency pilot ladder ($10K / $25K / $50K CAD, Dec 10 calls) replaces the retired $10K block ban.
-  assert.doesNotMatch(page, /\$1,900|\$1,?000|\$5K–\$50K|\$10,000 (test|block)/i);
-  assert.match(page, /\$10K[^]*\$25K[^]*\$50K/);
+  // Dec 11 2026 PM (Randy, voice: "Minimum blocks ... 25K"): agency blocks start at a $25K CAD minimum; no $10K block on /agencies.
+  assert.doesNotMatch(page, /\$1,900|\$1,?000|\$5K–\$50K|\$10K|\$10,000 (test|block)/i);
+  assert.match(page, /\$25K[^]*\$50K[^]*\$100K\+/);
+  assert.match(page, /Agency blocks, minimum \$25K/);
+  assert.match(page, /"\$25K CAD minimum block", "\$50K CAD block", "\$100K\+ \/ multi-brand block"/);
+  assert.match(page, /\/pilot\/birch-reserve-pilot-buy-50k\.pdf/);
+  const homeDesk = read("../clinichub-media/src/components/br/order-desk.tsx") + read("../clinichub-media/src/pages/br/home.tsx");
+  assert.match(homeDesk, /From \$25K CAD minimum/);
+  assert.doesNotMatch(homeDesk, /\$10K/);
   assert.match(page, /\/pilot\/birch-reserve-pilot-buy-25k\.pdf/);
   assert.match(page, /included in the total/i);
   assert.match(page, /delivered spend only/i);

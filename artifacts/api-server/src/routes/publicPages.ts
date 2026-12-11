@@ -179,7 +179,7 @@ const SAMPLE_IO_HTML = documentPage(
   "Example insertion order and media plan for a $50,000 CAD agency block. Every figure is an example.",
   `<p class="fine">Sample buy · agency partnership · EXAMPLE · illustrative data only</p>
 <h1>A $50,000 block, planned end to end.</h1>
-<p>An example insertion order and media plan for an agency placing an enterprise block inside Scale Health clinic layers through Birch Reserve. Agency pilots are quoted at $10,000, $25,000 or $50,000 CAD, with 15% agency commission included and larger blocks by quote. This example is the $50,000 pilot, for a fictional brand. It is not a flight, a receipt or a record of delivered media.</p>
+<p>An example insertion order and media plan for an agency placing an enterprise block inside Scale Health clinic layers through Birch Reserve. Agency blocks start at a $25,000 CAD minimum, then $50,000 committed and $100,000+ multi-brand blocks, with 15% agency commission included. This example is the $50,000 committed block, for a fictional brand. It is not a flight, a receipt or a record of delivered media.</p>
 <h2>Insertion order summary (example)</h2>
 <dl>
 <div><dt><strong>IO number</strong></dt><dd>BR-IO-EX-50K</dd></div>
@@ -192,7 +192,7 @@ const SAMPLE_IO_HTML = documentPage(
 <div><dt><strong>Cost build (example)</strong></dt><dd>Recovery $39,750 · Sleep $10,250 · Gross $50,000 · Agency commission 15% ($7,500) · Net payable $42,500, CAD before tax</dd></div>
 <div><dt><strong>Planned views (modelled)</strong></dt><dd>1,675,733 across seven lines and four clinic layers</dd></div>
 </dl>
-<p>Request access, receive the insertion order, approve it, then it runs. <a href="/intake?ref=sample_io_agency_block">Request access</a> · <a href="/pilot/birch-reserve-sample-io-media-plan.pdf">Sample IO and media plan (PDF, example data)</a> · <a href="/pilot/birch-reserve-sample-campaign-report.pdf">Example campaign report (PDF, example data)</a> · <a href="/examples/Birch-Reserve-Placement-Menu-EXAMPLE.pdf">Placement menu (PDF, example)</a></p>
+<p>Request access, receive the insertion order, approve it, then it runs. <a href="/intake?ref=sample_io_agency_block">Request access</a> · <a href="/pilot/birch-reserve-sample-io-media-plan.pdf">Sample IO and media plan (PDF, example data)</a> · <a href="/pilot/birch-reserve-sample-campaign-report.pdf">Example campaign report (PDF, example data)</a> · <a href="/pilot/birch-reserve-pilot-buy-25k.pdf">Example $25K minimum block (PDF)</a> · <a href="/pilot/birch-reserve-pilot-buy-50k.pdf">Example $50K committed block (PDF)</a> · <a href="/examples/Birch-Reserve-Placement-Menu-EXAMPLE.pdf">Placement menu (PDF, example)</a></p>
 <p class="fine">Two trims. This page is the agency partnership trim. A separate self-serve trim is paid by card, for brands spending under $1,000: the 7-day look ($190 CAD) and the category placement ($490 CAD). Every figure on this page is an example for illustration, not a record of delivered media, reach or results.</p>
 <p><a href="/terms">Terms of sale</a></p>`,
   "/sample-io",
