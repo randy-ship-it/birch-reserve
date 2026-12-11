@@ -17,9 +17,11 @@ import { Cta, Eyebrow, Faq, H1, H2, JsonLd, Section, usePageMeta } from "@/compo
  * $25K CAD on an insertion order, and two example PDFs to forward. Detail stays folded. No call CTA, no public block price.
  * The older small-test tiers stay retired (v3 pricing).
  * Dec 11 2026 (BR-99, Randy t690u "more believable and high converting"): the quote path is now the agency pilot ladder
- * Randy sized on his Dec 10 calls ($10K, $25K and $50K CAD pilots, flexible spend-down, negotiated CPM or CPC billed in
+ * Randy sized on his Dec 10 calls (flexible spend-down, negotiated CPM or CPC billed in
  * the ad system), the 15% reads as included in the total and earned on delivered spend only (BR-98, PR #510), and the
  * forward-ready PDFs are the v4 example set in /public/pilot. Card buys stay $190 / $490 CAD.
+ * Dec 11 2026 PM (Randy, voice: "we don't want to only sell tiny amounts ... Minimum blocks ... 25K"): agency blocks start
+ * at a $25K CAD minimum and the ladder teases bigger commitments ($25K, $50K, $100K+ multi-brand). /pilot is untouched.
  */
 
 const LOOK_HREF = "/buycalc?sku=hold-190#reserve";
@@ -45,14 +47,15 @@ const EXAMPLE_DOCS = [
 ] as const;
 
 /**
- * The agency pilot ladder (Randy, Dec 10 2026 calls: "a 25K or 50K test ... Or 10K"). Facts mirror the v4 example
- * PDFs in /public/pilot: flight length, placement types and hubs per tier, 15% included in the total. Quoted on an IO.
+ * The agency block ladder (Randy, Dec 11 2026 call: "Minimum blocks ... 25K"). $25K and $50K mirror the v4 example PDFs in
+ * /public/pilot (flight, placement types, hubs). $100K+ is quoted: multi-brand or annual, on the same IO terms.
  */
-const PILOTS = [
-  { key: "10k", amount: "$10K", kicker: "Starter pilot", flight: "4 weeks", scope: "1 to 2 placement types · 1 to 2 hubs · 1 category", line: "One placement pair and one creative round. A quick, clean read.", pdf: "/pilot/birch-reserve-pilot-buy-10k.pdf", cover: "/pilot/covers/birch-reserve-pilot-buy-10k.webp" },
-  { key: "25k", amount: "$25K", kicker: "Core pilot", flight: "8 weeks", scope: "2 to 3 placement types · 2 to 4 hubs · 1 to 2 categories", line: "Enough lines to compare placements and move budget to what delivers.", pdf: "/pilot/birch-reserve-pilot-buy-25k.pdf", cover: "/pilot/covers/birch-reserve-pilot-buy-25k.webp", featured: true },
-  { key: "50k", amount: "$50K", kicker: "Committed pilot", flight: "12 weeks", scope: "3 to 4 placement types · 3 to 6 hubs · 2 to 3 categories", line: "A full quarter across categories, with a written read at the end.", pdf: "/pilot/birch-reserve-pilot-buy-50k.pdf", cover: "/pilot/covers/birch-reserve-pilot-buy-50k.webp" },
-] as const;
+type Block = { key: string; amount: string; kicker: string; flight: string; scope: string; line: string; pdf?: string; cover?: string; featured?: boolean };
+const PILOTS: readonly Block[] = [
+  { key: "25k", amount: "$25K", kicker: "Minimum agency block", flight: "8 weeks", scope: "2 to 3 placement types · 2 to 4 hubs · 1 to 2 categories", line: "The floor for an agency block. Enough lines to compare placements and move budget to what delivers.", pdf: "/pilot/birch-reserve-pilot-buy-25k.pdf", cover: "/pilot/covers/birch-reserve-pilot-buy-25k.webp" },
+  { key: "50k", amount: "$50K", kicker: "Committed block", flight: "12 weeks", scope: "3 to 4 placement types · 3 to 6 hubs · 2 to 3 categories", line: "A full quarter across categories, with a written read at the end.", pdf: "/pilot/birch-reserve-pilot-buy-50k.pdf", cover: "/pilot/covers/birch-reserve-pilot-buy-50k.webp", featured: true },
+  { key: "100k", amount: "$100K+", kicker: "Multi-brand and annual blocks", flight: "Custom flight", scope: "Several brands or categories on one IO · category hold · priority inventory toggles · negotiated rate floor", line: "For agencies placing a roster of brands, or one brand for the year. Quoted on the same terms." },
+];
 
 /** What every pilot carries. Each line is something the ad system or the IO does today. */
 const PILOT_TERMS = [
@@ -66,7 +69,7 @@ const PILOT_TERMS = [
 const FORWARD_KIT = [
   { href: EXAMPLE_DOCS[0].href, t: "Example report (PDF)", d: "A sample end-of-flight report on a fictional brand." },
   { href: EXAMPLE_DOCS[1].href, t: "Example IO and media plan (PDF)", d: "A sample insertion order and media plan. Example data." },
-  { href: PILOTS[1].pdf, t: "Example pilot buy (PDF)", d: "What a $25,000 CAD pilot includes, and how it spends down." },
+  { href: "/pilot/birch-reserve-pilot-buy-25k.pdf", t: "Example $25K block (PDF)", d: "What a $25,000 CAD minimum block includes, and how it spends down." },
   { href: "/media-kit", t: "Media kit", d: "The published rate card, placements and terms." },
   { href: "/sample-io", t: "Sample IO", d: "What your client signs before anything runs." },
   { href: "/audiences", t: "Audience insights", d: "Who the clinic layers reach. Measured, modelled and estimated figures, labelled." },
@@ -92,9 +95,9 @@ const PROMISES = [
 function HeroCtas({ className }: { className?: string }) {
   return (
     <div className={className}>
-      <Cta href="#talk" testId="agency-cta-io">Request a pilot quote</Cta>
+      <Cta href="#talk" testId="agency-cta-io">Request a block quote</Cta>
       <a href={LOOK_HREF} className="text-sm font-semibold text-[#0b1f3a] underline underline-offset-4" data-testid="agency-cta-look">Test a client by card · $190 CAD</a>
-      <a href="#pilots" className="text-sm text-[#0b1f3a]/70 underline underline-offset-4" data-testid="agency-cta-proof">See the example pilots</a>
+      <a href="#pilots" className="text-sm text-[#0b1f3a]/70 underline underline-offset-4" data-testid="agency-cta-proof">See agency blocks</a>
     </div>
   );
 }
@@ -120,7 +123,7 @@ function OfferPanel() {
   const rows = [
     { big: "15%", t: "Agency commission", d: "Included in the total, not added on top. Earned on delivered spend only, tracked per campaign." },
     { big: "$190", sub: "or $490 CAD", t: "Client tests, by card", d: "A 7-day look or a category placement. Media credit, refundable until 14 days before launch." },
-    { big: "$10K", sub: "to $50K CAD", t: "Agency pilots, quoted", d: "Negotiated CPM or CPC, flexible spend-down, written on an insertion order." },
+    { big: "$25K+", sub: "CAD", t: "Agency blocks, minimum $25K", d: "Negotiated CPM or CPC, flexible spend-down, written on an IO. Multi-brand blocks from $100K." },
   ] as const;
   return (
     <div className="overflow-hidden rounded-sm bg-[#0b1f3a] text-white shadow-[0_24px_60px_-30px_rgba(11,31,58,0.7)]" data-testid="agency-offer">
@@ -149,7 +152,7 @@ function OfferPanel() {
 export default function BrAgencies() {
   usePageMeta(
     "For agencies & brokers | Birch Reserve",
-    "Premium placement for your clients inside Scale Health. Test by card at $190 or $490 CAD, then run a quoted $10K, $25K or $50K CAD pilot with negotiated CPM or CPC and 15% agency commission included. Example pilots, report and IO to download.",
+    "Premium placement for your clients inside Scale Health. Test by card at $190 or $490 CAD, then take out an agency block from a $25K CAD minimum ($50K committed, $100K+ multi-brand) with negotiated CPM or CPC and 15% agency commission included. Example blocks, report and IO to download.",
   );
   // Deep links (/agencies#plain-terms) open the fold they name before the layout scrolls to it.
   useEffect(() => {
@@ -220,14 +223,69 @@ export default function BrAgencies() {
         </div>
       </Section>
 
-      {/* 4. How a client starts: two card tests, then a quoted pilot (BR-99). */}
+      {/* 4. Agency blocks first ($25K CAD minimum, Randy Dec 11 call), then quick client tests by card. */}
       <Section id="start">
-        <div className="max-w-3xl">
-          <Eyebrow>Prove it for a client</Eyebrow>
-          <H2>Test by card. Scale on a pilot.</H2>
-          <p className="mt-3 text-sm text-muted-foreground">Two card tests you can run today, then three quoted pilot sizes. Every pilot is written on an insertion order before anything runs.</p>
+        <div id="pilots" className="scroll-mt-24" data-testid="agency-pilots">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#0b1f3a] pb-4">
+            <div>
+              <Eyebrow>Agency blocks · quoted on an IO</Eyebrow>
+              <H2>Blocks from $25K. Built to scale.</H2>
+            </div>
+            <p className="text-[13px] text-foreground/60">$25K CAD minimum. Totals include the 15% commission. Example PDFs use example data.</p>
+          </div>
+          <ul className="mt-6 grid gap-5 lg:grid-cols-3" data-testid="agency-path-block">
+            {PILOTS.map((p) => (
+              <li key={p.key} className={`flex flex-col border bg-background ${p.featured ? "border-[#0b1f3a] shadow-[0_18px_40px_-28px_rgba(11,31,58,0.6)]" : "border-[#0b1f3a]/20"}`} data-testid={`agency-pilot-${p.key}`}>
+                <div className={`flex items-start justify-between gap-4 p-6 ${p.featured ? "bg-lime-100" : p.pdf ? "" : "bg-[#0b1f3a] text-white"}`}>
+                  <div>
+                    <p className={`text-[11px] font-semibold uppercase tracking-[0.2em] ${p.pdf ? "text-[#0b1f3a]/65" : "text-lime-300"}`}>{p.kicker}</p>
+                    <p className={`mt-3 font-display text-5xl leading-none ${p.pdf ? "text-[#0b1f3a]" : "text-white"}`}>{p.amount} <span className={`font-sans text-sm font-semibold uppercase tracking-[0.12em] ${p.pdf ? "text-[#0b1f3a]/55" : "text-white/60"}`}>CAD</span></p>
+                    <p className={`mt-3 text-[13px] font-semibold ${p.pdf ? "text-[#0b1f3a]" : "text-white/85"}`}>{p.flight}</p>
+                  </div>
+                  {p.pdf && p.cover ? (
+                    <a href={p.pdf} download className="block w-16 shrink-0 sm:w-20" aria-label={`Download the example ${p.amount} CAD block (PDF)`}>
+                      <img src={p.cover} alt="" width={720} height={932} loading="lazy" className="w-full border border-[#0b1f3a]/10 shadow-[0_10px_24px_-12px_rgba(11,31,58,0.5)]" />
+                    </a>
+                  ) : null}
+                </div>
+                <div className="flex flex-1 flex-col border-t border-[#0b1f3a]/10 p-6">
+                  <p className="text-sm leading-relaxed text-foreground/75">{p.line}</p>
+                  <p className="mt-3 text-[12px] leading-snug text-foreground/55">{p.scope}</p>
+                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
+                    <a href="#talk" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#0b1f3a] px-5 text-sm font-semibold text-white hover:bg-[#0b1f3a]/90" data-testid={`agency-pilot-${p.key}-cta`}>{p.pdf ? "Request this block" : "Request a quote"} <ArrowRight className="size-4" aria-hidden /></a>
+                    {p.pdf ? (
+                      <a href={p.pdf} download className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0b1f3a] underline underline-offset-4" data-testid={`agency-pilot-${p.key}-pdf`}><Download className="size-3.5" aria-hidden />Example PDF</a>
+                    ) : (
+                      <a href="/sample-io" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0b1f3a] underline underline-offset-4" data-testid={`agency-pilot-${p.key}-sample`}><FileText className="size-3.5" aria-hidden />See a sample IO</a>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <ul className="mt-8 grid gap-6 border-t border-[#0b1f3a]/15 pt-6 sm:grid-cols-2 lg:grid-cols-4" data-testid="agency-pilot-terms">
+            {PILOT_TERMS.map((t) => (
+              <li key={t.t}>
+                <p className="flex items-center gap-2 text-sm font-semibold text-[#0b1f3a]"><span className="size-1.5 shrink-0 rounded-full bg-lime-400" aria-hidden />{t.t}</p>
+                <p className="mt-1.5 text-[13px] leading-snug text-foreground/65">{t.d}</p>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-8 flex flex-col items-start gap-3 border border-[#0b1f3a]/15 bg-[#0b1f3a]/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-[#0b1f3a]"><span className="font-semibold">Holding a category for several brands?</span> <span className="text-foreground/65">Multi-brand and annual blocks are quoted on the same terms.</span></p>
+            <Cta href="#talk" variant="line" className="shrink-0" testId="agency-path-block-cta">Request a quote</Cta>
+          </div>
         </div>
-        <div className="mt-10 grid gap-px border border-[#0b1f3a]/20 bg-[#0b1f3a]/20 md:grid-cols-2" data-testid="agency-paths">
+
+        <div className="mt-14" data-testid="agency-client-tests">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">Quick client tests · by card</p>
+              <h3 className="mt-2 font-display text-2xl leading-tight text-[#0b1f3a] md:text-3xl">Not ready for a block? Test a client first.</h3>
+            </div>
+            <p className="text-[13px] text-foreground/60">Self-serve, separate from the agency block program.</p>
+          </div>
+        <div className="mt-4 grid gap-px border border-[#0b1f3a]/20 bg-[#0b1f3a]/20 md:grid-cols-2" data-testid="agency-paths">
           <div className="flex flex-col gap-4 bg-background p-6 sm:flex-row sm:items-end sm:justify-between" data-testid="agency-path-look">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">Card test · 7-day look</p>
@@ -246,50 +304,6 @@ export default function BrAgencies() {
           </div>
         </div>
 
-        <div id="pilots" className="mt-14 scroll-mt-24" data-testid="agency-pilots">
-          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[#0b1f3a] pb-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">Agency pilots · quoted on an IO</p>
-              <h3 className="mt-2 font-display text-3xl leading-tight text-[#0b1f3a] md:text-4xl">Three pilot sizes. One set of terms.</h3>
-            </div>
-            <p className="text-[13px] text-foreground/60">Totals in CAD, 15% commission included. Example PDFs use example data.</p>
-          </div>
-          <ul className="mt-6 grid gap-5 lg:grid-cols-3" data-testid="agency-path-block">
-            {PILOTS.map((p) => (
-              <li key={p.key} className={`flex flex-col border bg-background ${"featured" in p ? "border-[#0b1f3a] shadow-[0_18px_40px_-28px_rgba(11,31,58,0.6)]" : "border-[#0b1f3a]/20"}`} data-testid={`agency-pilot-${p.key}`}>
-                <div className={`flex items-start justify-between gap-4 p-6 ${"featured" in p ? "bg-lime-100" : ""}`}>
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#0b1f3a]/65">{p.kicker}</p>
-                    <p className="mt-3 font-display text-5xl leading-none text-[#0b1f3a]">{p.amount} <span className="font-sans text-sm font-semibold uppercase tracking-[0.12em] text-[#0b1f3a]/55">CAD</span></p>
-                    <p className="mt-3 text-[13px] font-semibold text-[#0b1f3a]">{p.flight}</p>
-                  </div>
-                  <a href={p.pdf} download className="block w-16 shrink-0 sm:w-20" aria-label={`Download the example ${p.amount} CAD pilot (PDF)`}>
-                    <img src={p.cover} alt="" width={720} height={932} loading="lazy" className="w-full border border-[#0b1f3a]/10 shadow-[0_10px_24px_-12px_rgba(11,31,58,0.5)]" />
-                  </a>
-                </div>
-                <div className="flex flex-1 flex-col border-t border-[#0b1f3a]/10 p-6">
-                  <p className="text-sm leading-relaxed text-foreground/75">{p.line}</p>
-                  <p className="mt-3 text-[12px] leading-snug text-foreground/55">{p.scope}</p>
-                  <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
-                    <a href="#talk" className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[#0b1f3a] px-5 text-sm font-semibold text-white hover:bg-[#0b1f3a]/90" data-testid={`agency-pilot-${p.key}-cta`}>Request this pilot <ArrowRight className="size-4" aria-hidden /></a>
-                    <a href={p.pdf} download className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#0b1f3a] underline underline-offset-4" data-testid={`agency-pilot-${p.key}-pdf`}><Download className="size-3.5" aria-hidden />Example PDF</a>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <ul className="mt-8 grid gap-6 border-t border-[#0b1f3a]/15 pt-6 sm:grid-cols-2 lg:grid-cols-4" data-testid="agency-pilot-terms">
-            {PILOT_TERMS.map((t) => (
-              <li key={t.t}>
-                <p className="flex items-center gap-2 text-sm font-semibold text-[#0b1f3a]"><span className="size-1.5 shrink-0 rounded-full bg-lime-400" aria-hidden />{t.t}</p>
-                <p className="mt-1.5 text-[13px] leading-snug text-foreground/65">{t.d}</p>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-8 flex flex-col items-start gap-3 border border-[#0b1f3a]/15 bg-[#0b1f3a]/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-[#0b1f3a]"><span className="font-semibold">Bigger, longer or multi-brand?</span> <span className="text-foreground/65">Larger blocks are quoted on the same terms.</span></p>
-            <Cta href="#talk" variant="line" className="shrink-0" testId="agency-path-block-cta">Request a quote</Cta>
-          </div>
         </div>
       </Section>
 
@@ -302,7 +316,7 @@ export default function BrAgencies() {
             <p className="mt-3 max-w-md text-sm text-muted-foreground">The commission is a line on the IO, not a fee on top. Our ad system tracks it per campaign against delivered spend, so unspent budget never carries commission.</p>
           </div>
           <div className="border border-[#0b1f3a]/20 bg-background" data-testid="agency-commission-example" data-currency-fixed>
-            <p className="border-b border-[#0b1f3a]/10 px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">Illustrative · $25,000 CAD pilot</p>
+            <p className="border-b border-[#0b1f3a]/10 px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-foreground/55">Illustrative · $25,000 CAD minimum block</p>
             <dl className="divide-y divide-[#0b1f3a]/10 text-sm">
               {[
                 ["Total investment", "$25,000", "What your client approves on the IO"],
@@ -383,10 +397,10 @@ export default function BrAgencies() {
             <AgencyRateCardModel />
             <p className="mt-6 text-xs text-muted-foreground">Nothing runs until the insertion order names the clinic layer, placement and flight dates. Full terms on <a className="underline underline-offset-2" href="/terms">/terms</a>.</p>
           </Fold>
-          <Fold id="payouts" title="The 15% commission, worked out" sub="An illustrative $10,000 example off the gross rate card">
+          <Fold id="payouts" title="The 15% commission, worked out" sub="An illustrative example off the gross rate card">
             <AgencyDiscountExample />
           </Fold>
-          <Fold id="two-ways-to-buy" title="Card or insertion order" sub="Card tests at $190 or $490 CAD, or a quoted pilot from $10K CAD">
+          <Fold id="two-ways-to-buy" title="Card or insertion order" sub="Client tests by card at $190 or $490 CAD, or an agency block from $25K CAD">
             <BuyPaths reserveHref={RESERVE_HREF} lookHref={lookHref("agencies_paths_look")} />
           </Fold>
           <Fold id="blocks" title="Blocks, flights and makegoods" sub="Fixed dates, a standard cancellation window and makegoods on every block">
@@ -435,7 +449,7 @@ export default function BrAgencies() {
       <Section tone="soft" id="talk" className="scroll-mt-24">
         <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr]">
           <div>
-            <H2>Request a pilot quote.</H2>
+            <H2>Request a block quote.</H2>
             <p className="mt-4 text-sm text-muted-foreground">Agency blocks, upfront blocks and partner access all come here. Send the brand, category and dates, plus a bid if you have one. We reply in writing within one business day with hub fit, rates and a draft insertion order.</p>
             <ul className="mt-6 space-y-2 text-[13px] text-[#0b1f3a]">
               {["15% commission included in the total", "Negotiated CPM or CPC, billed by the ad system", "Nothing runs before your client approves the IO"].map((t) => (
@@ -451,7 +465,7 @@ export default function BrAgencies() {
             fields={[
               { name: "email", label: "Work email", type: "email", required: true },
               { name: "company", label: "Agency", required: true },
-              { name: "test_budget", label: "What are you after?", type: "select", options: ["$10K CAD pilot", "$25K CAD pilot", "$50K CAD pilot", "Larger block, quoted", "Partner access", "Not sure yet"] },
+              { name: "test_budget", label: "What are you after?", type: "select", options: ["$25K CAD minimum block", "$50K CAD block", "$100K+ / multi-brand block", "Partner access", "Not sure yet"] },
             ]}
           />
         </div>

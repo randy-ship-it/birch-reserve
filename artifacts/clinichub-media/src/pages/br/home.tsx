@@ -52,7 +52,7 @@ const FAQ = [
   { q: "Are the audience numbers measured?", a: "Not yet. Audience and view figures on this site are modelled estimates from listed partners, not measured delivery. We don't publish a measured network views figure (the 2027 inventory figure is a modelled estimate); your insertion order sizes views against live clinic layer supply. Reporting on your campaign is measured with UTM links and promo codes." },
   { q: "Can a local business or studio buy?", a: "Yes. Start with the same $190 CAD 7-day look or $490 CAD category placement. A share of clinic layer display near your postal code is a premium option, by inquiry." },
   { q: "How does my business become a clinic layer?", a: `Studios and retailers activate a clinic layer on ScaleHealth.ca, the platform that hosts the clinic layers (scalehealth.ca/clinichubs), and earn cash or ad credit once they activate their audience (email, text, a link on their site, at checkout, social). It is paid ${PUBLISHER_INCENTIVE.paidDaysAfterFirstTransaction} days after we see real traffic or transactions; self-purchases are excluded. Brands with a recovery audience can apply for a co-branded clinic layer.` },
-  { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also request a quoted pilot ($10K, $25K or $50K CAD) at a negotiated CPM or CPC, with commission earned on delivered spend only, and get reporting per clinic layer and surface.` },
+  { q: "Do agencies get anything?", a: `Yes. ${AGENCY_RATE_CARD.line} ${AGENCY_RATE_CARD.resale} ${AGENCY_RATE_CARD.disclosure} ${AGENCY_RATE_CARD.direct} ${AGENCY_RATE_CARD.noUndercut} Agencies can also request a quoted agency block ($25K CAD minimum, $50K committed, or $100K+ multi-brand) at a negotiated CPM or CPC, with commission earned on delivered spend only, and get reporting per clinic layer and surface.` },
 ];
 
 const TILES = [
@@ -169,10 +169,10 @@ export default function BrHome() {
           <details className="group mt-5 border-t border-[#0b1f3a]/10" data-testid="home-desk-blocks">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 pt-2 text-[13px] font-semibold text-[#0b1f3a] [&::-webkit-details-marker]:hidden">Bigger plans and agencies<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
             <div className="grid gap-4 pb-2 pt-2 md:grid-cols-2">
-              <p className="text-[14px] leading-relaxed text-foreground/70">Agency pilots run $10K, $25K or $50K CAD, with flexible spend-down. Larger blocks, up to $1.5M {code}, are quoted. Nothing runs until an insertion order names the clinic layer.</p>
+              <p className="text-[14px] leading-relaxed text-foreground/70">Agency blocks start at a $25K CAD minimum, with $50K committed blocks and $100K+ multi-brand blocks, all with flexible spend-down. Larger blocks, up to $1.5M {code}, are quoted. Nothing runs until an insertion order names the clinic layer.</p>
               {/* Agencies get their own door (Randy, Nov 24 2026 12:57 PM ET, t543u). */}
               <a href="/agencies?ref=home_strip" data-testid="home-strip-agencies" onClick={() => trackAttn("strip.agencies")} className="group/a block text-[14px] leading-relaxed text-foreground/70">
-                <span className="font-semibold text-[#0b1f3a]">For agencies &amp; brokers:</span> a standard 15% agency commission off the gross rate card, included in the total and earned on delivered spend only. You set the resale price. We do not undercut your clients. <span className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover/a:decoration-[#0b1f3a]">See agency terms →</span>
+                <span className="font-semibold text-[#0b1f3a]">For agencies &amp; brokers:</span> a standard 15% agency commission off the gross rate card, included in the total and earned on delivered spend only. Agency blocks start at $25K CAD minimum. You set the resale price. We do not undercut your clients. <span className="font-semibold text-[#0b1f3a] underline decoration-[#0b1f3a]/30 underline-offset-4 group-hover/a:decoration-[#0b1f3a]">See agency terms →</span>
               </a>
             </div>
           </details>

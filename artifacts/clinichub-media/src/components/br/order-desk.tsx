@@ -56,10 +56,10 @@ export function OrderDesk() {
     },
     {
       key: "agency",
-      name: "Agency pilot",
+      name: "Agency blocks",
       amount: null,
-      line: "Pilots of $10K, $25K or $50K CAD, at a negotiated CPM or CPC.",
-      cta: "See the pilots",
+      line: "From $25K CAD minimum. Category and multi-brand blocks at a negotiated CPM or CPC.",
+      cta: "See agency blocks",
       href: "/agencies?ref=home_desk_agency#pilots",
       attn: "desk.agency",
       details: [

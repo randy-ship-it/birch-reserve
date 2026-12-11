@@ -91,7 +91,7 @@ export const OVERHAUL_ROUTES: Record<string, RouteMeta> = {
   },
   "/agencies": {
     title: "For agencies & brokers | Birch Reserve",
-    description: "Premium placement for your clients inside Scale Health, with the standard 15% agency commission off the gross rate card. Test by card at $190 or $490 CAD, then run a quoted $10K, $25K or $50K CAD pilot on an insertion order. Example pilots, report and IO to download.",
+    description: "Premium placement for your clients inside Scale Health, with the standard 15% agency commission off the gross rate card. Test by card at $190 or $490 CAD, then take out an agency block from a $25K CAD minimum ($50K committed, $100K+ multi-brand) on an insertion order. Example pilots, report and IO to download.",
     jsonld: {
       "@context": "https://schema.org",
       "@graph": [
@@ -280,7 +280,7 @@ export function llmsTxt(): string {
     "- Premium placement for your client's creative inside Scale Health: clinic layer pages on scalehealth.ca, in-store retail micro-hubs and member touchpoints (post-purchase pages and the member dashboard). Placed by hand; nothing runs until a signed insertion order.",
     `- ${AGENCY.line} You set your own resale price and handle your own client disclosure; we do not undercut an agency's client.`,
     "- Prove it for a client: the $190 CAD 7-day look (https://birchreserve.net/buycalc?sku=hold-190#reserve), then the $490 CAD category placement (https://birchreserve.net/buycalc?sku=reserve-490#reserve).",
-    "- Agency blocks and pilots: $10K, $25K or $50K CAD, quoted on an insertion order at a negotiated CPM or CPC, with flexible spend-down and the 15% agency commission included in the total (earned on delivered spend only). Example pilot PDFs: https://birchreserve.net/pilot/birch-reserve-pilot-buy-25k.pdf. Request a quote: https://birchreserve.net/agencies#talk",
+    "- Agency blocks: $25K CAD minimum, $50K CAD committed blocks and $100K+ CAD multi-brand or annual blocks, quoted on an insertion order at a negotiated CPM or CPC, with flexible spend-down and the 15% agency commission included in the total (earned on delivered spend only). Example $25K block: https://birchreserve.net/pilot/birch-reserve-pilot-buy-25k.pdf. Example $50K block: https://birchreserve.net/pilot/birch-reserve-pilot-buy-50k.pdf. Request a quote: https://birchreserve.net/agencies#talk",
     "- Example report (PDF, example data on a fictional brand): https://birchreserve.net/pilot/birch-reserve-sample-campaign-report.pdf",
     "- Example IO and media plan (PDF, example data on a fictional brand): https://birchreserve.net/pilot/birch-reserve-sample-io-media-plan.pdf",
     "",
