@@ -130,7 +130,7 @@ export default function BrIntake({ preset: forced }: { preset?: IntakePreset } =
         {sup || scaleFacing ? null : <div className="mt-10" data-testid="intake-next-step"><NextStep where="intake" yieldToPostKit /></div>}
         {sup ? null : (
           <div className="mt-10 space-y-10" data-testid="intake-hub-story">
-            <div><LiveHubGrid /><HubFunnel retailExamples /></div>
+            <div><LiveHubGrid /><HubFunnel recoveryHubs /></div>
             {scaleFacing ? null : (
               <>
                 <OwnTheMoment testId="intake-own-moment" />
