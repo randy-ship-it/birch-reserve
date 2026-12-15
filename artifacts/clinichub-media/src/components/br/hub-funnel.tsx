@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { activatingHubs, hubHref, liveHubs, retailSceneSrc, LABEL_ACTIVATING, LABEL_LIVE, MORE_LAUNCHING, MOCK_LABEL, RETAIL_MICRO_HUBS, RETAIL_MICRO_LABEL, type LadderHub } from "../../../../api-server/src/lib/hubLadder";
 import { isScaleSkin } from "@/lib/siteSkin";
-import { OTHER_CATEGORIES_SOON, RECOVERY_HUBS, RECOVERY_HUBS_HEADING, RECOVERY_HUBS_SUBLINE, type RecoveryHub } from "./recovery-hubs";
+import { INTAKE_ACTIVATING_BANNERS, OTHER_CATEGORIES_SOON, RECOVERY_HUBS, RECOVERY_HUBS_HEADING, RECOVERY_HUBS_SUBLINE, type RecoveryHub } from "./recovery-hubs";
 
 /**
  * The hub status ladder as visuals (one source: api-server/src/lib/hubLadder.ts, Randy Nov 23 2026):
@@ -130,7 +130,7 @@ export function HubFunnel({ compact = false, recoveryHubs = false }: { compact?:
       <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{LABEL_ACTIVATING}<span className="font-semibold normal-case tracking-normal text-foreground/55">Example mockups of the ad card on each clinic layer's page. Not live placements.</span></p>
       <ul className={`${strip} ${compact ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-3"}`} data-testid="hub-funnel-soon">
         {list.map((h) => (
-          <ExampleCard key={h.key} tid={`activating-${h.key}`} img={h.banner ?? ""} name={h.name} chip={LABEL_ACTIVATING} audience={h.audience} surface={h.surface ?? "Clinic layer card"} />
+          <ExampleCard key={h.key} tid={`activating-${h.key}`} img={(recoveryHubs ? INTAKE_ACTIVATING_BANNERS[h.key] : undefined) ?? h.banner ?? ""} name={h.name} chip={LABEL_ACTIVATING} audience={h.audience} surface={h.surface ?? "Clinic layer card"} />
         ))}
       </ul>
       {recoveryHubs ? (

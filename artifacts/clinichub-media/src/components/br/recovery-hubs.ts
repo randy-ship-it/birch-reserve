@@ -20,3 +20,15 @@ export type RecoveryHub = { key: string; name: string; line: string; img: string
 export const RECOVERY_HUBS: RecoveryHub[] = liveHubs()
   .filter((h) => DETAIL[h.key])
   .map((h) => ({ key: h.key, name: h.name, line: DETAIL[h.key].line, img: DETAIL[h.key].img, url: h.scaleHref ?? h.href ?? "" }));
+
+/**
+ * /intake only (SHD-6d): clean captures for Activating cards whose shared banner shows a top-menu
+ * item or a stat. Fresh captures of the same hub pages, cropped below the menu and away from stats.
+ * Jack Health and Jill Health keep their shared banners (already clean).
+ */
+export const INTAKE_ACTIVATING_BANNERS: Record<string, string> = {
+  "effortless-admin": "/hub-banners/intake/effortless-admin.webp",
+  nutriprocan: "/hub-banners/intake/nutriprocan.webp",
+  "roll-recovery": "/hub-banners/intake/roll-recovery.webp",
+  "bird-and-be": "/hub-banners/intake/bird-and-be.webp",
+};
