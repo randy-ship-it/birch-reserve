@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OTHER_CATEGORIES_SOON, RECOVERY_HUBS, RECOVERY_HUBS_HEADING, RECOVERY_HUBS_SUBLINE } from "../src/components/br/recovery-hubs.ts";
+import { existsSync } from "node:fs";
+import { INTAKE_ACTIVATING_BANNERS, OTHER_CATEGORIES_SOON, RECOVERY_HUBS, RECOVERY_HUBS_HEADING, RECOVERY_HUBS_SUBLINE } from "../src/components/br/recovery-hubs.ts";
 
 const text = JSON.stringify(RECOVERY_HUBS) + RECOVERY_HUBS_HEADING + RECOVERY_HUBS_SUBLINE + OTHER_CATEGORIES_SOON;
 
@@ -30,4 +31,9 @@ test("copy rules: no marketplace, Align, Clairvoyant, CIM, API, money talk, em d
   assert.doesNotMatch(text, /marketplace|align|clairvoyant|\bCIM\b|\bapi\b|profit|margin|\bGP\b|revenue|split|randy|replit/i);
   assert.doesNotMatch(text, /\u2014|\u2013/);
   assert.doesNotMatch(text, /\b\d[\d,]*\+?\s*(locations?|stores?|shops?|partners?|clinics?)\b/i);
+});
+
+test("intake Activating overrides point at real files", () => {
+  assert.deepEqual(Object.keys(INTAKE_ACTIVATING_BANNERS).sort(), ["bird-and-be", "effortless-admin", "nutriprocan", "roll-recovery"]);
+  for (const src of Object.values(INTAKE_ACTIVATING_BANNERS)) assert.ok(existsSync(new URL(`../public${src}`, import.meta.url)), src);
 });
