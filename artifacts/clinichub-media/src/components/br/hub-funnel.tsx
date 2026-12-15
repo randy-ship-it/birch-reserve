@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { activatingHubs, hubHref, liveHubs, retailSceneSrc, LABEL_ACTIVATING, LABEL_LIVE, MORE_LAUNCHING, MOCK_LABEL, RETAIL_MICRO_HUBS, RETAIL_MICRO_LABEL, type LadderHub } from "../../../../api-server/src/lib/hubLadder";
 import { isScaleSkin } from "@/lib/siteSkin";
+import { MORE_LAUNCHING_INTAKE, RETAIL_LAYER_EXAMPLES, type RetailLayerExample } from "./retail-layer-examples";
 
 /**
  * The hub status ladder as visuals (one source: api-server/src/lib/hubLadder.ts, Randy Nov 23 2026):
@@ -101,7 +102,33 @@ function ExampleCard({ tid, img, imgClass = "object-top", style, name, chip, aud
 }
 
 /** Activating hubs with an example ad-card mockup on each hub's page, then 5 generic retail micro-hub examples, then "and more launching". */
-export function HubFunnel({ compact = false }: { compact?: boolean }) {
+/** Retail example card (SHD-6, /intake only): a retail scene with a finished example brand layer on it, never grey placeholder bars. */
+function RetailLayerCard({ ex }: { ex: RetailLayerExample }) {
+  return (
+    <li data-testid={`retail-${ex.key}`} className="w-[240px] shrink-0 snap-start overflow-hidden rounded-xl border border-dashed border-[#0b1f3a]/30 bg-white sm:w-auto sm:shrink">
+      <span className="relative block aspect-[16/10] w-full overflow-hidden bg-[#e9e3d6]">
+        <img src={`/hub-gallery/retail-${ex.scene}.svg`} alt={`${MOCK_LABEL}: ${ex.name}`} width={960} height={600} loading="lazy" decoding="async" style={{ filter: `hue-rotate(${ex.hue}deg)` }} className="absolute inset-0 size-full object-cover object-top" />
+        <span className="absolute left-2 top-2 whitespace-nowrap rounded-full bg-white/95 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#0b1f3a]/75">{MOCK_LABEL}</span>
+        <span className="absolute bottom-2 right-2 w-[66%] rounded-md bg-white p-2 shadow-lg ring-1 ring-black/10" data-testid={`retail-${ex.key}-layer`}>
+          <span className="flex items-center gap-1.5">
+            <span className="grid size-4 shrink-0 place-items-center rounded-[4px] text-[9px] font-extrabold leading-none text-white" style={{ backgroundColor: ex.color }} aria-hidden="true">{ex.brand.charAt(0)}</span>
+            <span className="text-[11px] font-extrabold leading-none text-[#0b1f3a]">{ex.brand}</span>
+          </span>
+          <span className="mt-1.5 block text-[10px] font-semibold leading-tight text-[#0b1f3a]/80">{ex.offer}</span>
+          <span className="mt-1.5 inline-block rounded px-2 py-1 text-[9px] font-bold leading-none text-white" style={{ backgroundColor: ex.color }}>{ex.cta}</span>
+        </span>
+      </span>
+      <span className="block px-3 py-2.5">
+        <span className="block font-bold leading-tight text-[#0b1f3a]">{ex.name}</span>
+        <span className="block text-[11px] font-semibold text-[#0b1f3a]/55">Example brand layer: {ex.brand}</span>
+        <span className="mt-0.5 block text-[13px] leading-snug text-foreground/70">{ex.line}</span>
+      </span>
+    </li>
+  );
+}
+
+/** retailExamples: /intake only. Shows the five finished example brand layers and the closing line "And more launching soon." Other pages keep the shared data. */
+export function HubFunnel({ compact = false, retailExamples = false }: { compact?: boolean; retailExamples?: boolean }) {
   const list = activatingHubs();
   const strip = "-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2 sm:mx-0 sm:grid sm:overflow-visible sm:px-0 sm:pb-0";
   return (
@@ -114,15 +141,15 @@ export function HubFunnel({ compact = false }: { compact?: boolean }) {
       </ul>
       {(
         <div className="mt-5" data-testid="retail-micro-hubs">
-          <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{RETAIL_MICRO_LABEL}s · {LABEL_ACTIVATING}<span className="font-semibold normal-case tracking-normal text-foreground/55">Retail partners who added themselves, shown unnamed. Illustrations, not photos.</span></p>
+          <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{RETAIL_MICRO_LABEL}s · {LABEL_ACTIVATING}<span className="font-semibold normal-case tracking-normal text-foreground/55">{retailExamples ? "Example brand layers on retail shelves, counters and walls. Invented brands, illustrations not photos." : "Retail partners who added themselves, shown unnamed. Illustrations, not photos."}</span></p>
           <ul className={`${strip} ${compact ? "sm:grid-cols-3" : "sm:grid-cols-3 lg:grid-cols-5"}`}>
-            {RETAIL_MICRO_HUBS.map((h) => (
+            {retailExamples ? RETAIL_LAYER_EXAMPLES.map((ex) => <RetailLayerCard key={ex.key} ex={ex} />) : RETAIL_MICRO_HUBS.map((h) => (
               <ExampleCard key={h.key} tid={`retail-${h.key}`} img={retailSceneSrc(h)} imgClass="object-cover" style={{ filter: `hue-rotate(${h.hue}deg)` }} name={h.name} sub={h.label} chip={LABEL_ACTIVATING} audience={h.audience} surface={h.surface} />
             ))}
           </ul>
         </div>
       )}
-      <p className="mt-3 text-sm font-semibold text-[#0b1f3a]/70" data-testid="hub-funnel-count">{MORE_LAUNCHING}</p>
+      <p className="mt-3 text-sm font-semibold text-[#0b1f3a]/70" data-testid="hub-funnel-count">{retailExamples ? MORE_LAUNCHING_INTAKE : MORE_LAUNCHING}</p>
     </div>
   );
 }
