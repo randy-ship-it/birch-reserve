@@ -126,7 +126,7 @@ export function HubFunnel({ compact = false, recoveryHubs = false }: { compact?:
   const list = activatingHubs();
   const strip = "-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2 sm:mx-0 sm:grid sm:overflow-visible sm:px-0 sm:pb-0";
   return (
-    <div className={compact ? "mt-4" : "mt-6"} data-testid="hub-funnel" data-hub-tier="activating" aria-label={`${LABEL_ACTIVATING} clinic layers, ${MORE_LAUNCHING}`}>
+    <div className={compact ? "mt-4" : recoveryHubs ? "" : "mt-6"} data-testid="hub-funnel" data-hub-tier="activating" aria-label={`${LABEL_ACTIVATING} clinic layers, ${MORE_LAUNCHING}`}>
       <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{LABEL_ACTIVATING}<span className="font-semibold normal-case tracking-normal text-foreground/55">Example mockups of the ad card on each clinic layer's page. Not live placements.</span></p>
       <ul className={`${strip} ${compact ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-3"}`} data-testid="hub-funnel-soon">
         {list.map((h) => (
@@ -136,7 +136,7 @@ export function HubFunnel({ compact = false, recoveryHubs = false }: { compact?:
       {recoveryHubs ? (
         <div className="mt-5" data-testid="recovery-hubs">
           <p className="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0b1f3a]/65">{RECOVERY_HUBS_HEADING}<span className="font-semibold normal-case tracking-normal text-foreground/55">{RECOVERY_HUBS_SUBLINE}</span></p>
-          <ul className={`${strip} sm:grid-cols-2 lg:grid-cols-4`}>
+          <ul className={`${strip} sm:grid-cols-3`}>
             {RECOVERY_HUBS.map((h) => <RecoveryHubCard key={h.key} h={h} />)}
           </ul>
         </div>

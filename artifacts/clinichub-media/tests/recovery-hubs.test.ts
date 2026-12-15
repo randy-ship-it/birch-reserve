@@ -5,12 +5,16 @@ import { OTHER_CATEGORIES_SOON, RECOVERY_HUBS, RECOVERY_HUBS_HEADING, RECOVERY_H
 const text = JSON.stringify(RECOVERY_HUBS) + RECOVERY_HUBS_HEADING + RECOVERY_HUBS_SUBLINE + OTHER_CATEGORIES_SOON;
 
 test("only real live hubs, each linking to its live page on scalehealth.ca", () => {
-  assert.deepEqual(RECOVERY_HUBS.map((h) => h.key), ["dr-ho", "sole", "dima-lates", "calm-joints"]);
+  assert.deepEqual(RECOVERY_HUBS.map((h) => h.key), ["dr-ho", "sole", "calm-joints"]);
   for (const h of RECOVERY_HUBS) {
     assert.match(h.url, /^https:\/\/www\.scalehealth\.ca\/[a-z0-9-]+$/, h.key);
     assert.match(h.img, /^\/hub-gallery\/thumbs\/.+\.webp$/);
     assert.ok(h.line.trim().length > 0);
   }
+});
+
+test("Dima-lates is not shown on /intake", () => {
+  assert.doesNotMatch(text, /dima/i);
 });
 
 test("no invented example brands remain", () => {

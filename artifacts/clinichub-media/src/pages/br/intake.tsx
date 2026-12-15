@@ -22,7 +22,7 @@ import { RT_SANS } from "@/lib/reportTokens";
 import { TwoLane } from "@/components/br/two-lane";
 import { NextStep } from "@/components/br/next-step";
 import { GtmSetup } from "@/components/br/gtm-setup";
-import { LiveHubGrid, HubFunnel } from "@/components/br/hub-funnel";
+import { HubFunnel } from "@/components/br/hub-funnel";
 import { OwnTheMoment, FourSteps, SeeTheProof } from "@/components/br/hub-story";
 import { priceLabels, useAvailability } from "@/components/br/prime-hero";
 import { useAttention } from "@/lib/attention";
@@ -130,7 +130,7 @@ export default function BrIntake({ preset: forced }: { preset?: IntakePreset } =
         {sup || scaleFacing ? null : <div className="mt-10" data-testid="intake-next-step"><NextStep where="intake" yieldToPostKit /></div>}
         {sup ? null : (
           <div className="mt-10 space-y-10" data-testid="intake-hub-story">
-            <div><LiveHubGrid /><HubFunnel recoveryHubs /></div>
+            <div><HubFunnel recoveryHubs /></div>
             {scaleFacing ? null : (
               <>
                 <OwnTheMoment testId="intake-own-moment" />

@@ -12,7 +12,6 @@ export const OTHER_CATEGORIES_SOON = "Other categories are coming soon.";
 const DETAIL: Record<string, { line: string; img: string }> = {
   "dr-ho": { line: "Physio and pain relief for patients, right after they book or buy", img: "/hub-gallery/thumbs/drho-recovery.webp" },
   sole: { line: "Foot pain support for active footwear buyers", img: "/hub-gallery/thumbs/sole-layer.webp" },
-  "dima-lates": { line: "Rehab-focused Pilates members in Ajax, ON", img: "/hub-gallery/thumbs/dima-lates-layer.webp" },
   "calm-joints": { line: "Physio by video or in person for joint pain", img: "/hub-gallery/thumbs/calmjoints.webp" },
 };
 
