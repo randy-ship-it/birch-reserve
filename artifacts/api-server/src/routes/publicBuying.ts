@@ -42,6 +42,7 @@ import {
   isStripeSecretConfigured,
   retrieveStripeCheckoutSession,
 } from "../lib/stripeClient";
+import { configuredPublicAppUrl } from "../lib/checkoutState";
 import {
   CATALOG_LEGACY_OFFERS,
   DEFAULT_RESERVE_OFFER,
@@ -129,19 +130,7 @@ type CheckoutReceipt = {
 };
 
 function publicUrl(): string | null {
-  const configured =
-    process.env.PUBLIC_BASE_URL?.trim() ||
-    process.env.SPLASH_AD_PUBLIC_URL?.trim();
-  if (configured) {
-    try {
-      const url = new URL(configured);
-      return url.protocol === "https:" ? url.origin : null;
-    } catch {
-      return null;
-    }
-  }
-  const domain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
-  return domain ? `https://${domain}` : null;
+  return configuredPublicAppUrl(process.env);
 }
 
 function checkoutConfigured(): boolean {
@@ -860,7 +849,9 @@ async function handleMachineCheckout(
     : [];
   // One default for the stored seat and the same-key replay check, so a retry that omits format_pref replays instead of 409ing.
   const adInterest = checkoutAdInterest(format);
-  const claim = await claimSplashReserveSeat({
+  let claim: Awaited<ReturnType<typeof claimSplashReserveSeat>>;
+  try {
+    claim = await claimSplashReserveSeat({
       brandName: brand,
       email,
       websiteUrl: website || null,
@@ -903,7 +894,19 @@ async function handleMachineCheckout(
           legacyPublicIdempotencyKeys,
         }
       : undefined,
-  );
+    );
+  } catch (error) {
+    req.log.error({ err: error, sku: offer.sku }, "Checkout database unavailable while claiming seat");
+    await sendCheckoutReceipt(res, 503, {
+      error: "Checkout is temporarily unavailable. Please try again in a moment or email randy@scalehealth.ca.",
+      checkout_url: null,
+      order_id: null,
+      reservationId: null,
+      amountCents,
+      currency,
+    }, database);
+    return;
+  }
   let reservation = claim.reservation;
   if (!reservation) {
     await sendCheckoutReceipt(res, 409, {
@@ -2151,11 +2154,18 @@ router.post("/v1/orders/:id/confirm", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid checkout session." });
     return;
   }
-  let [row] = await db
-    .select()
-    .from(splashAdReservationsTable)
-    .where(eq(splashAdReservationsTable.id, id ?? ""))
-    .limit(1);
+  let row: typeof splashAdReservationsTable.$inferSelect | undefined;
+  try {
+    [row] = await db
+      .select()
+      .from(splashAdReservationsTable)
+      .where(eq(splashAdReservationsTable.id, id ?? ""))
+      .limit(1);
+  } catch (error) {
+    logger.warn({ err: error }, "Order confirmation lookup unavailable");
+    res.status(503).json({ error: "Order lookup unavailable." });
+    return;
+  }
   if (
     !row ||
     !getPayableReserveOffer(row.offerKey, row.amountCents, row.currency)

@@ -36,7 +36,10 @@ import {
   retrieveStripeCheckoutSession,
 } from "../lib/stripeClient";
 import { defaultSlackProxy } from "../lib/slackPost";
-import { isReserveCheckoutConfigured as reserveCheckoutLive } from "../lib/checkoutState";
+import {
+  configuredPublicAppUrl as resolvePublicAppUrl,
+  isReserveCheckoutConfigured as reserveCheckoutLive,
+} from "../lib/checkoutState";
 import {
   approveSplashReservationWithCapacity,
   claimSplashReserveSeat,
@@ -117,20 +120,7 @@ function createActivationToken(): string {
 }
 
 function configuredPublicAppUrl(): string | null {
-  const configured =
-    process.env.PUBLIC_BASE_URL?.trim() ||
-    process.env.SPLASH_AD_PUBLIC_URL?.trim();
-  if (configured) {
-    try {
-      const url = new URL(configured);
-      return url.protocol === "https:" ? url.origin : null;
-    } catch {
-      return null;
-    }
-  }
-
-  const domain = process.env.REPLIT_DOMAINS?.split(",")[0]?.trim();
-  return domain ? `https://${domain}` : null;
+  return resolvePublicAppUrl(process.env);
 }
 
 function isStripePaymentConfigured(): boolean {
@@ -718,7 +708,9 @@ router.post(
       return;
     }
 
-    const { reservation } = await claimSplashReserveSeat({
+    let reservation: SplashAdReservation | null;
+    try {
+      ({ reservation } = await claimSplashReserveSeat({
         brandName: parsed.data.brandName.trim(),
         email: normalizedEmail,
         websiteUrl: submittedWebsite || null,
@@ -733,7 +725,14 @@ router.post(
         sheetSyncStatus: "pending",
         paymentStatus: "unpaid",
         creativeStatus: "locked",
+      }));
+    } catch (error) {
+      req.log.error({ err: error }, "Splash Ad reservation database unavailable");
+      res.status(503).json({
+        error: "Reservation service is temporarily unavailable. Please try again or email randy@scalehealth.ca.",
       });
+      return;
+    }
 
     if (!reservation) {
       res.status(409).json({ error: "Birch Reserve is sold out." });
@@ -752,17 +751,24 @@ router.post(
       ? { ...reservation, isTest: true }
       : reservation;
 
-    await db.insert(advertiserIntakesTable).values({
-      normalizedEmail,
-      visitorType: "other",
-      advertisingIntent: "interested",
-      advertiserSize: null,
-      operatingScope: null,
-      adInterest:
-        parsed.data.buyerPath === "auto_buy" ? "performance" : "display",
-      source: "site_form",
-      followUpConsent: true,
-    });
+    try {
+      await db.insert(advertiserIntakesTable).values({
+        normalizedEmail,
+        visitorType: "other",
+        advertisingIntent: "interested",
+        advertiserSize: null,
+        operatingScope: null,
+        adInterest:
+          parsed.data.buyerPath === "auto_buy" ? "performance" : "display",
+        source: "site_form",
+        followUpConsent: true,
+      });
+    } catch (error) {
+      req.log.warn(
+        { err: error, reservationId: reservation.id },
+        "Splash Ad reservation saved but intake mirror insert failed",
+      );
+    }
 
     if (process.env.SPLASH_RESERVE_ALERTS_DISABLED !== "true") {
       void deliverReservationAlert(reservationForAlert, {

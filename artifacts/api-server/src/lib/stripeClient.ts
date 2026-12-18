@@ -48,6 +48,9 @@ async function stripeProxy<T>(path: string, options?: ProxyOptions): Promise<T> 
 }
 
 export function retrieveStripePrice(priceId: string): Promise<Stripe.Price> {
+  if (preferStripeSdk()) {
+    return getStripeClient().prices.retrieve(priceId);
+  }
   return stripeProxy<Stripe.Price>(`/v1/prices/${encodeURIComponent(priceId)}`);
 }
 
@@ -144,12 +147,30 @@ export function buildStripeTokenPaymentIntentBody(
 export function isDefinitelyUncreatedStripePaymentIntentError(
   error: unknown,
 ): boolean {
+  if (error instanceof StripeProxyError) {
+    return (
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 409 &&
+      error.status !== 429
+    );
+  }
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { type?: unknown; statusCode?: unknown };
+  if (
+    candidate.type !== "StripeInvalidRequestError" &&
+    candidate.type !== "StripeAuthenticationError" &&
+    candidate.type !== "StripePermissionError"
+  ) {
+    return false;
+  }
+  const status = candidate.statusCode;
   return (
-    error instanceof StripeProxyError &&
-    error.status >= 400 &&
-    error.status < 500 &&
-    error.status !== 409 &&
-    error.status !== 429
+    typeof status === "number" &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 409 &&
+    status !== 429
   );
 }
 
@@ -206,27 +227,70 @@ export function cancelStripePaymentIntent(
   return stripePaymentIntentCanceler(paymentIntentId);
 }
 
-let stripePaymentIntentRetriever = (
+function defaultRetrieveStripePaymentIntent(
   paymentIntentId: string,
-): Promise<Stripe.PaymentIntent> => {
+): Promise<Stripe.PaymentIntent> {
+  if (preferStripeSdk()) {
+    return getStripeClient().paymentIntents.retrieve(paymentIntentId);
+  }
   return stripeProxy<Stripe.PaymentIntent>(
     `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}`,
   );
-};
+}
 
-let stripePaymentIntentCanceler = (
+function defaultCancelStripePaymentIntent(
   paymentIntentId: string,
-): Promise<Stripe.PaymentIntent> => {
+): Promise<Stripe.PaymentIntent> {
+  if (preferStripeSdk()) {
+    return getStripeClient().paymentIntents.cancel(paymentIntentId);
+  }
   return stripeProxy<Stripe.PaymentIntent>(
     `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}/cancel`,
     { method: "POST" },
   );
-};
+}
 
-let stripePaymentIntentCreator = (
+function defaultCreateAndConfirmStripePaymentIntent(
   params: StripeTokenPaymentIntentParams,
   idempotencyKey: string,
-): Promise<Stripe.PaymentIntent> => {
+): Promise<Stripe.PaymentIntent> {
+  const tokenKind = getStripeDelegatedPaymentTokenKind(params.token);
+  if (!tokenKind) {
+    throw new Error("Unsupported delegated Stripe payment token.");
+  }
+  if (preferStripeSdk()) {
+    const createParams: Stripe.PaymentIntentCreateParams =
+      tokenKind === "shared_payment_granted_token"
+        ? {
+            amount: params.amount,
+            currency: params.currency,
+            confirm: true,
+            metadata: params.metadata,
+            shared_payment_granted_token: params.token,
+          } as Stripe.PaymentIntentCreateParams
+        : ({
+            amount: params.amount,
+            currency: params.currency,
+            payment_method_types: ["card"],
+            payment_method_data: {
+              type: "card",
+              card: { token: params.token },
+            },
+            confirm: true,
+            metadata: params.metadata,
+          } as unknown as Stripe.PaymentIntentCreateParams);
+    return getStripeClient()
+      .paymentIntents.create(createParams, { idempotencyKey })
+      .catch((error: unknown) => {
+        const pi = (error as { raw?: { payment_intent?: unknown }; payment_intent?: unknown })
+          ?.raw?.payment_intent ??
+          (error as { payment_intent?: unknown })?.payment_intent;
+        if (pi && typeof pi === "object") {
+          return pi as Stripe.PaymentIntent;
+        }
+        throw error;
+      });
+  }
   const body = buildStripeTokenPaymentIntentBody(params);
   return stripeProxy<Stripe.PaymentIntent>("/v1/payment_intents", {
       method: "POST",
@@ -250,7 +314,13 @@ let stripePaymentIntentCreator = (
       }
       throw error;
     });
-};
+}
+
+let stripePaymentIntentRetriever = defaultRetrieveStripePaymentIntent;
+
+let stripePaymentIntentCanceler = defaultCancelStripePaymentIntent;
+
+let stripePaymentIntentCreator = defaultCreateAndConfirmStripePaymentIntent;
 
 function appendCheckoutSessionFormBody(
   params: Stripe.Checkout.SessionCreateParams,
@@ -399,29 +469,14 @@ export function setStripePaymentIntentFunctionForTests(
     throw new Error("Stripe payment intent overrides are test-only.");
   }
   stripePaymentIntentCreator =
-    create ??
-    ((params, idempotencyKey) => {
-      const body = buildStripeTokenPaymentIntentBody(params);
-      return stripeProxy<Stripe.PaymentIntent>("/v1/payment_intents", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-          "Idempotency-Key": idempotencyKey,
-        },
-        body: body.toString(),
-      });
-    });
+    create ?? defaultCreateAndConfirmStripePaymentIntent;
 }
 
 export function setStripePaymentIntentRetrieverForTests(
   retrieve?: (paymentIntentId: string) => Promise<Stripe.PaymentIntent>,
 ): void {
   stripePaymentIntentRetriever =
-    retrieve ??
-    ((paymentIntentId) =>
-      stripeProxy<Stripe.PaymentIntent>(
-        `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}`,
-      ));
+    retrieve ?? defaultRetrieveStripePaymentIntent;
 }
 
 export function setStripePaymentIntentCancelerForTests(
@@ -431,12 +486,7 @@ export function setStripePaymentIntentCancelerForTests(
     throw new Error("Stripe payment intent overrides are test-only.");
   }
   stripePaymentIntentCanceler =
-    cancel ??
-    ((paymentIntentId) =>
-      stripeProxy<Stripe.PaymentIntent>(
-        `/v1/payment_intents/${encodeURIComponent(paymentIntentId)}/cancel`,
-        { method: "POST" },
-      ));
+    cancel ?? defaultCancelStripePaymentIntent;
 }
 
 /**
