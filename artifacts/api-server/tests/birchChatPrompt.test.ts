@@ -12,7 +12,7 @@ import { birchFaqAnswer } from "../src/lib/birchFaq";
 
 const live = { reserve: true, areaLock: false, deposits: false };
 
-test("prompt carries the look and category placement in CAD with the US price (Randy, Nov 30 2026)", () => {
+test("prompt carries the look and category placement in CAD with the US price (v3 Dec 2026)", () => {
   const p = buildBirchChatSystemPrompt({ checkout: live });
   assert.match(p, /\$190 CAD/);
   assert.match(p, /\$490 CAD/);
@@ -20,23 +20,33 @@ test("prompt carries the look and category placement in CAD with the US price (R
   assert.match(p, /\$133 \/ \$344 USD for US buyers/);
   assert.doesNotMatch(p, /CAD for every buyer/);
   assert.doesNotMatch(p, /\$270 CAD|\$690 CAD/);
-  assert.match(p, /Dima-lates/); // Live now on the hub ladder (Randy, Nov 27 2026)
+  assert.doesNotMatch(p, /Dima-lates/i);
   assert.match(p, /DR-HO'S physio/);
+  assert.match(p, /Calm Joints/);
   assert.match(p, /Activating/);
+  assert.equal(BIRCH_LINKS.buy, "https://birchreserve.net/buy");
+  assert.equal(BIRCH_LINKS.look190, "https://birchreserve.net/buy?plan=hold-190");
+  assert.equal(BIRCH_LINKS.reserve490, "https://birchreserve.net/buy?plan=reserve-490");
+  assert.equal(BIRCH_LINKS.request, "https://birchreserve.net/intake");
   assert.ok(p.includes(BIRCH_LINKS.reserve490) && p.includes(BIRCH_LINKS.look190) && p.includes(BIRCH_LINKS.request));
+  assert.match(p, /Unit 777, 2255B Queen St E, Toronto ON M4E 1G3/);
+  assert.match(p, /8\.7M/);
+  assert.match(p, /56M est\./);
+  assert.match(p, /100M\+ purchase orders a year \(2027 projection\) est\./);
+  assert.match(p, /20M\+ est\./);
   assert.match(p, /\[\[CALLBACK\]\]/);
 });
 
 test("prompt never carries banned content or internal numbers", () => {
   const p = buildBirchChatSystemPrompt({ checkout: live, pagePath: "/for/acme", chipId: "how_seats" });
-  // Randy Nov 19 2026: the prompt names neither the partner nor its legal company, not even in a rule line.
-  assert.doesNotMatch(p, /Clairvoyant|\bAlign\b|alignwellness/i);
+  // The prompt names neither banned partner/internal entities nor CIM.
+  assert.doesNotMatch(p, /Clairvoyant|\bAlign\b|alignwellness|MedVibe|\bCIM\b/i);
   // CAD and $899 appear only inside the rule lines that forbid them.
   const withoutRules = p.replace(/^.*Never mention \$899.*$/gm, "");
   assert.doesNotMatch(withoutRules, /\$899/);
   assert.doesNotMatch(p, /\b(grok|xai|openai|gpt)\b/i);
   assert.doesNotMatch(p, /Hi there(?!")/);
-  assert.doesNotMatch(p, /seats_open|seats_paid|8 of 8|\b8 seats\b|184,176|46,044|42 listed|20MM|128MM|8\.7/);
+  assert.doesNotMatch(p, /seats_open|seats_paid|8 of 8|\b8 seats\b|184,176|46,044|42 listed|20MM|128MM|dima-?lates/i);
   assert.doesNotMatch(p, /\u2014|\u2013/);
 });
 
@@ -83,17 +93,26 @@ test("reply guard catches the hard bans and lets good replies through", () => {
     "Birch share is 20% on direct sales.",
     "Clairvoyant runs the hubs.",
     "The legacy reserve was $899.",
+    "Dima-lates is live right now.",
+    "Our network reaches 9M+ people.",
+    "We see 56M visits a month.",
+    "Scale reaches 20M+ buyers.",
+    "100M+ orders coming soon.",
+    "The CIM says revenue is growing.",
+    "Buy an exclusive Birch Reserve slot today.",
   ]) assert.ok(findBannedContent(bad), bad);
   for (const good of [
-    "The look and the category placement are priced in CAD for every buyer: $190 CAD and $490 CAD.",
-    "Start with a $490 CAD category placement at https://birchreserve.net/buycalc?sku=reserve-490",
+    "The look and the category placement are $190 CAD and $490 CAD ($133 / $344 USD for US buyers).",
+    "Start with a $490 CAD category placement at https://birchreserve.net/buy?plan=reserve-490",
     "Four placements in every hub, right after a member books or buys.",
-    "Agencies buy at a standard written 10% discount off the published rate card.",
+    "Agencies earn a standard 15% agency commission on delivered spend for $25,000 CAD blocks.",
+    "Figures: 8.7M, 56M est., 20M+ est., and 100M+ purchase orders a year (2027 projection) est.",
+    "Birch Reserve placements are not exclusive; you lock in a slot before the minimum goes up.",
   ]) assert.equal(findBannedContent(good), null, good);
   assert.equal(softenReply("Hi there! Happy to help."), "Hi! Happy to help.");
 });
 
-test("fallback FAQ answers the five buyer questions usefully, in USD, with no banned content", () => {
+test("fallback FAQ answers the five buyer questions usefully with current links and no banned content", () => {
   const qs: Array<[string, string]> = [
     ["How much does it cost?", "price"],
     ["How does it work?", "how"],
@@ -105,12 +124,16 @@ test("fallback FAQ answers the five buyer questions usefully, in USD, with no ba
     const a = birchFaqAnswer([{ role: "user", content: q }]);
     assert.equal(a.intent, intent, q);
     assert.equal(findBannedContent(a.text), null, q);
-    if (intent !== "currency") assert.doesNotMatch(a.text, /(?<!\$(?:190|490) )\bCAD\b/);
-    assert.match(a.text, /https:\/\/birchreserve\.net\/buycalc|physio\.drhonow\.com/);
+    if (intent !== "currency") assert.doesNotMatch(a.text, /(?<!\$(?:190|490|25,000|50,000) )\bCAD\b/);
+    assert.match(a.text, /https:\/\/birchreserve\.net\/(buy|intake)|physio\.drhonow\.com/);
+    assert.doesNotMatch(a.text, /buycalc|dima-?lates/i);
   }
   const general = birchFaqAnswer([{ role: "user", content: "hello" }]);
   assert.match(general.text, /\$490 CAD/);
-  assert.match(general.text, /buycalc#request/);
+  assert.match(general.text, /https:\/\/birchreserve\.net\/intake/);
+  const addr = birchFaqAnswer([{ role: "user", content: "What is your mailing address?" }]);
+  assert.equal(addr.intent, "address");
+  assert.match(addr.text, /Unit 777, 2255B Queen St E, Toronto ON M4E 1G3/);
 });
 
 test("area lock is a launch price, never a deposit, everywhere the chat and phone agent read (Randy, Nov 17 2026)", async () => {
@@ -199,4 +222,81 @@ test("visitor currency: one price per reply, no bracketed restatement (Randy, No
   assert.match(usd, /prices are shown in USD/);
   const none = buildBirchChatSystemPrompt({ checkout: live });
   assert.doesNotMatch(none, /prices are shown in (CAD|USD)/);
+});
+
+test("polishReply unwraps markdown links to naked plain-text URLs", async () => {
+  const { polishReply } = await import("../src/routes/randyChat");
+  const out = polishReply(
+    "Lock in a slot here: [Reserve now](https://birchreserve.net/buy?plan=reserve-490).",
+    [{ role: "user", content: "send me the link to buy" }],
+  );
+  assert.equal(out, "Lock in a slot here: Reserve now: https://birchreserve.net/buy?plan=reserve-490.");
+  assert.doesNotMatch(out, /\[[^\]]+\]\(https?:\/\//);
+});
+
+test("chat origin check allows x-forwarded-host and Vercel deployment hosts, rejects strangers", () => {
+  const prevVercel = process.env["VERCEL_URL"];
+  try {
+    process.env["VERCEL_URL"] = "birch-reserve-preview-123.vercel.app";
+    const forwardedReq = {
+      get: (h: string) => {
+        const k = h.toLowerCase();
+        if (k === "origin") return "https://birchreserve.net";
+        if (k === "host") return "internal-fn.vercel.app";
+        if (k === "x-forwarded-host") return "birchreserve.net";
+        return undefined;
+      },
+    } as unknown as Parameters<typeof requestIsAllowed>[0];
+    assert.equal(requestIsAllowed(forwardedReq), true);
+    assert.equal(requestIsAllowed(fakeReq("https://birch-reserve-preview-123.vercel.app", "internal.local")), true);
+    assert.equal(requestIsAllowed(fakeReq("https://evil.vercel.app", "internal.local")), false);
+  } finally {
+    if (prevVercel === undefined) delete process.env["VERCEL_URL"];
+    else process.env["VERCEL_URL"] = prevVercel;
+  }
+});
+
+test("concierge guide prompt reflects current v3 offers, live hubs, and standing copy rules", async () => {
+  const { BIRCH_GUIDE_SYSTEM_PROMPT } = await import("../src/routes/concierge");
+  assert.doesNotMatch(BIRCH_GUIDE_SYSTEM_PROMPT, /eight named hubs|3x more inventory|\$1,500|\$3,000|\$6,000|launch rate until Dec 31, 2026|dima-?lates|clairvoyant|medvibe|\bcim\b|\u2014/i);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /\/buy\?plan=reserve-490/);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /\/buy\?plan=hold-190/);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /\/intake/);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /Unit 777, 2255B Queen St E, Toronto ON M4E 1G3/);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /8\.7M/);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /56M est\./);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /100M\+ purchase orders a year \(2027 projection\) est\./);
+  assert.match(BIRCH_GUIDE_SYSTEM_PROMPT, /20M\+ est\./);
+});
+
+test("normalizeDatabaseUrl upgrades sslmode=require to verify-full and preserves libpqcompat", async () => {
+  const { normalizeDatabaseUrl } = await import("@workspace/db");
+  assert.equal(
+    normalizeDatabaseUrl("postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=require&channel_binding=require"),
+    "postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=verify-full&channel_binding=require",
+  );
+  assert.equal(
+    normalizeDatabaseUrl("postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=require&uselibpqcompat=true"),
+    "postgresql://u:p@ep-cool.neon.tech/neondb?sslmode=require&uselibpqcompat=true",
+  );
+  assert.equal(
+    normalizeDatabaseUrl("postgresql://u:p@localhost:5432/localdb"),
+    "postgresql://u:p@localhost:5432/localdb",
+  );
+});
+
+test("configuredPublicAppUrl falls back to Vercel deployment URLs when PUBLIC_BASE_URL is unset", async () => {
+  const { configuredPublicAppUrl } = await import("../src/lib/checkoutState");
+  assert.equal(
+    configuredPublicAppUrl({ VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "birchreserve.net" } as NodeJS.ProcessEnv),
+    "https://birchreserve.net",
+  );
+  assert.equal(
+    configuredPublicAppUrl({ VERCEL_ENV: "preview", VERCEL_URL: "birch-preview-abc.vercel.app" } as NodeJS.ProcessEnv),
+    "https://birch-preview-abc.vercel.app",
+  );
+  assert.equal(
+    configuredPublicAppUrl({ PUBLIC_BASE_URL: "https://birchreserve.net/", VERCEL_URL: "other.vercel.app" } as NodeJS.ProcessEnv),
+    "https://birchreserve.net",
+  );
 });

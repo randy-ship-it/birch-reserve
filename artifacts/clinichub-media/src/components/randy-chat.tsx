@@ -606,12 +606,12 @@ export function RandyChat() {
   const handoffCard = (
     <div className="mt-2 flex w-full flex-col gap-2" data-testid="randy-handoff">
       <a
-        href="/buycalc"
+        href="/buy?plan=reserve-490"
         onClick={() => trackCta("cta_reserve_490")}
         className={`${pillBase} h-10 justify-center bg-accent text-accent-foreground shadow-sm`}
         data-testid="randy-handoff-reserve"
       >
-        Buy ads now: start with a $490 CAD category placement
+        Buy ads now: lock in a $490 CAD category placement
       </a>
     </div>
   );

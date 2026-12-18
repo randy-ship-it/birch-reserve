@@ -124,7 +124,7 @@ async function stubRandyReply(
 
   if (req.mode === "hear") {
     return {
-      text: "Keep chatting here, or buy ads now at https://birchreserve.net/buycalc.",
+      text: "Keep chatting here, or buy ads now at https://birchreserve.net/buy.",
       source: "stub",
       offerHandoff: true,
     };
@@ -135,14 +135,14 @@ async function stubRandyReply(
 
   if (/\b(who (are|r) (you|u)|who('s| is) this|your name|are (you|u) (a |an )?(ai|bot|human|real))\b/i.test(lastUser?.content ?? "")) {
     return {
-      text: "I'm the Birch Q&A Squirrel, the AI guide on Birch Reserve. I help brands reserve display space across our private health and wellness clinic layers. Want to buy? Reserve at https://birchreserve.net/buycalc. What are you working on?",
+      text: "I'm the Birch Q&A Squirrel, the AI guide on Birch Reserve. I help brands lock in display slots across our private health and wellness clinic layers. Start at https://birchreserve.net/buy. What are you working on?",
       source: "stub",
     };
   }
 
   if (chip === "talk_human" || /\b(call|human|phone)\b/i.test(lastUser?.content ?? "")) {
     return {
-      text: `Easiest is to buy ads now: start with a $490 CAD category placement or take a $190 CAD 7-day look at https://birchreserve.net/buycalc, or get the media kit.`,
+      text: `Easiest is to buy ads now: lock in a slot before the minimum goes up with a $490 CAD category placement ($344 USD for US buyers) at https://birchreserve.net/buy?plan=reserve-490 or take a $190 CAD ($133 USD) 7-day look at https://birchreserve.net/buy?plan=hold-190.`,
       source: "stub",
       offerHandoff: true,
     };
@@ -150,36 +150,35 @@ async function stubRandyReply(
 
   if (chip === "how_seats") {
     return {
-      text: "You reserve a share of display space across our growing network of private health and wellness clinic layers, curated as clinic layers launch. A category placement is $490 CAD (100% media credit until the IO), or take a 7-day look for $190 CAD. Premium slots ($25,000 to $1.5M USD, inquire only) add a larger share and priority placement. Start at https://birchreserve.net/buycalc. What do you sell?",
+      text: "You lock in a share of display space across our growing network of private health and wellness clinic layers before the minimum goes up. A category placement is $490 CAD ($344 USD for US buyers, 100% media credit until the IO), or take a 7-day look for $190 CAD ($133 USD). Agency blocks start at $25,000 CAD minimum and premium slots run $25,000 to $1.5M USD via https://birchreserve.net/intake. Start self-serve at https://birchreserve.net/buy. What do you sell?",
       source: "stub",
     };
   }
 
   if (chip === "hold_190") {
     return {
-      text: "Reserve at https://birchreserve.net/buycalc: pick the $490 category placement or the $190 look, add your brand and work email, then pay on the secure Stripe checkout. What do you sell?",
+      text: "Start at https://birchreserve.net/buy: pick the $490 CAD ($344 USD) category placement at https://birchreserve.net/buy?plan=reserve-490 or the $190 CAD ($133 USD) 7-day look at https://birchreserve.net/buy?plan=hold-190, add your name, work email and website, then pay on the secure Stripe checkout. What do you sell?",
       source: "stub",
     };
   }
 
   if (chip === "live_hub") {
     return {
-      // Emma HARD: never spell raw hub URLs as visible prose — label / markdown href only.
-      text: `Tap See a live clinic layer — or open [See a live clinic layer](${LIVE_HUB_PROOF_URL}). That’s the kind of surface your brand shows up on. What would you want in front of those members?`,
+      text: `See a live clinic layer right now: ${LIVE_HUB_PROOF_URL} (DR-HO'S physio), https://www.scalehealth.ca/sole (SOLE), or https://www.scalehealth.ca/calmjoints (Calm Joints). That's the kind of surface your brand shows up on. What would you want in front of those members?`,
       source: "stub",
     };
   }
 
   if (/\b(190|490|hold|reserve|seat|price|pricing|buy|checkout)\b/i.test(lastUser?.content ?? "")) {
     return {
-      text: "Start with a $490 CAD category placement (100% media credit until the IO) or take a $190 CAD 7-day look at https://birchreserve.net/buycalc. Want to pay there or keep going here?",
+      text: "Lock in a slot before the minimum goes up with a $490 CAD ($344 USD) category placement at https://birchreserve.net/buy?plan=reserve-490 (100% media credit until the IO), or take a $190 CAD ($133 USD) 7-day look at https://birchreserve.net/buy?plan=hold-190. Want to start there or keep going here?",
       source: "stub",
       offerHandoff: true,
     };
   }
 
   return {
-    text: "Got it. What do you sell? I'll match you to the right category. You can start with a $490 CAD category placement or take a $190 CAD 7-day look at https://birchreserve.net/buycalc, or send a quick question with no card at https://birchreserve.net/buycalc#request.",
+    text: "Got it. What do you sell? I'll match you to the right category. You can lock in a $490 CAD ($344 USD) category placement at https://birchreserve.net/buy?plan=reserve-490, take a $190 CAD ($133 USD) 7-day look at https://birchreserve.net/buy?plan=hold-190, or send a quick inquiry with no card at https://birchreserve.net/intake.",
     source: "stub",
     offerHandoff: stubOfferHandoff(req),
   };
