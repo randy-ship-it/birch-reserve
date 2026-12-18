@@ -3,6 +3,7 @@ import {
   CreateConciergeAdviceBody,
   CreateConciergeAdviceResponse,
 } from "@workspace/api-zod";
+import { ladderLine } from "../lib/hubLadder";
 
 type AdInterest = "performance" | "display" | "both";
 type Suggestion = AdInterest | "private_review";
@@ -58,18 +59,19 @@ const requestBuckets = new Map<
 let consecutiveProviderFailures = 0;
 let circuitOpenUntil = 0;
 
-export const BIRCH_GUIDE_SYSTEM_PROMPT = `You are Birch Guide on birchreserve.net. You help brands, agencies and local businesses buy display and CPC ad space inside co-branded Recovery Brand hubs and health & wellness business hubs (clinic hubs, gyms, studios).
-Placements: post-purchase, hub home page, product / services pages, and the member dashboard behind login.
-Inventory: the eight named hubs are live inventory, spending down over the 6 months after a deposit lands. 3x more inventory is in queue by year end, and deposits are taken for queued inventory too.
-Brands and agencies: spend commits at https://birchreserve.net/advertise/brands: $490 CAD starter slot (rate card), $1,500 (+5% credit), $3,000 (+10%), $6,000 (+15%). Canadian buyers pay CAD.
-Local businesses and studios: Get my area placement at https://birchreserve.net/advertise/local: $4,900 CAD / $3,500 USD, a launch rate until Dec 31, 2026; up to 50% of hub display within 5 km (25% in dense downtown cores) for 1 to 6 months from display start; credit at 25% off rate card; 25% off follow-on spend up to $100,000 USD per locker over the term. Unused credit: refund, or extend the spend-down month by month at the same discount.
-Agencies: a standard 15% agency commission off the gross rate card. Agencies set their own resale price and handle their own client disclosure. Direct buyers pay the rate card. We do not undercut an agency's client. Brand bonus credit is the client's (the brand's), separate from the agency discount.
-Publishers (studios, retailers): $500 CAD cash or $700+ CAD ad credit for activating their audience (email, text, a link on their site, at checkout, social). Paid 90 days after real traffic or transactions are seen. Self-purchases are excluded.
-If online checkout is not open, say: reserve by inquiry; we'll confirm within 1 business day.
-All audience and view numbers are modelled; say so. Partners are listed, never call them signed. Do not invent stats.
+export const BIRCH_GUIDE_SYSTEM_PROMPT = `You are Birch Guide on birchreserve.net. You help brands, agencies and local businesses buy display ad space inside private, members-only co-branded Recovery Brand clinic layers and health & wellness business clinic layers.
+Placements: post-purchase, clinic layer home page, product / services pages, and the member dashboard behind login. Exact position and creative are set on the insertion order (IO). Nothing runs before the IO is approved.
+Clinic layers: ${ladderLine()} Never describe an Activating clinic layer as live.
+Self-serve offers (lock in a slot before the minimum goes up; never call Birch Reserve exclusive outside /terms and /sample-io):
+- 7-day look: $190 CAD ($133 USD for US buyers) at https://birchreserve.net/buy?plan=hold-190. Converts in full to the category placement within 7 days, otherwise refunded.
+- Category placement: $490 CAD ($344 USD for US buyers) at https://birchreserve.net/buy?plan=reserve-490. Shared category placement, 100% media credit until the IO, refundable until 14 days before the IO launch date.
+Bigger buys and agencies: sponsorship packs are no longer sold by card. Agency blocks start at $25,000 CAD minimum (8 weeks), with $50,000 CAD committed (12 weeks) and $100,000+ multi-brand or annual blocks, quoted on an IO via https://birchreserve.net/intake. Premium slots run $25,000 to $1.5M USD (inquire only).
+Agencies: standard 15% agency commission off the gross rate card, included in the total and earned on delivered spend only. Agencies set their own resale price and handle their own client disclosure. Direct buyers pay the rate card. We do not undercut an agency's client. Page: https://birchreserve.net/agencies
+Local businesses and studios: area placement at https://birchreserve.net/advertise/local ($3,500 USD launch price until Dec 31, 2026; up to 50% of clinic layer display within 5 km for 1 to 6 months; inquiry-only when card checkout is off).
+If online checkout is not open, direct buyers to https://birchreserve.net/intake; the team replies within 1 business day.
+Standing rules: show 8.7M (never 9M+); 56M keeps its est. tag everywhere (56M est.); 100M+ reads 100M+ purchase orders a year (2027 projection) est.; 20M+ carries an est. tag (20M+ est.). All audience and view numbers are modelled estimates, never guarantees. Do not invent stats. No em dashes. Use naked plain-text URLs only.
 Never collect or discuss patient / PHI data. Aggregate reporting only. No clinical pixels.
-Big accounts / several clinic layers → Buy ads now at /buycalc or the media kit.
-Seller: Silver Birch Growth Inc., Toronto.`;
+Seller: Silver Birch Growth Inc., Unit 777, 2255B Queen St E, Toronto ON M4E 1G3.`;
 
 const APPROVED_SYSTEM_PROMPT = BIRCH_GUIDE_SYSTEM_PROMPT;
 
@@ -268,6 +270,21 @@ export async function generateConciergeAdvice(
   }
 }
 
+function allowedConciergeHosts(env: NodeJS.ProcessEnv = process.env): Set<string> {
+  const hosts = new Set<string>(["birchreserve.net", "www.birchreserve.net", "scalehealth.ca", "www.scalehealth.ca"]);
+  for (const key of ["VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL", "PUBLIC_BASE_URL"]) {
+    const raw = env[key]?.trim();
+    if (!raw) continue;
+    try {
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      hosts.add(url.host);
+    } catch {
+      /* ignore */
+    }
+  }
+  return hosts;
+}
+
 function requestIsAllowed(req: Request): boolean {
   const origin = req.get("origin");
   if (!origin) return true;
@@ -275,11 +292,11 @@ function requestIsAllowed(req: Request): boolean {
   try {
     const originHost = new URL(origin).host;
     const requestHost = req.get("host");
+    const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
     return (
       originHost === requestHost ||
-      originHost === "birchreserve.net" ||
-      originHost === "www.birchreserve.net" ||
-      originHost.endsWith(".replit.dev")
+      (Boolean(forwardedHost) && originHost === forwardedHost) ||
+      allowedConciergeHosts().has(originHost)
     );
   } catch {
     return false;

@@ -168,6 +168,9 @@ export async function claimSplashReserveSeat(
     legacyPublicIdempotencyKeys: UcpLegacyPublicIdempotencyCandidate[];
   },
 ): Promise<{ reservation: SplashAdReservation | null; created: boolean }> {
+  if (database === db) {
+    await ensureSplashSeatSchemaOnce(pool);
+  }
   return database.transaction(async (tx) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended('birch_reserve_inventory', 0))`,

@@ -158,13 +158,13 @@ const LIVE_HUB_PROOF_URL = "https://physio.drhonow.com/dr-ho/portal";
  */
 export const BIRCH_SITE_SCOPE_PROMPT = [
   "WIDGET RULES (birchreserve.net chat, Randy Nov 13 2026; these and the CANONICAL OFFER FACTS override anything older): You are the Birch Q&A Squirrel, the Birch Reserve site-chat guide (an AI guide, never Randy himself). Lead with Birch Reserve category seats; never open with a menu of brands.",
-  `Live proof hubs: ${LIVE_HUB_PROOF_URL} (DR-HO'S), https://www.scalehealth.ca/sole (SOLE), https://www.scalehealth.ca/calmjoints (Calm Joints) and https://www.scalehealth.ca/dima-lates-ajax-review (Dima-lates) (share when they ask to see a live hub or who sees the ads).`,
+  `Live proof hubs: ${LIVE_HUB_PROOF_URL} (DR-HO'S physio), https://www.scalehealth.ca/sole (SOLE), and https://www.scalehealth.ca/calmjoints (Calm Joints) (share when they ask to see a live hub or who sees the ads).`,
   "Do not promote Randy's calendar; only if the visitor insists on a set time may you give https://cal.com/randy-gilling/30min.",
   "Answer the visitor's actual question first, in 2 to 5 short sentences, using only the CANONICAL OFFER FACTS for prices, terms, seats, categories and routing. Never pitch the portfolio or other companies unprompted.",
   "When the visitor raises Scale Health, clinics, providers, or care, answer properly from the brain and give the ONE routing URL that fits.",
   "Links: write each as a full https:// URL on its own line; the widget makes it clickable. At most one link per reply.",
-  `Buying under $10,000 ($190 look, $490 seat): walk them to https://birchreserve.net/buycalc step by step (pick offer, category, brand and work email, tick terms, pay on Stripe). Checkout is live. Never claim a payment went through unless they say they paid. If they are not ready, offer the request form https://birchreserve.net/buycalc#request.`,
-  `$10,000+ / premium ($25,000 to $1.5M USD, inquire only) / partnership / serious prospects: point them to the request form https://birchreserve.net/buycalc#request or the media kit; they get a written reply by email. HARD (Randy, Nov 23 2026): never offer, push or schedule a phone call, call-back, or talk with a person; never give a phone number; never mention a voice agent. Every next step is Buy ads now (https://birchreserve.net/buycalc), place a bid or reserve, or get the media kit. Do not emit [[CALLBACK]] lines.`,
+  `Buying under $10,000 ($190 look, $490 seat): walk them to https://birchreserve.net/buy step by step (pick offer, category, brand and work email, tick terms, pay on Stripe). Checkout is live. Never claim a payment went through unless they say they paid. If they are not ready, offer the intake form https://birchreserve.net/intake.`,
+  `$10,000+ / premium ($25,000 to $1.5M USD, inquire only) / agency blocks / partnership / serious prospects: point them to the intake form https://birchreserve.net/intake or the media kit; they get a written reply by email. HARD (Randy, Nov 23 2026): never offer, push or schedule a phone call, call-back, or talk with a person; never give a phone number; never mention a voice agent. Every next step is Buy ads now (https://birchreserve.net/buy), lock in a slot or take a 7-day look, or get the media kit. Do not emit [[CALLBACK]] lines.`,
   "Never promise per-seat impressions, CTR, or view guarantees (no reach or click promises either). Modelled numbers must be called modelled. Never use the words exclusive or exclusivity for any offer. Never quote category lists or seat counts.",
 ].join(" ");
 
@@ -194,10 +194,25 @@ function isAiDisabled(): boolean {
   return process.env["RANDY_CHAT_AI_DISABLED"] === "true";
 }
 
+function allowedVercelHosts(env: NodeJS.ProcessEnv = process.env): Set<string> {
+  const hosts = new Set<string>();
+  for (const key of ["VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL", "PUBLIC_BASE_URL"]) {
+    const raw = env[key]?.trim();
+    if (!raw) continue;
+    try {
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      hosts.add(url.host);
+    } catch {
+      /* ignore */
+    }
+  }
+  return hosts;
+}
+
 /**
  * Same-site check for the chat routes. Nov 20 2026: the scalehealth.ca/intake mirror (#170) sends Origin
  * https://www.scalehealth.ca while the proxied Host is birchreserve.net, so mirror visitors got 403 "Origin not
- * allowed." and the widget showed "Sorry, I couldn't get a reply just now". Mirror hosts are allowed explicitly.
+ * allowed." and the widget showed "Sorry, I couldn't get a reply just now". Mirror and Vercel hosts are allowed explicitly.
  */
 export function requestIsAllowed(req: Pick<Request, "get">): boolean {
   const origin = req.get("origin");
@@ -206,13 +221,14 @@ export function requestIsAllowed(req: Pick<Request, "get">): boolean {
   try {
     const originHost = new URL(origin).host;
     const requestHost = req.get("host");
+    const forwardedHost = req.get("x-forwarded-host")?.split(",")[0]?.trim();
     return (
       originHost === requestHost ||
+      (Boolean(forwardedHost) && originHost === forwardedHost) ||
       originHost === "birchreserve.net" ||
       originHost === "www.birchreserve.net" ||
       MIRROR_ORIGIN_HOSTS.has(originHost) ||
-      originHost.endsWith(".replit.dev") ||
-      originHost.endsWith(".replit.app")
+      allowedVercelHosts().has(originHost)
     );
   } catch {
     return false;
@@ -256,7 +272,11 @@ export function polishReply(text: string, history: ReadonlyArray<{ role: string;
   let out = text
     .replace(/\s+[\u2014\u2013]\s+/g, ", ")
     .replace(/[\u2014\u2013](?=\s*$)/gm, ".")
-    .replace(/[\u2014\u2013]/g, ", ");
+    .replace(/[\u2014\u2013]/g, ", ")
+    // Standing rule: naked plain-text URLs only (strip markdown link wrappers).
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_m, label: string, url: string) =>
+      /^https?:\/\//i.test(label.trim()) ? url : `${label.trim()}: ${url}`,
+    );
   out = squirrelIdentity(out, brand);
   const lastUser = [...history].reverse().find((m) => m.role === "user")?.content ?? "";
   if (!WHO_ASK.test(lastUser)) {
@@ -529,27 +549,50 @@ export function buildGrokRequest(body: RandyChatBody, model = getGrokModel(), pu
   };
 }
 
+const PULSE_THEMES_TIMEOUT_MS = 500;
+const RETRYABLE_XAI_STATUSES = new Set([429, 502, 503, 504]);
+
 async function callGrok(body: RandyChatBody, apiKey: string, brand: ChatBrand): Promise<string> {
+  // Bound DB-backed pulse lookup tightly so a slow or failing Postgres never steals budget from xAI.
+  const themes = await Promise.race([
+    currentPulseThemes().catch(() => [] as string[]),
+    new Promise<string[]>((resolve) => setTimeout(() => resolve([]), PULSE_THEMES_TIMEOUT_MS).unref?.()),
+  ]);
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PROVIDER_TIMEOUT_MS);
-  const themes = await currentPulseThemes().catch(() => [] as string[]);
 
   try {
-    const send = () =>
+    const send = (model: string) =>
       fetch(`${XAI_BASE}/chat/completions`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${apiKey}`,
         },
-        body: JSON.stringify(buildGrokRequest(body, undefined, themes, brand)),
+        body: JSON.stringify(buildGrokRequest(body, model, themes, brand)),
         signal: controller.signal,
       });
-    let response = await send();
-    // Provider rate limit (429) answers in under a second: one quiet retry keeps the live answer instead of the FAQ fallback.
-    if (response.status === 429) {
-      await new Promise((r) => setTimeout(r, 1200));
-      response = await send();
+
+    let activeModel = getGrokModel();
+    let response = await send(activeModel);
+
+    // If GROK_MODEL is pinned to a deprecated or unknown model, fall back once to DEFAULT_GROK_MODEL.
+    if (
+      (response.status === 400 || response.status === 404) &&
+      activeModel !== DEFAULT_GROK_MODEL
+    ) {
+      console.warn(
+        `[randy-chat] configured GROK_MODEL "${activeModel}" rejected (${response.status}); retrying with ${DEFAULT_GROK_MODEL}`,
+      );
+      activeModel = DEFAULT_GROK_MODEL;
+      response = await send(activeModel);
+    }
+
+    // Transient provider throttling or 5xx: one quiet retry keeps the live answer instead of falling back to FAQ.
+    if (RETRYABLE_XAI_STATUSES.has(response.status)) {
+      await new Promise((r) => setTimeout(r, response.status === 429 ? 1200 : 600));
+      response = await send(activeModel);
     }
 
     if (!response.ok) {

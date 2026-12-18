@@ -25,7 +25,8 @@ Set these in the Vercel project (Preview and Production). Do not commit values.
 | Name | If unset |
 | --- | --- |
 | `NODE_ENV` | Logging, Clerk proxy, and a few test-only branches. Vercel sets this to `production`. |
-| `GROK_MODEL` | Chat uses `grok-4.3`. |
+| `GROK_MODEL` | Chat uses `grok-4.7`. If a pinned model is rejected by xAI (400/404), chat automatically retries once with `grok-4.7`. |
+| `PG_POOL_MAX` | Postgres pool size defaults to `5` on Vercel serverless (`10` elsewhere). |
 | `RANDY_CHAT_AI_DISABLED` | Chat calls the model. Set to `true` to skip the model. |
 | `RANDY_CHAT_ADMIN_TOKEN` | `POST /api/launch/randy-chat/transcript-test` stays closed. |
 | `RANDY_CHAT_TO` | Transcript mail uses the built-in recipient. |
@@ -39,12 +40,14 @@ Set these in the Vercel project (Preview and Production). Do not commit values.
 | `BIRCH_QA_SECRET` | QA header checks fall back to `VOICE_WEBHOOK_SECRET`, then fail. |
 | `CONCIERGE_AI_DISABLED` | Concierge may call the model. Set to `true` to skip it. |
 | `EDITORIAL_AI_DISABLED` | Editorial drafting may call the model. Set to `true` to skip it. |
-| `AI_INTEGRATIONS_OPENAI_API_KEY` | Required only if editorial drafting or concierge actually imports the OpenAI client. That import throws when the key is missing. |
-| `AI_INTEGRATIONS_OPENAI_BASE_URL` | Same import. Required together with the API key. |
+| `OPENAI_API_KEY` | Optional standard OpenAI key for editorial drafting or concierge advice when `AI_INTEGRATIONS_OPENAI_API_KEY` is unset. |
+| `OPENAI_BASE_URL` | Optional OpenAI base URL override (paired with `OPENAI_API_KEY`). |
+| `AI_INTEGRATIONS_OPENAI_API_KEY` | Replit-era fallback for editorial drafting or concierge; superseded by `OPENAI_API_KEY` on Vercel. |
+| `AI_INTEGRATIONS_OPENAI_BASE_URL` | Optional base URL override for `AI_INTEGRATIONS_OPENAI_API_KEY`. |
 | `SEATS_TOTAL` | Seat cap defaults to `8`. |
 | `SPLASH_AD_ADMIN_SECRET` | Splash admin routes fall back to `SESSION_SECRET`. |
-| `SPLASH_AD_PUBLIC_URL` | Public links fall through to `PUBLIC_BASE_URL`, then `REPLIT_DOMAINS`. |
-| `PUBLIC_BASE_URL` | Public links fall through to `SPLASH_AD_PUBLIC_URL`, then `REPLIT_DOMAINS`. On Vercel set this to the site origin (for example `https://birchreserve.net`) so checkout return URLs are not a Replit host. |
+| `SPLASH_AD_PUBLIC_URL` | Public links fall through to `PUBLIC_BASE_URL`, then `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`, then `REPLIT_DOMAINS`. |
+| `PUBLIC_BASE_URL` | Public links fall through to `SPLASH_AD_PUBLIC_URL`, then `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`, then `REPLIT_DOMAINS`. On Vercel production set this to `https://birchreserve.net` so checkout return URLs always use the canonical custom domain. |
 | `REPLIT_DOMAINS` | Last-resort public origin. Leave unset on Vercel. |
 | `STRIPE_CHECKOUT_DISABLED` | Checkout stays enabled when the secret key is present. Set to `true` to refuse new sessions. |
 | `STRIPE_PRICE_HOLD_190` | Checkout uses inline `price_data` for the $190 hold. |

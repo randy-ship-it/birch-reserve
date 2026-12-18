@@ -336,10 +336,20 @@ export function postgresBuyStore(getPool: () => Promise<Pool>): BuyStore {
         review_status text NOT NULL DEFAULT 'pending_review', created_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS buy_orders (
         id uuid PRIMARY KEY, account_id text NOT NULL, name text NOT NULL, email text NOT NULL, company text NOT NULL,
-        website text NOT NULL, domain_check text NOT NULL, plan text NOT NULL, format text NOT NULL, creative_id uuid NOT NULL,
+        website text NOT NULL, domain_check text NOT NULL, plan text NOT NULL, format text NOT NULL, creative_id uuid,
         review_status text NOT NULL DEFAULT 'pending_review', ip text, created_at timestamptz NOT NULL DEFAULT now());
       CREATE INDEX IF NOT EXISTS buy_orders_created_idx ON buy_orders (created_at);
-      ALTER TABLE buy_orders ALTER COLUMN creative_id DROP NOT NULL;`)
+      DO $$ BEGIN
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema()
+            AND table_name = 'buy_orders'
+            AND column_name = 'creative_id'
+            AND is_nullable = 'NO'
+        ) THEN
+          ALTER TABLE buy_orders ALTER COLUMN creative_id DROP NOT NULL;
+        END IF;
+      END $$;`)
       .then(() => undefined)
       .catch((e) => {
         ready = null;

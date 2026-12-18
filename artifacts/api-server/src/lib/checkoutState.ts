@@ -12,6 +12,19 @@ export function configuredPublicAppUrl(env: NodeJS.ProcessEnv = process.env): st
       return null;
     }
   }
+  const vercelHost =
+    env.VERCEL_ENV === "production"
+      ? env.VERCEL_PROJECT_PRODUCTION_URL?.trim() || env.VERCEL_URL?.trim()
+      : env.VERCEL_URL?.trim();
+  if (vercelHost) {
+    const normalized = /^https?:\/\//i.test(vercelHost) ? vercelHost : `https://${vercelHost}`;
+    try {
+      const url = new URL(normalized);
+      return url.protocol === "https:" ? url.origin : null;
+    } catch {
+      /* fall through */
+    }
+  }
   const domain = env.REPLIT_DOMAINS?.split(",")[0]?.trim();
   return domain ? `https://${domain}` : null;
 }

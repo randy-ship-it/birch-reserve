@@ -11,7 +11,48 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-export const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+/**
+ * Normalize Neon/Postgres connection strings so `pg-connection-string` does not
+ * emit deprecation warnings for `sslmode=require` on every cold start while
+ * preserving identical TLS verification semantics (`verify-full`).
+ */
+export function normalizeDatabaseUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      parsed.searchParams.get("sslmode") === "require" &&
+      !parsed.searchParams.has("uselibpqcompat")
+    ) {
+      parsed.searchParams.set("sslmode", "verify-full");
+      return parsed.toString();
+    }
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
+const isServerless = Boolean(process.env.VERCEL);
+const configuredMax = Number.parseInt(process.env.PG_POOL_MAX ?? "", 10);
+const maxConnections =
+  Number.isFinite(configuredMax) && configuredMax > 0
+    ? configuredMax
+    : isServerless
+      ? 5
+      : 10;
+
+export const pool = new Pool({
+  connectionString: normalizeDatabaseUrl(process.env.DATABASE_URL),
+  max: maxConnections,
+  connectionTimeoutMillis: 10_000,
+  idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+  allowExitOnIdle: true,
+});
+
+// Prevent unhandled EventEmitter errors when Neon auto-suspends or drops idle sockets.
+pool.on("error", (err) => {
+  console.error("[db] idle postgres client error:", err.message);
+});
 export type WorkspaceDatabase = NodePgDatabase<typeof schema>;
 export const db: WorkspaceDatabase = drizzle(pool, { schema });
 

@@ -28,7 +28,7 @@ export const VOICE_CLOSER_LOAD_ORDER = [
   "NEVER-SAY.md",
 ] as const;
 
-const MAX_PACK_CHARS = 56_000;
+const MAX_PACK_CHARS = 64_000;
 
 /** Ops-only audit log at the end of ROUTING-URLS.md; never sent to the model. */
 export const ROUTING_LOG_MARKER = "<!-- ROUTING-VERIFICATION-LOG";
