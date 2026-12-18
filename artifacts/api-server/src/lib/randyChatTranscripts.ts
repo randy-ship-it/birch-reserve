@@ -788,19 +788,23 @@ export async function sweepTranscripts(opts: { now?: Date; onlyId?: string } = {
   return { sent, failed };
 }
 
-/** Fire-and-forget sweep, throttled to once a minute per instance. */
+const SWEEP_ERROR_BACKOFF_MS = 5 * 60_000;
+let sweepBackoffUntil = 0;
+
+/** Fire-and-forget sweep, throttled to once a minute per instance (and backed off on DB errors). */
 export function maybeSweepTranscripts(): void {
   const now = Date.now();
-  if (now - lastSweepAt < SWEEP_THROTTLE_MS) return;
+  if (now < sweepBackoffUntil || now - lastSweepAt < SWEEP_THROTTLE_MS) return;
   lastSweepAt = now;
-  void sweepTranscripts().catch((error) =>
-    logger.warn({ err: error instanceof Error ? error.message : "sweep_failed" }, "Randy transcript sweep failed"),
-  );
+  void sweepTranscripts().catch((error) => {
+    sweepBackoffUntil = Date.now() + SWEEP_ERROR_BACKOFF_MS;
+    logger.warn({ err: error instanceof Error ? error.message : "sweep_failed" }, "Randy transcript sweep failed");
+  });
 }
 
-/** 60s interval sweep; unref'd so it never keeps an idle Autoscale instance alive. */
+/** 60s interval sweep for long-running processes; skipped on Vercel serverless where functions freeze between requests. */
 export function ensureTranscriptSweepTimer(): void {
-  if (timer || transcriptsDisabled()) return;
+  if (timer || transcriptsDisabled() || process.env["VERCEL"]) return;
   timer = setInterval(() => maybeSweepTranscripts(), SWEEP_THROTTLE_MS);
   timer.unref?.();
 }
