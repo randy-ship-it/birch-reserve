@@ -671,3 +671,365 @@ test("legacy /api/intake failure on a v1 404 still emails the team", async () =>
     globalThis.fetch = realFetch;
   }
 });
+
+/* ------------------------------------------------------------------ /intake ?qr= attribution */
+import vm from "node:vm";
+import { cleanIntakeQr, INTAKE_QR_MAX_LEN } from "../src/lib/overhaul/brandIntake";
+import { renderSalesAlert } from "../src/lib/salesAlert";
+import { cleanLeadMeta } from "../src/lib/leads";
+import { PROMO_BOX_JS } from "../src/lib/adserver/promoBoxJs";
+import {
+  appendIntakeQr,
+  captureIntakeQr,
+  INTAKE_QR_COOKIE,
+  INTAKE_QR_STORAGE_KEY,
+  readIntakeQr,
+  type QrBrowserEnv,
+} from "../../clinichub-media/src/lib/intakeQr";
+
+function memQrEnv(search: string, host = "birchreserve.net", backing?: { store: Map<string, string>; cookies: Map<string, string>; setLog: string[] }) {
+  const b = backing ?? { store: new Map<string, string>(), cookies: new Map<string, string>(), setLog: [] };
+  const env: QrBrowserEnv = {
+    search,
+    hostname: host,
+    protocol: "https:",
+    storage: {
+      getItem: (k) => b.store.get(k) ?? null,
+      setItem: (k, v) => void b.store.set(k, v),
+    },
+    getCookie: () => [...b.cookies.entries()].map(([k, v]) => `${k}=${v}`).join("; "),
+    setCookie: (raw) => {
+      b.setLog.push(raw);
+      const [pair] = raw.split(";");
+      const idx = pair!.indexOf("=");
+      if (idx > 0) {
+        const k = pair!.slice(0, idx).trim();
+        const v = pair!.slice(idx + 1).trim();
+        if (/Max-Age=0/i.test(raw)) b.cookies.delete(k);
+        else b.cookies.set(k, v);
+      }
+    },
+  };
+  return { env, backing: b };
+}
+
+test("cleanIntakeQr: accepts clean tags, bounds length, and rejects header/HTML/markdown injection", () => {
+  assert.equal(cleanIntakeQr("toronto-expo-01"), "toronto-expo-01");
+  assert.equal(cleanIntakeQr("  Scale_Flyer.2026  "), "Scale_Flyer.2026");
+  assert.equal(cleanIntakeQr("1"), "1");
+  assert.equal(cleanIntakeQr("a".repeat(120)), "a".repeat(INTAKE_QR_MAX_LEN));
+  for (const bad of [
+    null,
+    undefined,
+    123,
+    "",
+    "   ",
+    "../etc/passwd",
+    ".hidden",
+    "--flag",
+    "<script>alert(1)</script>",
+    "booth\r\nBcc: evil@example.com",
+    "booth\nInjected: yes",
+    "[click](https://evil.example)",
+    "booth a",
+    "booth;drop",
+    "booth:val",
+    'booth"quote',
+  ]) {
+    assert.equal(cleanIntakeQr(bad), null, `expected null for ${JSON.stringify(bad)}`);
+  }
+});
+
+test("direct /intake?qr=... capture stores in sessionStorage and domain-scoped cookie", () => {
+  const { env, backing } = memQrEnv("?ref=sticky_mobile&qr=toronto-expo", "www.scalehealth.ca");
+  assert.equal(captureIntakeQr(env), "toronto-expo");
+  assert.equal(readIntakeQr(env), "toronto-expo");
+  assert.equal(backing.store.get(INTAKE_QR_STORAGE_KEY), "toronto-expo");
+  assert.ok(
+    backing.setLog.some((c) => c === `${INTAKE_QR_COOKIE}=toronto-expo; Path=/; SameSite=Lax; Secure; Domain=.scalehealth.ca`),
+    backing.setLog.join("\n"),
+  );
+});
+
+test("preserving qr across navigation to /intake, link propagation, cookie fallback, and explicit ?qr= precedence", () => {
+  // 1. Land on homepage with ?qr=clinic-flyer-1
+  const landing = memQrEnv("?qr=clinic-flyer-1", "birchreserve.net");
+  assert.equal(captureIntakeQr(landing.env), "clinic-flyer-1");
+
+  // 2. Link propagation preserves existing params and hashes, and never overwrites an explicit ?qr=
+  assert.equal(appendIntakeQr("/intake?ref=hero_home", readIntakeQr(landing.env)), "/intake?ref=hero_home&qr=clinic-flyer-1");
+  assert.equal(appendIntakeQr("/intake#inquire", readIntakeQr(landing.env)), "/intake?qr=clinic-flyer-1#inquire");
+  assert.equal(appendIntakeQr("/intake?ref=nav&qr=link-tag", readIntakeQr(landing.env)), "/intake?ref=nav&qr=link-tag");
+  assert.equal(appendIntakeQr("/intake?ref=nav", null), "/intake?ref=nav");
+
+  // 3. Navigate to /intake?ref=hero_home without ?qr= in URL -> preserved via sessionStorage
+  const nav = memQrEnv("?ref=hero_home", "birchreserve.net", landing.backing);
+  assert.equal(captureIntakeQr(nav.env), "clinic-flyer-1");
+  assert.equal(readIntakeQr(nav.env), "clinic-flyer-1");
+
+  // 4. Cross-subdomain / new-tab navigation with empty sessionStorage -> preserved via br_intake_qr cookie
+  const cookieOnly = memQrEnv("?ref=nav", "www.birchreserve.net", {
+    store: new Map(),
+    cookies: new Map(landing.backing.cookies),
+    setLog: [],
+  });
+  assert.equal(readIntakeQr(cookieOnly.env), "clinic-flyer-1");
+
+  // 5. Explicit ?qr= on /intake takes precedence over previously stored value and updates storage
+  const override = memQrEnv("?ref=hero_home&qr=direct-booth", "birchreserve.net", landing.backing);
+  assert.equal(readIntakeQr(override.env), "direct-booth");
+  assert.equal(captureIntakeQr(override.env), "direct-booth");
+  assert.equal(landing.backing.store.get(INTAKE_QR_STORAGE_KEY), "direct-booth");
+
+  // 6. Invalid explicit ?qr= is rejected cleanly and does not leak or resurrect an old stored value
+  const bad = memQrEnv("?ref=hero_home&qr=%3Cscript%3E", "birchreserve.net", landing.backing);
+  assert.equal(readIntakeQr(bad.env), null);
+  assert.equal(captureIntakeQr(bad.env), null);
+  assert.equal(landing.backing.store.get(INTAKE_QR_STORAGE_KEY), "direct-booth");
+});
+
+test("PROMO_BOX_JS on server-rendered pages preserves standalone ?qr= without touching street-team br_st/br_qr", () => {
+  const cookies: string[] = [];
+  const ls = new Map<string, string>();
+  const ss = new Map<string, string>();
+  const ctx: Record<string, unknown> = {
+    location: new URL("https://birchreserve.net/buy?qr=poster-7"),
+    document: {
+      readyState: "complete",
+      get cookie() { return cookies.map((c) => c.split(";")[0]).join("; "); },
+      set cookie(v: string) { cookies.push(v); },
+      addEventListener() {},
+      querySelectorAll: () => [],
+      getElementById: () => null,
+      head: { appendChild() {} },
+    },
+    localStorage: { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => void ls.set(k, v) },
+    sessionStorage: { getItem: (k: string) => ss.get(k) ?? null, setItem: (k: string, v: string) => void ss.set(k, v) },
+    history: { state: null, replaceState() {} },
+    URL,
+    URLSearchParams,
+    Headers,
+    fetch: async () => new Response("{}", { status: 200 }),
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(PROMO_BOX_JS, ctx);
+  assert.equal(ss.get(INTAKE_QR_STORAGE_KEY), "poster-7");
+  assert.ok(cookies.some((c) => c === "br_intake_qr=poster-7; Path=/; SameSite=Lax; Secure; Domain=.birchreserve.net"), cookies.join("\n"));
+  assert.equal(cookies.some((c) => c.startsWith("br_st=")), false);
+  assert.equal(cookies.some((c) => c.startsWith("br_qr=")), false);
+});
+
+test("qr flows alongside Ref into notification email (HTML + text), Friday primary payload, and BR leads meta", async () => {
+  const fridayBodies: Array<Record<string, unknown>> = [];
+  const leads: IntakeLeadEvent[] = [];
+  const alerts: KitIntakeAlert[] = [];
+  const f = (async (_url: string, init: RequestInit) => {
+    fridayBodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ ok: true, id: "bi_qr0001", status: "submitted", version: 1 }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const s = await serveRL(f, leads, alerts);
+  const r = await realFetch(`${s.base}/v1/brand-intake`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-forwarded-host": "scalehealth.ca", origin: "https://scalehealth.ca" },
+    body: JSON.stringify({
+      roles: ["supplier"],
+      submit: true,
+      email: "founder@example.com",
+      website: "example.com",
+      company_name: "North Recovery",
+      src: "scale_mirror",
+      ref: "sticky_mobile",
+      qr: "clinic-flyer-01",
+      blurb: "Intent: supplier only.",
+    }),
+  });
+  await settle();
+  s.close();
+
+  assert.equal(r.status, 201);
+  // Friday strict payload: raw ref/qr stripped from top-level keys; labelled lines right alongside each other in blurb
+  const fb = fridayBodies[0]!;
+  assert.equal("qr" in fb, false);
+  assert.equal("ref" in fb, false);
+  assert.equal("src" in fb, false);
+  assert.match(String(fb.blurb), /Source: scale mirror\.\nRef: sticky_mobile\.\nQR: clinic-flyer-01\.\nIntent: supplier only\./);
+
+  // Idempotent on re-running prepareStage
+  const again = prepareStage({ ...fb, src: "scale_mirror", ref: "sticky_mobile", qr: "clinic-flyer-01" });
+  assert.equal(String(again.body.blurb).split("QR: clinic-flyer-01.").length - 1, 1);
+  assert.equal(String(again.body.blurb).split("Ref: sticky_mobile.").length - 1, 1);
+
+  // Notification email: QR row sits immediately after Ref, and renders in both plain text and HTML
+  assert.equal(alerts.length, 1);
+  const refIdx = alerts[0]!.rows.findIndex(([k]) => k === "Ref");
+  const qrIdx = alerts[0]!.rows.findIndex(([k]) => k === "QR");
+  assert.ok(refIdx >= 0 && qrIdx === refIdx + 1, JSON.stringify(alerts[0]!.rows));
+  assert.equal(alerts[0]!.rows[refIdx]![1], "sticky_mobile");
+  assert.equal(alerts[0]!.rows[qrIdx]![1], "clinic-flyer-01");
+  const rendered = renderSalesAlert(alerts[0]!);
+  assert.match(rendered.text, /Ref: sticky_mobile\nQR: clinic-flyer-01/);
+  assert.match(rendered.html, /Ref[\s\S]*?sticky_mobile[\s\S]*?QR[\s\S]*?clinic-flyer-01/);
+
+  // Backend lead mirror preserves both ref and qr
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0]!.ref, "sticky_mobile");
+  assert.equal(leads[0]!.qr, "clinic-flyer-01");
+  assert.deepEqual(cleanLeadMeta({ stage: "submitted", ref: "sticky_mobile", qr: "clinic-flyer-01", junk: "x" }), {
+    stage: "submitted",
+    ref: "sticky_mobile",
+    qr: "clinic-flyer-01",
+  });
+});
+
+test("server cookie fallback uses br_intake_qr when body omits qr, and explicit body qr takes precedence", async () => {
+  const fridayBodies: Array<Record<string, unknown>> = [];
+  const alerts: KitIntakeAlert[] = [];
+  const f = (async (_url: string, init: RequestInit) => {
+    fridayBodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ ok: true, id: "bi_qr0002", status: "submitted", version: 1 }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const s = await serveRL(f, [], alerts);
+
+  // Cookie fallback when body has no qr
+  await realFetch(`${s.base}/v1/brand-intake`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: "other=1; br_intake_qr=from-cookie" },
+    body: JSON.stringify({ roles: ["brand"], submit: true, email: "a@example.com", website: "example.com", ref: "hero_home" }),
+  });
+  // Explicit body qr wins over cookie
+  await realFetch(`${s.base}/v1/brand-intake`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: "br_intake_qr=from-cookie" },
+    body: JSON.stringify({ roles: ["brand"], submit: true, email: "b@example.com", website: "example.com", ref: "hero_home", qr: "from-body" }),
+  });
+  await settle();
+  s.close();
+
+  assert.match(String(fridayBodies[0]!.blurb), /Ref: hero_home\.\nQR: from-cookie\./);
+  assert.equal(alerts[0]!.rows.find(([k]) => k === "QR")?.[1], "from-cookie");
+  assert.match(String(fridayBodies[1]!.blurb), /Ref: hero_home\.\nQR: from-body\./);
+  assert.equal(alerts[1]!.rows.find(([k]) => k === "QR")?.[1], "from-body");
+});
+
+test("legacy Friday /api/intake fallback includes qr alongside ref in meta, message, and notification email", async () => {
+  const pushed: Array<Record<string, unknown>> = [];
+  const alerts: KitIntakeAlert[] = [];
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    pushed.push(JSON.parse(String(init?.body ?? "{}")));
+    return new Response("{}", { status: 201 });
+  }) as unknown as typeof fetch;
+  try {
+    const f = (async () => new Response(JSON.stringify({ ok: false, error: "not_found" }), { status: 404 })) as unknown as typeof fetch;
+    const s = await serveRL(f, [], alerts);
+    const r = await realFetch(`${s.base}/v1/brand-intake`, {
+      method: "POST",
+      headers: { "content-type": "application/json", host: "birchreserve.net" },
+      body: JSON.stringify({ roles: ["brand"], submit: true, email: "growth@example.com", website: "example.com", ref: "nav", qr: "booth-9" }),
+    });
+    await settle();
+    s.close();
+
+    assert.equal(r.status, 202);
+    assert.equal(pushed.length, 1);
+    const meta = pushed[0]!.meta as Record<string, unknown>;
+    assert.equal(meta.ref, "nav");
+    assert.equal(meta.qr, "booth-9");
+    assert.match(String(pushed[0]!.message), /ref: nav\nqr: booth-9/);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0]!.rows.find(([k]) => k === "Ref")?.[1], "nav");
+    assert.equal(alerts[0]!.rows.find(([k]) => k === "QR")?.[1], "booth-9");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("clean behavior when qr is absent: omitted from rendered email, Friday blurb, legacy meta, and lead event", async () => {
+  const fridayBodies: Array<Record<string, unknown>> = [];
+  const leads: IntakeLeadEvent[] = [];
+  const alerts: KitIntakeAlert[] = [];
+  const f = (async (_url: string, init: RequestInit) => {
+    fridayBodies.push(JSON.parse(String(init.body)));
+    return new Response(JSON.stringify({ ok: true, id: "bi_noqr01", status: "submitted", version: 1 }), { status: 201 });
+  }) as unknown as typeof fetch;
+  const s = await serveRL(f, leads, alerts);
+  const r = await realFetch(`${s.base}/v1/brand-intake`, {
+    method: "POST",
+    headers: { "content-type": "application/json", host: "birchreserve.net" },
+    body: JSON.stringify({ roles: ["brand"], submit: true, email: "plain@example.com", website: "example.com", ref: "hero_home", blurb: "Plain note." }),
+  });
+  await settle();
+  s.close();
+
+  assert.equal(r.status, 201);
+  assert.doesNotMatch(String(fridayBodies[0]!.blurb), /QR:/);
+  assert.match(String(fridayBodies[0]!.blurb), /Ref: hero_home\./);
+  assert.equal(leads[0]!.ref, "hero_home");
+  assert.equal(leads[0]!.qr, undefined);
+  const rendered = renderSalesAlert(alerts[0]!);
+  assert.match(rendered.text, /Ref: hero_home/);
+  assert.doesNotMatch(rendered.text, /^QR:/m);
+  assert.doesNotMatch(rendered.html, />QR</);
+  // Absent on client too
+  const emptyEnv = memQrEnv("?ref=hero_home", "birchreserve.net");
+  assert.equal(readIntakeQr(emptyEnv.env), null);
+  assert.equal(captureIntakeQr(emptyEnv.env), null);
+});
+
+test("fridayIntake client sends qr alongside ref on direct /intake?qr=... and after navigation via sessionStorage", async () => {
+  const { fridayIntake } = await import("../../clinichub-media/src/lib/fridayBrandIntake");
+  const sent: Array<Record<string, unknown>> = [];
+  const ss = new Map<string, string>();
+  const origWindow = (globalThis as { window?: unknown }).window;
+  const origSessionStorage = (globalThis as { sessionStorage?: unknown }).sessionStorage;
+  const origDocument = (globalThis as { document?: unknown }).document;
+  const storage = {
+    getItem: (k: string) => ss.get(k) ?? null,
+    setItem: (k: string, v: string) => void ss.set(k, v),
+    removeItem: (k: string) => void ss.delete(k),
+  };
+  let loc = new URL("https://birchreserve.net/intake?ref=hero_home&qr=direct-qr");
+  (globalThis as { sessionStorage?: unknown }).sessionStorage = storage;
+  (globalThis as { document?: unknown }).document = { cookie: "" };
+  (globalThis as { window?: unknown }).window = {
+    get location() { return loc; },
+    sessionStorage: storage,
+  };
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(String(init?.body ?? "{}")));
+    return new Response(
+      JSON.stringify({ ok: true, id: "bi_cli0001", status: "submitted", version: 1, editToken: "e".repeat(20), reportToken: "r".repeat(20), submit_mode: "fast", approvals: {} }),
+      { status: 201 },
+    );
+  }) as unknown as typeof fetch;
+  try {
+    const payload = { schema: "birch-brand-intake/v1-draft" as const, role: "supplier" as const, roles: ["supplier" as const], site: "birchreserve.net", terms_version: "t" };
+    // Direct /intake?ref=hero_home&qr=direct-qr
+    captureIntakeQr();
+    await fridayIntake().fast(payload, { email: "a@example.com", website: "example.com" });
+    assert.equal(sent[0]!.ref, "hero_home");
+    assert.equal(sent[0]!.qr, "direct-qr");
+
+    // Navigate to /intake?ref=sticky_mobile (no ?qr= in URL) -> preserved from sessionStorage
+    loc = new URL("https://birchreserve.net/intake?ref=sticky_mobile");
+    await fridayIntake().fast(payload, { email: "b@example.com", website: "example.com" });
+    assert.equal(sent[1]!.ref, "sticky_mobile");
+    assert.equal(sent[1]!.qr, "direct-qr");
+
+    // PATCH submit also carries qr alongside ref
+    await fridayIntake().submit(
+      { id: "bi_cli0001", editToken: "e".repeat(20), reportToken: "r".repeat(20), version: 0, partial: true },
+      payload,
+      { email: "b@example.com", website: "example.com" },
+    );
+    assert.equal(sent[2]!.ref, "sticky_mobile");
+    assert.equal(sent[2]!.qr, "direct-qr");
+  } finally {
+    globalThis.fetch = realFetch;
+    if (origWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = origWindow;
+    if (origSessionStorage === undefined) delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+    else (globalThis as { sessionStorage?: unknown }).sessionStorage = origSessionStorage;
+    if (origDocument === undefined) delete (globalThis as { document?: unknown }).document;
+    else (globalThis as { document?: unknown }).document = origDocument;
+  }
+});

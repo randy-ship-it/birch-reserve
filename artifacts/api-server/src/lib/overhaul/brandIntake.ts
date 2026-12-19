@@ -324,6 +324,16 @@ export const AGENCY_PARTNER_QUESTION =
   "Do you want to know about any of our trusted agency partners that can help with things like creative new distribution channels, traditional full-service ad buying and end-to-end campaign management?";
 export const agencyPartnerBlurb = (yes: boolean) => `Agency partner interest: ${yes ? "yes" : "no"}.`;
 
+/** Bounded, clean `?qr=` attribution tag for /intake (no whitespace, control chars, or HTML/markdown/header metacharacters). */
+export const INTAKE_QR_MAX_LEN = 64;
+export const INTAKE_QR_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export function cleanIntakeQr(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(trimmed)) return null;
+  return trimmed.slice(0, INTAKE_QR_MAX_LEN);
+}
+
 /* ------------------------------------------------------------------ kit Side B: exposure */
 
 /**

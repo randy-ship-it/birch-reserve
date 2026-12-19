@@ -9,6 +9,7 @@ import { LingerCapture } from '@/components/linger-capture';
 import { CurrencyToggle } from '@/components/currency-toggle';
 import { CurrencyText } from '@/components/currency-text';
 import { KitCta, StickyKitCta, intakeHref } from '@/components/br/kit-cta';
+import { captureIntakeQr } from '@/lib/intakeQr';
 import { logArrival, logCtaClick } from '@/lib/shareTrack';
 import { isScaleSkin } from '@/lib/siteSkin';
 import { ScaleFooter, ScaleHeader } from '@/components/scale-chrome';
@@ -67,7 +68,10 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [location]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   // Share + referral arrivals (?ref=… / utm_*): logged once per page load (lib/shareTrack.ts).
-  useEffect(() => logArrival(), [location]);
+  useEffect(() => {
+    captureIntakeQr();
+    logArrival();
+  }, [location]);
 
 
   // Staff screens (/sales/*): a plain internal shell. No public nav, kit CTA, phone button or chat squirrel (BR-15).

@@ -34,7 +34,7 @@ import { FRIENDLY_429, limiter } from "../lib/rateLimit";
 import { isIP } from "node:net";
 import { visitorDayHash } from "../lib/siteAnalytics";
 import { FRIDAY_CATEGORIES, toV1Body } from "../lib/kitCalc/fridayV12";
-import { agencyPartnerBlurb } from "../lib/overhaul/brandIntake";
+import { agencyPartnerBlurb, cleanIntakeQr } from "../lib/overhaul/brandIntake";
 import { NEVER_HUB_NAME } from "../lib/overhaul/hubNameFilter";
 
 type Env = NodeJS.ProcessEnv;
@@ -133,18 +133,39 @@ export function hubPendingOf(b: Record<string, unknown>): { hub_status: "pending
 }
 /** Mirror hosts (SCALE-MIRROR.md): a short, allow-listed source tag only. */
 const SRC_RE = /^[a-z0-9_]{2,32}$/;
-export function prepareStage(body: unknown): { body: Record<string, unknown>; stage: Stage; src: string | null; ref: string | null; error?: string } {
+const INTAKE_QR_COOKIE = "br_intake_qr";
+export function intakeQrCookieOf(req: { get: (n: string) => string | undefined }): string | null {
+  const raw = req.get("cookie") ?? "";
+  for (const part of raw.split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === INTAKE_QR_COOKIE) {
+      try {
+        return cleanIntakeQr(decodeURIComponent(part.slice(i + 1).trim()));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+export function prepareStage(
+  body: unknown,
+  cookieQr?: string | null,
+): { body: Record<string, unknown>; stage: Stage; src: string | null; ref: string | null; qr: string | null; error?: string } {
   const b = { ...((body ?? {}) as Record<string, unknown>) };
   const stage = stageOf(b);
   const fromPartial = b.from_partial === true;
   const src = typeof b.src === "string" && SRC_RE.test(b.src) ? b.src : null;
   const ref = typeof b.ref === "string" && SRC_RE.test(b.ref) ? b.ref : null;
+  const hasExplicitQr = typeof b.qr === "string" && b.qr.trim().length > 0;
+  const qr = hasExplicitQr ? cleanIntakeQr(b.qr) : cleanIntakeQr(cookieQr);
   const hub = hubRequestOf(b.hub_request);
   const agency = agencyPartnerInterestOf(b);
   delete b.stage;
   delete b.from_partial;
   delete b.src;
   delete b.ref;
+  delete b.qr;
   delete b.hub_request;
   delete b.agency_partner_interest; // Friday v1 is strict; keep the labelled blurb line only
   if (hub && !(typeof b.blurb === "string" && b.blurb.includes(HUB_PENDING_TAG))) b.blurb = [hubPendingLine(hub), typeof b.blurb === "string" ? b.blurb : ""].filter(Boolean).join("\n").slice(0, 6000);
@@ -152,12 +173,18 @@ export function prepareStage(body: unknown): { body: Record<string, unknown>; st
     b.blurb = [agencyPartnerBlurb(agency), typeof b.blurb === "string" ? b.blurb : ""].filter(Boolean).join("\n").slice(0, 6000);
   }
   if (stage === "partial") {
-    if (!legacyIntakeAllowed({ ...b, submit: true })) return { body: b, stage, src, ref, error: "partial_needs_email" };
+    if (!legacyIntakeAllowed({ ...b, submit: true })) return { body: b, stage, src, ref, qr, error: "partial_needs_email" };
     delete b.submit;
   }
-  const lines = [stage === "partial" ? PARTIAL_TAG : stage === "submitted" && fromPartial ? SUBMITTED_TAG : null, src ? `Source: ${src.replace(/_/g, " ")}.` : null].filter(Boolean) as string[];
-  if (lines.length) b.blurb = [...lines, typeof b.blurb === "string" ? b.blurb : ""].filter(Boolean).join("\n").slice(0, 6000);
-  return { body: b, stage, src, ref };
+  const existingBlurb = typeof b.blurb === "string" ? b.blurb : "";
+  const lines = [
+    stage === "partial" ? PARTIAL_TAG : stage === "submitted" && fromPartial ? SUBMITTED_TAG : null,
+    src && !/^Source:\s/im.test(existingBlurb) ? `Source: ${src.replace(/_/g, " ")}.` : null,
+    ref && !/^Ref:\s/im.test(existingBlurb) ? `Ref: ${ref}.` : null,
+    qr && !/^QR:\s/im.test(existingBlurb) ? `QR: ${qr}.` : null,
+  ].filter(Boolean) as string[];
+  if (lines.length) b.blurb = [...lines, existingBlurb].filter(Boolean).join("\n").slice(0, 6000);
+  return { body: b, stage, src, ref, qr };
 }
 
 /** Headers Birch sends to Friday. The secret only ever goes in X-Intake-Secret. */
@@ -173,7 +200,7 @@ export function fridayHeaders(cfg: { key: string; org: string }, req: Request, e
 }
 
 /** Map a v1 body to the legacy /api/intake lead (fallback only). Aggregate fields only; no free text beyond the blurb. */
-function legacyLead(body: Record<string, unknown>, path: string) {
+function legacyLead(body: Record<string, unknown>, path: string, extra: { src?: string | null; ref?: string | null; qr?: string | null } = {}) {
   const roles = Array.isArray(body.roles) ? (body.roles as string[]).join(", ") : "";
   const calc = (body.calculator ?? {}) as Record<string, unknown>;
   return {
@@ -188,6 +215,9 @@ function legacyLead(body: Record<string, unknown>, path: string) {
       avg_cart_usd: typeof calc.avg_cart_usd === "number" ? calc.avg_cart_usd : undefined,
       orders_per_month: typeof calc.orders_per_month === "number" ? calc.orders_per_month : undefined,
       margin_band: typeof calc.margin_band === "string" ? calc.margin_band : undefined,
+      ...(extra.src ? { src: extra.src } : {}),
+      ...(extra.ref ? { ref: extra.ref } : {}),
+      ...(extra.qr ? { qr: extra.qr } : {}),
       ...(agencyPartnerInterestOf(body) !== null ? { agency_partner_interest: agencyPartnerInterestOf(body)! } : {}),
     },
   };
@@ -259,7 +289,7 @@ export function publicGates(text: string): string {
   return JSON.stringify(root);
 }
 
-export type IntakeLeadEvent = { fridayId: string | null; email: string; website: string | null; stage: "partial" | "submitted"; roles: string[]; path: string; /** Supplier hub request: always pending_approval until Randy or Jon approve. */ hub?: { hub_status: "pending_approval"; hub_slug?: string } | null; agency_partner_interest?: boolean | null; advertiser_only?: boolean };
+export type IntakeLeadEvent = { fridayId: string | null; email: string; website: string | null; stage: "partial" | "submitted"; roles: string[]; path: string; /** Supplier hub request: always pending_approval until Randy or Jon approve. */ hub?: { hub_status: "pending_approval"; hub_slug?: string } | null; agency_partner_interest?: boolean | null; advertiser_only?: boolean; ref?: string | null; qr?: string | null };
 
 
 /** Read the optional agency-partner checkbox from the Birch-only boolean or the labelled v1 blurb line. */
@@ -303,6 +333,7 @@ export function kitIntakeAlert(input: {
   body: Record<string, unknown>;
   src: string | null;
   ref: string | null;
+  qr?: string | null;
   host: string;
   origin: string;
   fridayId: string | null;
@@ -317,6 +348,7 @@ export function kitIntakeAlert(input: {
   const roles = Array.isArray(b.roles) ? (b.roles as unknown[]).map(String).slice(0, 6).join(", ") : "";
   const blurb = typeof b.blurb === "string" ? b.blurb : "";
   const advertiseOnly = /Advertise only \(no supply\)/i.test(blurb);
+  const qr = cleanIntakeQr(input.qr);
   const scale = isScaleIntakeSource({ src: input.src, ref: input.ref, host: input.host, origin: input.origin });
   const isTest = TEST_EMAIL_RE.test(email) || isTestIdentity({ email, name: brand }) || /\bTEST\b/.test(brand);
   const source = scale ? "via scalehealth.ca" : "via birchreserve.net";
@@ -331,6 +363,7 @@ export function kitIntakeAlert(input: {
       ["Source", source],
       ["Host", input.host],
       ["Ref", input.ref || ""],
+      ["QR", qr || ""],
       ["Src tag", input.src || ""],
       ["Brand", brand],
       ["Email", email],
@@ -434,15 +467,15 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
     }
     return null;
   }
-  async function notifySubmitted(prep: { body: Record<string, unknown>; src: string | null; ref: string | null }, out: { status: number; text: string }, req: Request, id?: string, friday?: string) {
+  async function notifySubmitted(prep: { body: Record<string, unknown>; src: string | null; ref: string | null; qr: string | null }, out: { status: number; text: string }, req: Request, id?: string, friday?: string) {
     if (prep.body && typeof prep.body.email !== "string") return;
     const { host, origin } = requestHost(req);
     const path = hubPendingOf(prep.body) ? "/intake/supplier" : "/intake";
     const fridayId = fridayIdOf(out, id);
     const fridayStatus = friday ?? (out.status >= 300 ? `failed (HTTP ${out.status})` : fridayId ? "sent" : "sent");
-    await alerter(kitIntakeAlert({ body: prep.body, src: prep.src, ref: prep.ref, host, origin, fridayId, path, friday: fridayStatus })).catch(() => undefined);
+    await alerter(kitIntakeAlert({ body: prep.body, src: prep.src, ref: prep.ref, qr: prep.qr, host, origin, fridayId, path, friday: fridayStatus })).catch(() => undefined);
   }
-  function noteLead(b: Record<string, unknown>, stage: Stage, out: { status: number; text: string }, id?: string, region: string | null = null) {
+  function noteLead(b: Record<string, unknown>, stage: Stage, out: { status: number; text: string }, id?: string, region: string | null = null, attr: { src?: string | null; ref?: string | null; qr?: string | null } = {}) {
     if (!stage || out.status >= 300 || typeof b.email !== "string") return;
     let fid: string | null = id ?? null;
     try {
@@ -457,11 +490,11 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
       const sp = b.sponsor as { categories?: unknown } | undefined;
       const cat = b.category ?? (Array.isArray(sp?.categories) ? sp!.categories[0] : null);
       const email = b.email.trim().toLowerCase();
-      void recordPulse("kit_request", cat, { isTest: TEST_EMAIL_RE.test(email) || isTestIdentity({ email }) || /@(silverbirchgrowth\.com|scalehealth\.ca|birchreserve\.net|example\.(com|org))$/.test(email), src: typeof b.src === "string" ? b.src : null, region });
+      void recordPulse("kit_request", cat, { isTest: TEST_EMAIL_RE.test(email) || isTestIdentity({ email }) || /@(silverbirchgrowth\.com|scalehealth\.ca|birchreserve\.net|example\.(com|org))$/.test(email), src: attr.src ?? (typeof b.src === "string" ? b.src : null), region });
     }
     const blurb = typeof b.blurb === "string" ? b.blurb : "";
     const advertiserOnly = /Advertise only \(no supply\)/i.test(blurb);
-    void recordLead({ fridayId: fid, email: b.email.trim().toLowerCase(), website: typeof b.website === "string" ? b.website.slice(0, 200) : null, stage, roles: Array.isArray(b.roles) ? (b.roles as unknown[]).map(String).slice(0, 6) : [], path: hubPendingOf(b) ? "/intake/supplier" : "/intake", hub: hubPendingOf(b), agency_partner_interest: agencyPartnerInterestOf(b), ...(advertiserOnly ? { advertiser_only: true } : {}) }).catch(() => undefined);
+    void recordLead({ fridayId: fid, email: b.email.trim().toLowerCase(), website: typeof b.website === "string" ? b.website.slice(0, 200) : null, stage, roles: Array.isArray(b.roles) ? (b.roles as unknown[]).map(String).slice(0, 6) : [], path: hubPendingOf(b) ? "/intake/supplier" : "/intake", hub: hubPendingOf(b), agency_partner_interest: agencyPartnerInterestOf(b), ...(advertiserOnly ? { advertiser_only: true } : {}), ...(attr.ref ? { ref: attr.ref } : {}), ...(attr.qr ? { qr: attr.qr } : {}) }).catch(() => undefined);
   }
 
   router.post("/v1/brand-intake", capped, body, async (req, res) => {
@@ -472,7 +505,7 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
       if (typeof fb.website !== "string" || !fb.website.trim() || !legacyIntakeAllowed({ ...fb, submit: true })) return void res.status(400).json({ ok: false, error: "fast_needs_website_email" });
       if (env.FRIDAY_FAST_MODE === "off") return void res.status(409).json({ ok: false, error: "fast_unsupported" });
     }
-    const prep = prepareStage(fast ? { ...(req.body as object), submit: true } : req.body ?? {});
+    const prep = prepareStage(fast ? { ...(req.body as object), submit: true } : req.body ?? {}, intakeQrCookieOf(req));
     if (prep.error) return void res.status(400).json({ ok: false, error: prep.error });
     const eff = prep.body;
     const out = await forward(req, res, "POST", "/api/public/brand-intake", await shaped(eff));
@@ -490,7 +523,7 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
         res.status(202).json({ ok: true, fallback: "api_intake", lead: false, draft: "local" });
         return;
       }
-      const r = await sendIntake(legacyLead(b, "/intake"), env);
+      const r = await sendIntake(legacyLead(b, "/intake", { src: prep.src, ref: prep.ref, qr: prep.qr }), env);
       // Form audit Nov 26 2026: always email the team on a submitted intake, even if Friday failed.
       if (prep.stage === "submitted" && !isSyntheticIntake(req, env)) {
         await notifySubmitted(prep, { status: r.status === "sent" ? 202 : 503, text: "{}" }, req, undefined, r.status === "sent" ? "sent (legacy /api/intake)" : "failed (legacy /api/intake)");
@@ -499,7 +532,7 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
       return;
     }
     const synthetic = isSyntheticIntake(req, env);
-    if (!synthetic) noteLead(eff, prep.stage, out, undefined, coarseRegion((h) => req.get(h)));
+    if (!synthetic) noteLead(eff, prep.stage, out, undefined, coarseRegion((h) => req.get(h)), { src: prep.src, ref: prep.ref, qr: prep.qr });
     if (!synthetic && prep.stage === "submitted") {
       await notifySubmitted(prep, out, req);
       if (out.status < 300) await onIntakeSubmitted(promoCtxOf(req), String((eff as Record<string, unknown>).email ?? ""), typeof (eff as Record<string, unknown>).website === "string" ? ((eff as Record<string, unknown>).website as string) : null);
@@ -512,12 +545,12 @@ export function createBrandIntakeProxy(opts: { env?: Env; fetchImpl?: typeof fet
     // v1.3 §2: fast is create-only; an upgrade PATCHes with submit_mode "expanded". Never forward a fast PATCH.
     if ((req.body as Record<string, unknown> | undefined)?.submit_mode === "fast") return void res.status(400).json({ ok: false, error: "fast_create_only" });
     // PATCH (autosave or submit) only ever goes to brand-intake v1; it never falls back to /api/intake.
-    const prep = prepareStage(req.body);
+    const prep = prepareStage(req.body, intakeQrCookieOf(req));
     if (prep.error) return void res.status(400).json({ ok: false, error: prep.error });
     const out = await forward(req, res, "PATCH", `/api/public/brand-intake/${encodeURIComponent(id)}`, await shaped(prep.body));
     if (!out) return;
     const synthetic = isSyntheticIntake(req, env);
-    if (!synthetic) noteLead(prep.body, prep.stage, out, id);
+    if (!synthetic) noteLead(prep.body, prep.stage, out, id, null, { src: prep.src, ref: prep.ref, qr: prep.qr });
     if (!synthetic && prep.stage === "submitted") {
       await notifySubmitted(prep, out, req, id);
       if (out.status < 300) await onIntakeSubmitted(promoCtxOf(req), String((prep.body as Record<string, unknown>)?.email ?? ""), typeof (prep.body as Record<string, unknown>)?.website === "string" ? ((prep.body as Record<string, unknown>).website as string) : null);
@@ -604,7 +637,7 @@ function defaultRecordLead(env: Env) {
     if (env.VERCEL_ENV !== "production") return;
     const { upsertLeadSafe, getLeadStore } = await import("../lib/leads");
     const id = `brandintake:${e.fridayId ?? e.email}`.slice(0, 200);
-    const lead = await upsertLeadSafe({ id, source: "brand_intake", sourceRef: e.fridayId ?? e.email, email: e.email, company: e.website, need: `${e.hub ? "Supplier hub request · pending approval (Randy or Jon) · " : ""}Monetization Kit intake (${e.roles.join(", ") || "brand"}) · ${e.stage === "partial" ? "abandoned (partial)" : "submitted"}`, pagePath: e.path, isTest: TEST_EMAIL_RE.test(e.email), meta: { stage: e.stage === "partial" ? "abandoned" : "submitted", friday_intake_id: e.fridayId ?? undefined, ...(e.hub ? { intake_role: "supplier", hub_status: e.hub.hub_status, hub_slug: e.hub.hub_slug } : {}), ...(typeof e.agency_partner_interest === "boolean" ? { agency_partner_interest: e.agency_partner_interest } : {}) } });
+    const lead = await upsertLeadSafe({ id, source: "brand_intake", sourceRef: e.fridayId ?? e.email, email: e.email, company: e.website, need: `${e.hub ? "Supplier hub request · pending approval (Randy or Jon) · " : ""}Monetization Kit intake (${e.roles.join(", ") || "brand"}) · ${e.stage === "partial" ? "abandoned (partial)" : "submitted"}`, pagePath: e.path, isTest: TEST_EMAIL_RE.test(e.email), meta: { stage: e.stage === "partial" ? "abandoned" : "submitted", friday_intake_id: e.fridayId ?? undefined, ...(e.ref ? { ref: e.ref } : {}), ...(e.qr ? { qr: e.qr } : {}), ...(e.hub ? { intake_role: "supplier", hub_status: e.hub.hub_status, hub_slug: e.hub.hub_slug } : {}), ...(typeof e.agency_partner_interest === "boolean" ? { agency_partner_interest: e.agency_partner_interest } : {}) } });
     if (lead) await getLeadStore().markFriday(lead.id, { status: "sent", contactId: e.fridayId, dealId: null }, new Date(), false).catch(() => undefined);
   };
 }

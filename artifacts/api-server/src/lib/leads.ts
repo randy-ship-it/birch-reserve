@@ -49,6 +49,9 @@ export type LeadMeta = {
   /** Brand intake (Monetization Kit): "abandoned" (partial lead) or "submitted". */
   stage?: string;
   friday_intake_id?: string;
+  /** /intake CTA placement (`?ref=`) and QR attribution tag (`?qr=`). */
+  ref?: string;
+  qr?: string;
   /** Kit drop-off nudge (Nov 19 2026): ISO time the ONE nudge was sent; ISO time the lead unsubscribed. */
   nudged_at?: string;
   unsub?: string;
@@ -72,7 +75,7 @@ export type LeadMeta = {
   act_views_mid?: number;
   act_list_mid?: number;
 };
-const META_STRING_KEYS = ["category", "hubs", "sku", "currency", "stripe_session_id", "friday_external_id", "stage", "friday_intake_id", "nudged_at", "unsub", "intake_role", "hub_status", "hub_slug", "capture_source", "st", "partner_track", "act_role", "act_pages", "act_views", "act_list", "act_openness", "act_excl"] as const;
+const META_STRING_KEYS = ["category", "hubs", "sku", "currency", "stripe_session_id", "friday_external_id", "stage", "friday_intake_id", "ref", "qr", "nudged_at", "unsub", "intake_role", "hub_status", "hub_slug", "capture_source", "st", "partner_track", "act_role", "act_pages", "act_views", "act_list", "act_openness", "act_excl"] as const;
 const META_NUMBER_KEYS = ["act_pages_mid", "act_views_mid", "act_list_mid"] as const;
 
 /** Keep only well-typed, non-empty keys (never empty strings). */

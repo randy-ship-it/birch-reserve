@@ -5,6 +5,7 @@ import { ErrorBoundary } from '@/components/error-boundary';
 
 import './index.css';
 import { captureAttribution } from '@/lib/attribution';
+import { captureIntakeQr } from '@/lib/intakeQr';
 import { initAnalytics } from '@/lib/analytics';
 import { initSiteAnalytics } from '@/lib/siteAnalytics';
 import { ensurePromo } from '@/lib/promo';
@@ -13,6 +14,7 @@ import { ensureIoExplain } from '@/lib/ioExplain';
 
 // First-touch UTM / referrer / landing page, then analytics (both no-op safely).
 captureAttribution();
+captureIntakeQr();
 initAnalytics();
 // First-party page views, scroll, named clicks, forms (no cookies, no PII, off under Do Not Track).
 initSiteAnalytics();

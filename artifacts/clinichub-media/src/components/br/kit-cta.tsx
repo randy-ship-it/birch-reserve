@@ -5,10 +5,11 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Sparkles } from "lucide-react";
+import { appendIntakeQr } from "@/lib/intakeQr";
 import { logCtaClick } from "@/lib/shareTrack";
 
 export const KIT_CTA_LABEL = "Get my free Monetization Kit";
-export const intakeHref = (ref: string) => `/intake?ref=${encodeURIComponent(ref)}`;
+export const intakeHref = (ref: string) => appendIntakeQr(`/intake?ref=${encodeURIComponent(ref)}`);
 
 export function KitCta({ placement, size = "lg", tone = "lime", label = KIT_CTA_LABEL, sub, className = "", testId, onClick }: { placement: string; size?: "sm" | "md" | "lg"; tone?: "lime" | "ink"; label?: string; sub?: string | null; className?: string; testId?: string; onClick?: () => void }) {
   const h = size === "lg" ? "h-14 px-7 text-base md:text-lg" : size === "md" ? "h-12 px-5 text-base" : "h-9 px-3.5 text-sm";
