@@ -25,6 +25,8 @@ function qlab(v){v=(v||"").trim().toLowerCase();return v==="1"||v==="true"?"qr":
 function setMember(st,qr){var s=state();s.st=st;s.qr=qr||undefined;s.at=Date.now();sync(s)}
 function capture(){
  var q;try{q=new URLSearchParams(location.search)}catch(e){return}
+ var iqr=(q.get("qr")||"").trim();
+ if(/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(iqr)){iqr=iqr.slice(0,64);try{sessionStorage.setItem("br_intake_qr_v1",iqr)}catch(e){}try{var sec=location.protocol==="https:"?"; Secure":"",d=dom();if(d)document.cookie="br_intake_qr=; Max-Age=0; Path=/; SameSite=Lax"+sec;document.cookie="br_intake_qr="+encodeURIComponent(iqr)+"; Path=/; SameSite=Lax"+sec+(d?"; Domain="+d:"")}catch(e){}}
  var s=state(),st=(q.get("st")||"").trim().toLowerCase(),alt=(q.get("ref")||q.get("via")||"").trim().toLowerCase(),code=(q.get("code")||q.get("c")||"").trim().slice(0,40),qr=qlab(q.get("qr")),changed=false;
  // ?st= is the street-team member param: last click wins. ?ref= / ?via= are also used by our own internal links (home_tile, share_*),
  // so they only take over once the server confirms an active member; an unknown value never wipes a real referrer.

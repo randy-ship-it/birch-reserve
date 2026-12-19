@@ -14,6 +14,7 @@
  * the browser and every screen says so. Nothing is ever auto-accepted.
  */
 import { cleanPhysical, physicalBlurb } from "../../../api-server/src/lib/overhaul/inLocation";
+import { getIntakeQr } from "./intakeQr";
 import { mirrorSource } from "./shareTrack";
 import { marketToFridayGeo, marketToGeographyText, splitRegions, type Eligibility, type Market } from "../../../api-server/src/lib/kitCalc/channelGeo";
 import { mockExposure, type FridayExposure } from "../../../api-server/src/lib/kitCalc/activation";
@@ -374,10 +375,11 @@ const pageRef = (): string | null => {
     return null;
   }
 };
-const mirrorSrc = (): { src?: string; ref?: string } => {
+const mirrorSrc = (): { src?: string; ref?: string; qr?: string } => {
   const src = typeof window !== "undefined" ? mirrorSource() : null;
   const ref = pageRef();
-  return { ...(src ? { src } : {}), ...(ref ? { ref } : {}) };
+  const qr = typeof window !== "undefined" ? getIntakeQr() : null;
+  return { ...(src ? { src } : {}), ...(ref ? { ref } : {}), ...(qr ? { qr } : {}) };
 };
 const H = (ref?: IntakeRef) => ({ "Content-Type": "application/json", ...(ref ? { "X-Edit-Token": ref.editToken } : {}) });
 const BIRCH = ""; // same origin: Birch server routes, which forward to Friday server-side
