@@ -7,6 +7,7 @@ import './index.css';
 import { captureAttribution } from '@/lib/attribution';
 import { captureIntakeQr } from '@/lib/intakeQr';
 import { initAnalytics } from '@/lib/analytics';
+import { initPostHog } from '@/lib/posthog';
 import { initSiteAnalytics } from '@/lib/siteAnalytics';
 import { ensurePromo } from '@/lib/promo';
 import { trackAiReferral } from '@/lib/aiRef';
@@ -16,6 +17,7 @@ import { ensureIoExplain } from '@/lib/ioExplain';
 captureAttribution();
 captureIntakeQr();
 initAnalytics();
+initPostHog();
 // First-party page views, scroll, named clicks, forms (no cookies, no PII, off under Do Not Track).
 initSiteAnalytics();
 // Street team link + promo code: keep ?st= / ?code= for 30 days (last touch), count the visit.
