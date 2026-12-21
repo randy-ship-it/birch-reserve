@@ -97,6 +97,7 @@ The browser bundle also reads these at **build** time. They are not server `proc
 | `VITE_PLAUSIBLE_DOMAIN` | Plausible is not injected. |
 | `VITE_PLAUSIBLE_SRC` | Default Plausible script URL, only if a domain is set. |
 | `VITE_GA4_ID` | GA4 is not injected. |
+| `VITE_POSTHOG_KEY` | PostHog falls back to Scale Health's shared public project token (skipped on `localhost`, `127.0.0.1`, and `*.vercel.app`). |
 | `VITE_BROWSER_TEST_AUTH` | Must stay unset on Vercel. `true` skips Clerk and renders the public home for browser tests. |
 | `VITE_EDITORIAL_WATCHDOG_INTERVAL_MS` | Editorial watchdog uses 30s. |
 

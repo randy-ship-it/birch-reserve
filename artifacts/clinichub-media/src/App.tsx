@@ -14,6 +14,7 @@ import {
   Route,
   Switch,
   useLocation,
+  useSearch,
   Redirect,
   Router as WouterRouter,
 } from 'wouter';
@@ -78,6 +79,7 @@ import { publishableKeyFromHost } from '@clerk/react/internal';
 import TeamAccess from '@/pages/sales/team';
 import VoiceDemo from '@/pages/sales/voice-demo';
 import { notifyEditorialAccessDenied } from '@/lib/access-utils';
+import { capturePostHogPageview } from '@/lib/posthog';
 
 const clerkPubKey = publishableKeyFromHost(
   window.location.hostname,
@@ -458,6 +460,25 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
   return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
 }
 
+function PostHogPageview() {
+  const [location] = useLocation();
+  const search = useSearch();
+  const lastUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const current = `${location}${search ? `?${search}` : ''}`;
+    if (lastUrlRef.current === null) {
+      lastUrlRef.current = current;
+      return;
+    }
+    if (lastUrlRef.current === current) return;
+    lastUrlRef.current = current;
+    capturePostHogPageview();
+  }, [location, search]);
+
+  return null;
+}
+
 function ClerkProviderWithRoutes() {
   const [, setLocation] = useLocation();
 
@@ -487,6 +508,7 @@ function ClerkProviderWithRoutes() {
     >
       <QueryClientProvider client={queryClient}>
         <ClerkQueryClientCacheInvalidator />
+        <PostHogPageview />
         <MotionConfig reducedMotion="user">
           <TooltipProvider>
             <Router />

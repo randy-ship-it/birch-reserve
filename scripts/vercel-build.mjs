@@ -249,6 +249,11 @@ const routes = [
   { src: "^/(?:intake/_m/)?(?:starter|exclusive)/?$", status: 308, headers: { Location: "/intake" }, missing: [{ type: "query", key: "reserve" }] },
   { src: "^/intake/_m/?$", dest: "/api" },
   { src: "^/intake/_m/(.+)$", dest: "/$1", check: true },
+  // PostHog first-party reverse proxy (/ingest -> US PostHog cloud).
+  { src: "^/ingest/static/(.*)$", dest: "https://us-assets.i.posthog.com/static/$1" },
+  { src: "^/ingest/array/(.*)$", dest: "https://us-assets.i.posthog.com/array/$1" },
+  { src: "^/ingest/(.*)$", dest: "https://us.i.posthog.com/$1" },
+  { src: "^/ingest$", dest: "https://us.i.posthog.com/" },
   // The home page is served by the function so its Offer JSON-LD matches the visitor's currency.
   { src: "^/$", dest: "/api" },
   // Public reel page (static): Scale Health ad system walkthrough.

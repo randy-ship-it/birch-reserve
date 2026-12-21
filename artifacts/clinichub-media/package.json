@@ -8,7 +8,8 @@
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "pnpm run test:guide && pnpm run test:randy-retry && pnpm run test:randy-links && pnpm run test:scale-intake-facing && pnpm run test:supply-partner && pnpm run test:order-status && pnpm run test:activation-status && pnpm run test:browser",
+    "test": "pnpm run test:guide && pnpm run test:posthog && pnpm run test:randy-retry && pnpm run test:randy-links && pnpm run test:scale-intake-facing && pnpm run test:supply-partner && pnpm run test:order-status && pnpm run test:activation-status && pnpm run test:browser",
+    "test:posthog": "node --experimental-strip-types --test ./tests/posthog.test.ts",
     "test:randy-retry": "node --experimental-strip-types --test ./tests/randy-chat-retry.test.ts",
     "test:randy-links": "node --experimental-strip-types --test ./tests/randy-links.test.ts",
     "test:guide": "node --experimental-strip-types ./tests/birch-guide-knowledge.test.ts",
@@ -85,5 +86,8 @@
     "vite": "catalog:",
     "wouter": "^3.3.5",
     "zod": "catalog:"
+  },
+  "dependencies": {
+    "posthog-js": "^1.467.2"
   }
 }
