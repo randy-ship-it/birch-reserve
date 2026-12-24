@@ -5,8 +5,9 @@
  * - edition_survey_responses stores ONLY survey_id, version, submission_id, postal_prefix, profile,
  *   answers, write_ins, is_test, and created_day (DATE only). Never stores IP, email, name, or exact timestamp.
  * - edition_survey_unlocks is completely separate with zero join or foreign key to edition_survey_responses.
- * - GET /results never returns write-ins, raw rows, or breakdowns below minimum thresholds
- *   (n < 10 for all; n < 25 on either side of M4W/M4T or woman/man pairs).
+ * - GET /results never returns write-ins (including q22), raw rows, or breakdowns below minimum thresholds:
+ *   n < 10 for all; n < 25 on either side of M4W/M4T, woman/man, or under45/45plus pairs;
+ *   plus a leftover-group subtraction guard withholding any split pair when 1 <= all.n - (sideA.n + sideB.n) <= 9.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { adSchema, rawAdPool } from "./adserver/store";
@@ -18,51 +19,125 @@ export const SURVEY_MIN_SEGMENT_SIDE = 25;
 export type SurveyPostalPrefix = "M4W" | "M4T" | "Other";
 export type SurveyProfile = "woman" | "man" | "undisclosed";
 
-export type SurveySpec = {
+export type SurveyQuestionSpec =
+  | { kind: "single"; options: readonly string[] }
+  | { kind: "multi"; options: readonly string[]; maxSelect: number };
+
+export type SurveyVersionSpec = {
   surveyId: string;
-  choiceOptions: Record<string, readonly string[]>;
+  version: number;
+  questions: Record<string, SurveyQuestionSpec>;
   writeInLimits: Record<string, number>;
 };
 
-export const ROSEDALE_01_CHOICE_OPTIONS: Record<string, readonly string[]> = {
-  q1: ["under_25k", "25k_75k", "75k_200k", "200k_plus", "no_comment"],
-  q2: ["yes_zero_regrets", "yes_check_comps", "almost", "never"],
-  q3: ["trainer_pilates", "wine", "chef_housekeeping", "skin_beauty", "camps_tutors"],
-  q4: ["before_6", "6_7", "7_8", "after_8", "dog"],
-  q5: ["almost_never", "1_2", "3_4", "most", "pass"],
-  q6: ["contractor_convoys", "yonge_hazards", "basement_dig", "leaf_blowers"],
-  q7: ["west_of_avenue", "ossington_dundas", "yorkville_corner", "home"],
-  q8: ["under_25", "25_45", "45_80", "80_plus", "zero_proof"],
-  q10: ["sauna_plunge", "pilates_strength", "longevity_labs", "sleep", "wine_walk"],
-  q11: ["oura", "whoop", "watch", "nothing"],
-  q12: ["under_6", "6_7", "7_8", "8_plus", "kids"],
-  q13: ["almost_nightly", "weekly", "weekends_away", "rarely"],
-  q14: ["second_glass", "scrolling", "better_things", "work_email"],
-  q15: ["separate_bedrooms", "edible", "hotel_night", "still_obsessed"],
-  q16: ["muskoka_georgian", "collingwood_blue", "pec_niagara", "south", "europe_ski"],
-  q17: ["in_home_massage", "tailor_organizer", "direct_flights", "spa_north"],
-  q18: ["eyeing", "five_years", "lock_leave", "never"],
+const single = (options: readonly string[]): SurveyQuestionSpec => ({ kind: "single", options });
+const multi = (options: readonly string[], maxSelect: number): SurveyQuestionSpec => ({
+  kind: "multi",
+  options,
+  maxSelect,
+});
+
+export const ROSEDALE_01_V1_QUESTIONS: Record<string, SurveyQuestionSpec> = {
+  q1: single(["under_25k", "25k_75k", "75k_200k", "200k_plus", "no_comment"]),
+  q2: single(["yes_zero_regrets", "yes_check_comps", "almost", "never"]),
+  q3: single(["trainer_pilates", "wine", "chef_housekeeping", "skin_beauty", "camps_tutors"]),
+  q4: single(["before_6", "6_7", "7_8", "after_8", "dog"]),
+  q5: single(["almost_never", "1_2", "3_4", "most", "pass"]),
+  q6: single(["contractor_convoys", "yonge_hazards", "basement_dig", "leaf_blowers"]),
+  q7: single(["west_of_avenue", "ossington_dundas", "yorkville_corner", "home"]),
+  q8: single(["under_25", "25_45", "45_80", "80_plus", "zero_proof"]),
+  q10: single(["sauna_plunge", "pilates_strength", "longevity_labs", "sleep", "wine_walk"]),
+  q11: single(["oura", "whoop", "watch", "nothing"]),
+  q12: single(["under_6", "6_7", "7_8", "8_plus", "kids"]),
+  q13: single(["almost_nightly", "weekly", "weekends_away", "rarely"]),
+  q14: single(["second_glass", "scrolling", "better_things", "work_email"]),
+  q15: single(["separate_bedrooms", "edible", "hotel_night", "still_obsessed"]),
+  q16: single(["muskoka_georgian", "collingwood_blue", "pec_niagara", "south", "europe_ski"]),
+  q17: single(["in_home_massage", "tailor_organizer", "direct_flights", "spa_north"]),
+  q18: single(["eyeing", "five_years", "lock_leave", "never"]),
 };
 
-export const ROSEDALE_01_WRITE_IN_LIMITS: Record<string, number> = {
+export const ROSEDALE_01_V1_WRITE_IN_LIMITS: Record<string, number> = {
   q9: 160,
   confession: 240,
 };
 
-const SURVEY_SPECS: Record<string, SurveySpec> = {
+export const ROSEDALE_01_V2_QUESTIONS: Record<string, SurveyQuestionSpec> = {
+  q1: single(["25_34", "35_44", "45_54", "55_64", "65_plus"]),
+  q2: single(["single", "living_apart", "partnered_no_kids", "partnered_kids", "starting_fresh"]),
+  q3: single(["under_2", "2_5", "6_15", "15_plus", "born_raised"]),
+  q4: single(["under_25k", "25k_75k", "75k_200k", "200k_plus", "no_comment"]),
+  q5: single(["yes_no_regrets", "yes_check_comps", "almost", "no_timed_well"]),
+  q6: single(["trainer_pilates", "wine_cellar", "chef_housekeeping", "longevity_labs", "cars_club_dues"]),
+  q7: single(["0_1", "2_3", "4_5", "6_7"]),
+  q8: multi(["strength", "pilates_yoga", "run_cycle_ravine", "racquets_golf_ski", "dog_walks"], 2),
+  q9: single(["sauna_plunge", "physio_osteo", "supplements_labs", "sleep_optimization", "none_vibing"]),
+  q10: single(["oura", "apple_watch", "whoop_garmin", "none"]),
+  q11: multi(
+    [
+      "hosting_dinners",
+      "wine_restaurants",
+      "ski_muskoka",
+      "art_design_theatre",
+      "golf_tennis_pickleball",
+      "live_music_late",
+      "investing_founders",
+      "wellness_travel",
+    ],
+    3,
+  ),
+  q12: single(["muskoka_bay", "blue_tremblant", "pec", "staying_put", "pearson_billy"]),
+  q13: single(["under_25", "25_45", "45_90", "90_plus", "na_af"]),
+  q14: single(["0_1", "2_3", "4_5", "every_night"]),
+  q15: single(["suv_line", "leaf_blowers", "year_three_reno", "unleashed_doodle", "no_ravine_wave"]),
+  q16: single(["eyeing_one", "empty_nest", "never_ravine", "proper_terrace"]),
+  q17: single(["under_monthly", "1_2_month", "weekly", "2_3_week", "4_plus_week", "prefer_not"]),
+  q18: single(["exhaustion_phones", "house_logistics", "invisible_work", "same_routine", "alcohol_screens", "all_good"]),
+  q19: single(["mostly_me", "mostly_partner", "pretty_even", "who_remembers"]),
+  q20: single(["slow_down", "plan_night_away", "verbal_desire", "try_something_new", "mental_load"]),
+  q21: single(["already_thriving", "seriously_tempted", "never", "snoring_only"]),
+};
+
+export const ROSEDALE_01_V2_WRITE_IN_LIMITS: Record<string, number> = {
+  q22: 280,
+};
+
+type SurveyRegistryEntry = {
+  currentVersion: number;
+  versions: Record<number, SurveyVersionSpec>;
+};
+
+const SURVEY_REGISTRY: Record<string, SurveyRegistryEntry> = {
   "rosedale-01": {
-    surveyId: "rosedale-01",
-    choiceOptions: ROSEDALE_01_CHOICE_OPTIONS,
-    writeInLimits: ROSEDALE_01_WRITE_IN_LIMITS,
+    currentVersion: 2,
+    versions: {
+      1: {
+        surveyId: "rosedale-01",
+        version: 1,
+        questions: ROSEDALE_01_V1_QUESTIONS,
+        writeInLimits: ROSEDALE_01_V1_WRITE_IN_LIMITS,
+      },
+      2: {
+        surveyId: "rosedale-01",
+        version: 2,
+        questions: ROSEDALE_01_V2_QUESTIONS,
+        writeInLimits: ROSEDALE_01_V2_WRITE_IN_LIMITS,
+      },
+    },
   },
 };
 
-export function getSurveySpec(surveyId: string): SurveySpec | null {
-  return SURVEY_SPECS[surveyId] ?? null;
+export function getSurveySpec(surveyId: string, version?: number): SurveyVersionSpec | null {
+  const entry = SURVEY_REGISTRY[surveyId];
+  if (!entry) return null;
+  const targetVersion = version ?? entry.currentVersion;
+  return entry.versions[targetVersion] ?? null;
 }
 
 const POSTAL_PREFIXES = new Set<string>(["M4W", "M4T", "Other"]);
 const PROFILES = new Set<string>(["woman", "man", "undisclosed"]);
+const UNDER45_AGE_OPTIONS = new Set<string>(["25_34", "35_44"]);
+const PLUS45_AGE_OPTIONS = new Set<string>(["45_54", "55_64", "65_plus"]);
 const SUBMISSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -70,13 +145,12 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === "object" && !Array.isArray(v);
 }
 
-function sanitizeWriteIn(raw: string, maxLen: number): string {
+function sanitizeWriteIn(raw: string): string {
   return raw
     .replace(/<[^>]*>/g, "")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, maxLen);
+    .trim();
 }
 
 export type ValidatedSurveySubmit = {
@@ -85,7 +159,7 @@ export type ValidatedSurveySubmit = {
   submissionId: string;
   postalPrefix: SurveyPostalPrefix;
   profile: SurveyProfile;
-  answers: Record<string, string>;
+  answers: Record<string, string | string[]>;
   writeIns: Record<string, string>;
 };
 
@@ -93,20 +167,22 @@ export function validateSurveySubmit(
   expectedSurveyId: string,
   body: unknown,
 ): { ok: true; data: ValidatedSurveySubmit } | { ok: false; error: string } {
-  const spec = getSurveySpec(expectedSurveyId);
-  if (!spec) return { ok: false, error: "Survey not found." };
+  const currentSpec = getSurveySpec(expectedSurveyId);
+  if (!currentSpec) return { ok: false, error: "Survey not found." };
   if (!isPlainObject(body)) return { ok: false, error: "Invalid request payload." };
 
   const surveyId = typeof body.surveyId === "string" ? body.surveyId.trim() : "";
   if (surveyId !== expectedSurveyId) return { ok: false, error: "Invalid surveyId." };
 
-  let version = 1;
+  let version = currentSpec.version;
   if (body.version !== undefined) {
-    if (typeof body.version !== "number" || !Number.isInteger(body.version) || body.version < 1 || body.version > 100) {
+    if (typeof body.version !== "number" || !Number.isInteger(body.version)) {
       return { ok: false, error: "Invalid survey version." };
     }
     version = body.version;
   }
+  const spec = getSurveySpec(expectedSurveyId, version);
+  if (!spec) return { ok: false, error: "Invalid survey version." };
 
   const submissionId = typeof body.submissionId === "string" ? body.submissionId.trim() : "";
   if (!SUBMISSION_ID_RE.test(submissionId)) {
@@ -123,21 +199,46 @@ export function validateSurveySubmit(
     return { ok: false, error: "Invalid profile." };
   }
 
-  if (body.answers !== undefined && !isPlainObject(body.answers)) {
+  if (body.answers !== undefined && body.answers !== null && !isPlainObject(body.answers)) {
     return { ok: false, error: "Invalid answers." };
   }
   const rawAnswers = isPlainObject(body.answers) ? body.answers : {};
-  const cleanAnswers: Record<string, string> = {};
+  const cleanAnswers: Record<string, string | string[]> = {};
   for (const [qId, val] of Object.entries(rawAnswers)) {
-    const allowed = spec.choiceOptions[qId];
-    if (!allowed) return { ok: false, error: `Unknown question: ${qId}` };
-    if (typeof val !== "string" || !allowed.includes(val)) {
-      return { ok: false, error: `Invalid option for ${qId}.` };
+    const qSpec = spec.questions[qId];
+    if (!qSpec) return { ok: false, error: `Unknown question: ${qId}` };
+    if (val === null || val === undefined || val === "") continue;
+
+    if (qSpec.kind === "single") {
+      if (typeof val !== "string" || !qSpec.options.includes(val)) {
+        return { ok: false, error: `Invalid option for ${qId}.` };
+      }
+      cleanAnswers[qId] = val;
+    } else {
+      if (!Array.isArray(val)) {
+        return { ok: false, error: `Invalid option list for ${qId}.` };
+      }
+      if (val.length === 0) continue;
+      if (val.length > qSpec.maxSelect) {
+        return { ok: false, error: `Too many options selected for ${qId} (max ${qSpec.maxSelect}).` };
+      }
+      const seen = new Set<string>();
+      const cleanList: string[] = [];
+      for (const item of val) {
+        if (typeof item !== "string" || !qSpec.options.includes(item)) {
+          return { ok: false, error: `Invalid option for ${qId}.` };
+        }
+        if (seen.has(item)) {
+          return { ok: false, error: `Duplicate option for ${qId}.` };
+        }
+        seen.add(item);
+        cleanList.push(item);
+      }
+      cleanAnswers[qId] = cleanList;
     }
-    cleanAnswers[qId] = val;
   }
 
-  if (body.writeIns !== undefined && !isPlainObject(body.writeIns)) {
+  if (body.writeIns !== undefined && body.writeIns !== null && !isPlainObject(body.writeIns)) {
     return { ok: false, error: "Invalid writeIns." };
   }
   const rawWriteIns = isPlainObject(body.writeIns) ? body.writeIns : {};
@@ -145,8 +246,17 @@ export function validateSurveySubmit(
   for (const [key, val] of Object.entries(rawWriteIns)) {
     const maxLen = spec.writeInLimits[key];
     if (!maxLen) return { ok: false, error: `Unknown write-in field: ${key}` };
+    if (val === null || val === undefined) continue;
     if (typeof val !== "string") return { ok: false, error: `Invalid write-in value for ${key}.` };
-    const cleaned = sanitizeWriteIn(val, maxLen);
+    const trimmedRaw = val.trim();
+    if (!trimmedRaw) continue;
+    if (trimmedRaw.length > maxLen) {
+      return { ok: false, error: `Write-in for ${key} exceeds ${maxLen} characters.` };
+    }
+    const cleaned = sanitizeWriteIn(trimmedRaw);
+    if (cleaned.length > maxLen) {
+      return { ok: false, error: `Write-in for ${key} exceeds ${maxLen} characters.` };
+    }
     if (cleaned) cleanWriteIns[key] = cleaned;
   }
 
@@ -379,10 +489,14 @@ export type SurveyQuestionResult = {
     M4T: SurveySegmentBreakdown;
     woman: SurveySegmentBreakdown;
     man: SurveySegmentBreakdown;
+    under45: SurveySegmentBreakdown;
+    "45plus": SurveySegmentBreakdown;
   };
 };
 
 export type SurveyResultsPayload = {
+  surveyId: string;
+  version: number;
   questions: Record<string, SurveyQuestionResult>;
 };
 
@@ -397,8 +511,28 @@ function makeBucket(optionIds: readonly string[]): CounterBucket {
   return { n: 0, options };
 }
 
+function bumpBucket(bucket: CounterBucket, selected: readonly string[]): void {
+  bucket.n += 1;
+  for (const opt of selected) bucket.options[opt] += 1;
+}
+
+/**
+ * A split pair is publishable only when:
+ * - overall question n >= 10
+ * - both sides have n >= 25
+ * - the leftover difference `all.n - (sideA.n + sideB.n)` is NOT between 1 and 9
+ *   (prevents subtracting published splits from totals to infer a small leftover group).
+ */
+export function canPublishSplitPair(allN: number, sideAN: number, sideBN: number): boolean {
+  if (allN < SURVEY_MIN_QUESTION_RESPONSES) return false;
+  if (sideAN < SURVEY_MIN_SEGMENT_SIDE || sideBN < SURVEY_MIN_SEGMENT_SIDE) return false;
+  const leftover = allN - (sideAN + sideBN);
+  if (leftover >= 1 && leftover < SURVEY_MIN_QUESTION_RESPONSES) return false;
+  return true;
+}
+
 export function aggregateSurveyRows(
-  spec: SurveySpec,
+  spec: SurveyVersionSpec,
   rows: ReadonlyArray<{ postal_prefix?: unknown; profile?: unknown; answers?: unknown }>,
 ): SurveyResultsPayload {
   const buckets: Record<
@@ -409,16 +543,20 @@ export function aggregateSurveyRows(
       M4T: CounterBucket;
       woman: CounterBucket;
       man: CounterBucket;
+      under45: CounterBucket;
+      "45plus": CounterBucket;
     }
   > = {};
 
-  for (const [qId, optIds] of Object.entries(spec.choiceOptions)) {
+  for (const [qId, qSpec] of Object.entries(spec.questions)) {
     buckets[qId] = {
-      all: makeBucket(optIds),
-      M4W: makeBucket(optIds),
-      M4T: makeBucket(optIds),
-      woman: makeBucket(optIds),
-      man: makeBucket(optIds),
+      all: makeBucket(qSpec.options),
+      M4W: makeBucket(qSpec.options),
+      M4T: makeBucket(qSpec.options),
+      woman: makeBucket(qSpec.options),
+      man: makeBucket(qSpec.options),
+      under45: makeBucket(qSpec.options),
+      "45plus": makeBucket(qSpec.options),
     };
   }
 
@@ -435,28 +573,46 @@ export function aggregateSurveyRows(
     }
     if (!isPlainObject(parsedAnswers)) continue;
 
-    for (const [qId, optVal] of Object.entries(parsedAnswers)) {
-      if (typeof optVal !== "string") continue;
-      const b = buckets[qId];
-      if (!b || !(optVal in b.all.options)) continue;
+    const q1Val = typeof parsedAnswers.q1 === "string" ? parsedAnswers.q1 : "";
+    const ageSeg = UNDER45_AGE_OPTIONS.has(q1Val)
+      ? "under45"
+      : PLUS45_AGE_OPTIONS.has(q1Val)
+        ? "45plus"
+        : "";
 
-      b.all.n += 1;
-      b.all.options[optVal] += 1;
+    for (const [qId, qSpec] of Object.entries(spec.questions)) {
+      const rawVal = parsedAnswers[qId];
+      if (rawVal === undefined || rawVal === null) continue;
+      const b = buckets[qId]!;
 
-      if (prefix === "M4W") {
-        b.M4W.n += 1;
-        b.M4W.options[optVal] += 1;
-      } else if (prefix === "M4T") {
-        b.M4T.n += 1;
-        b.M4T.options[optVal] += 1;
+      let selected: string[] = [];
+      if (qSpec.kind === "single") {
+        if (typeof rawVal === "string" && rawVal in b.all.options) {
+          selected = [rawVal];
+        }
+      } else if (Array.isArray(rawVal)) {
+        const seen = new Set<string>();
+        for (const item of rawVal) {
+          if (typeof item === "string" && item in b.all.options && !seen.has(item)) {
+            seen.add(item);
+            selected.push(item);
+          }
+        }
       }
 
-      if (profile === "woman") {
-        b.woman.n += 1;
-        b.woman.options[optVal] += 1;
-      } else if (profile === "man") {
-        b.man.n += 1;
-        b.man.options[optVal] += 1;
+      if (selected.length === 0) continue;
+
+      bumpBucket(b.all, selected);
+
+      if (prefix === "M4W") bumpBucket(b.M4W, selected);
+      else if (prefix === "M4T") bumpBucket(b.M4T, selected);
+
+      if (profile === "woman") bumpBucket(b.woman, selected);
+      else if (profile === "man") bumpBucket(b.man, selected);
+
+      if (qId !== "q1") {
+        if (ageSeg === "under45") bumpBucket(b.under45, selected);
+        else if (ageSeg === "45plus") bumpBucket(b["45plus"], selected);
       }
     }
   }
@@ -468,8 +624,9 @@ export function aggregateSurveyRows(
         ? { n: b.all.n, withheld: true }
         : { n: b.all.n, options: b.all.options };
 
-    const postalReady = b.M4W.n >= SURVEY_MIN_SEGMENT_SIDE && b.M4T.n >= SURVEY_MIN_SEGMENT_SIDE;
-    const genderReady = b.woman.n >= SURVEY_MIN_SEGMENT_SIDE && b.man.n >= SURVEY_MIN_SEGMENT_SIDE;
+    const postalReady = canPublishSplitPair(b.all.n, b.M4W.n, b.M4T.n);
+    const genderReady = canPublishSplitPair(b.all.n, b.woman.n, b.man.n);
+    const ageReady = qId !== "q1" && canPublishSplitPair(b.all.n, b.under45.n, b["45plus"].n);
 
     questions[qId] = {
       all,
@@ -478,11 +635,17 @@ export function aggregateSurveyRows(
         M4T: postalReady ? { n: b.M4T.n, options: b.M4T.options } : { withheld: true },
         woman: genderReady ? { n: b.woman.n, options: b.woman.options } : { withheld: true },
         man: genderReady ? { n: b.man.n, options: b.man.options } : { withheld: true },
+        under45: ageReady ? { n: b.under45.n, options: b.under45.options } : { withheld: true },
+        "45plus": ageReady ? { n: b["45plus"].n, options: b["45plus"].options } : { withheld: true },
       },
     };
   }
 
-  return { questions };
+  return {
+    surveyId: spec.surveyId,
+    version: spec.version,
+    questions,
+  };
 }
 
 export async function getSurveyResults(surveyId: string): Promise<SurveyResultsPayload | null> {
@@ -493,8 +656,8 @@ export async function getSurveyResults(surveyId: string): Promise<SurveyResultsP
   const { rows } = await p.query(
     `SELECT postal_prefix, profile, answers
      FROM ${s}.edition_survey_responses
-     WHERE survey_id = $1 AND is_test = false`,
-    [surveyId],
+     WHERE survey_id = $1 AND version = $2 AND is_test = false`,
+    [surveyId, spec.version],
   );
   return aggregateSurveyRows(spec, rows);
 }

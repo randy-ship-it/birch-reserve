@@ -1,6 +1,8 @@
 /**
- * Rosedale Issue 01 anonymous survey API, /thebirch/rosedale/survey redirect,
- * static survey/edition asset serving, withholding thresholds, and copy hygiene.
+ * Rosedale Issue 01 anonymous survey API (v2: 7 chapters, 22 questions),
+ * /thebirch/rosedale/survey redirect, static survey/edition asset serving,
+ * withholding thresholds, leftover-group subtraction guard, v1 row preservation,
+ * and copy hygiene.
  * Runs fully offline against PGlite + an ephemeral Express HTTP server.
  */
 import test from "node:test";
@@ -24,12 +26,17 @@ async function freshSurveyDb(applySqlFile = true): Promise<PGlite> {
       path.resolve(process.cwd(), "../../scripts/sql/2026-12-24-edition-subscribers.sql"),
       "utf8",
     );
-    const surveySql = fs.readFileSync(
+    const surveyV1Sql = fs.readFileSync(
       path.resolve(process.cwd(), "../../scripts/sql/2026-12-24-edition-survey.sql"),
       "utf8",
     );
+    const surveyV2Sql = fs.readFileSync(
+      path.resolve(process.cwd(), "../../scripts/sql/2026-12-24-edition-survey-v2.sql"),
+      "utf8",
+    );
     await pg.exec(subSql);
-    await pg.exec(surveySql);
+    await pg.exec(surveyV1Sql);
+    await pg.exec(surveyV2Sql);
   }
   return pg;
 }
@@ -66,7 +73,7 @@ function withEnv(
   });
 }
 
-test("static survey and updated edition assets serve with correct MIME types, X-Robots-Tag: noindex, nofollow, and updated masthead/config", async () => {
+test("static survey v2 and synced edition assets serve with correct MIME types, noindex, external CSP-safe config, and zero preview badge", async () => {
   await freshSurveyDb(false);
   await withEnv(
     { EDITIONS_PREVIEW_TOKEN: "survey-preview-tok", EDITIONS_PUBLIC_ENABLED: undefined },
@@ -96,7 +103,7 @@ test("static survey and updated edition assets serve with correct MIME types, X-
           assert.ok(bytes.byteLength > 20, `${rel} must be non-empty`);
         }
 
-        // Verify survey.html masthead, external config script order, and footer links
+        // Verify survey.html v2 copy, 7 chapters, hidden #pvtop, external config script order, zero inline scripts
         const surveyHtml = await (
           await fetch(`${baseUrl}/editions/rosedale/01/survey.html`, { headers: hdrs })
         ).text();
@@ -104,7 +111,13 @@ test("static survey and updated edition assets serve with correct MIME types, X-
           surveyHtml.includes('<span class="conf">Issue 01 · February 2027</span>'),
           "survey.html top-right masthead must read Issue 01 · February 2027",
         );
-        assert.doesNotMatch(surveyHtml, /Issue 01 · Confidential/i);
+        assert.ok(
+          surveyHtml.includes('<span class="pvb" id="pvtop" hidden>Preview mode</span>'),
+          "survey.html #pvtop badge must remain hidden by default",
+        );
+        assert.match(surveyHtml, /Seven quiet chapters\. Twenty-two honest questions\./);
+        assert.equal((surveyHtml.match(/data-ch="/g) ?? []).length, 7, "survey.html must list 7 chapters");
+        assert.doesNotMatch(surveyHtml, /<script>[\s\S]*?BIRCH_SURVEY_API/i, "survey.html must not contain inline scripts (CSP)");
         const cfgIdx = surveyHtml.indexOf('<script src="/editions/rosedale/01/survey-config.js"></script>');
         const jsIdx = surveyHtml.indexOf('<script src="/editions/rosedale/01/survey.js"></script>');
         assert.ok(cfgIdx > 0 && jsIdx > cfgIdx, "survey-config.js must load right before survey.js");
@@ -116,24 +129,43 @@ test("static survey and updated edition assets serve with correct MIME types, X-
         ).text();
         assert.match(cfgJs, /window\.BIRCH_SURVEY_API\s*=\s*"\/editions\/rosedale\/01\/survey\/api"/);
 
-        // Verify key synced editorial updates
-        const tableHtml = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/the-table.html`, { headers: hdrs })
+        const surveyJs = await (
+          await fetch(`${baseUrl}/editions/rosedale/01/survey.js`, { headers: hdrs })
         ).text();
-        assert.match(tableHtml, /Slow-Roasted Wild Salmon/i);
-        assert.ok(tableHtml.includes("/editions/rosedale/01/assets/img/salmon-centerpiece.jpg"));
+        assert.match(surveyJs, /VERSION=2/);
+        assert.match(surveyJs, /\/editions\/rosedale\/01\/assets\/img\/group\.jpg/);
 
-        const exchangeHtml = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/the-exchange-data-nuts.html`, { headers: hdrs })
+        // Verify synced v2 chapter grid (7 .svcx cards) on the-split-after-nine.html
+        const splitHtml = await (
+          await fetch(`${baseUrl}/editions/rosedale/01/the-split-after-nine.html`, { headers: hdrs })
         ).text();
-        assert.match(exchangeHtml, /Coming Soon/i);
-        assert.match(exchangeHtml, /Personalized Health &amp;\s*(?:<i>)?Longevity Dashboard/i);
+        assert.equal((splitHtml.match(/class="svcx\b/g) ?? []).length, 7, "the-split-after-nine.html must have 7 .svcx chapter cards");
+        assert.doesNotMatch(splitHtml, /class="svc\b/, "the-split-after-nine.html must use .svcx instead of .svc");
+        assert.match(splitHtml, /Seven quiet chapters\. Twenty-two honest questions\./);
+        assert.match(splitHtml, /Under 45 vs 45\+/);
 
+        // Verify styles.css uses .svcx for survey cards so .svc does not leak onto birch-reserve-home.html
+        const stylesCss = await (
+          await fetch(`${baseUrl}/editions/rosedale/01/styles.css`, { headers: hdrs })
+        ).text();
+        assert.match(stylesCss, /\.svch\{display:grid;grid-template-columns:repeat\(12,1fr\)/);
+        assert.match(stylesCss, /\.svcx\{grid-column:span 3\}\.svcx:nth-child\(-n\+3\)\{grid-column:span 4\}/);
+        assert.match(stylesCss, /\.ed-signup-card\{/);
+
+        // Verify index.html teaser & rotating hero
         const indexHtml = await (
           await fetch(`${baseUrl}/editions/rosedale/01/index.html`, { headers: hdrs })
         ).text();
+        assert.match(indexHtml, /seven chapters, twenty-two nosy questions/i);
         assert.match(indexHtml, /class="cover-photo rot"/, "index.html must keep 4-photo rotating hero");
         assert.equal((indexHtml.match(/class="rs\s+/g) ?? []).length, 4);
+
+        // Verify birch-reserve-home.html v2 cliffhanger copy & intact directory .svc grid
+        const homeHtml = await (
+          await fetch(`${baseUrl}/editions/rosedale/01/birch-reserve-home.html`, { headers: hdrs })
+        ).text();
+        assert.match(homeHtml, /The Rosedale Survey\. Twenty-two nosy questions\. Results in Issue 02\./);
+        assert.match(homeHtml, /<div class="svc">/);
       });
     },
   );
@@ -179,7 +211,7 @@ test("/thebirch/rosedale/survey redirect: gated 404 when off, 302 to /editions/r
   );
 });
 
-test("POST /submit: validation, HTML stripping, idempotent dedupe, invalid question/option rejection, and zero cookies", async () => {
+test("POST /submit (v2): single + multi validation, maxSelect/duplicate/length rejections, HTML stripping, idempotent dedupe, safe v1 acceptance, zero cookies", async () => {
   const pg = await freshSurveyDb(true);
   await withEnv(
     { EDITIONS_PREVIEW_TOKEN: "submit-tok", EDITIONS_PUBLIC_ENABLED: undefined },
@@ -191,6 +223,9 @@ test("POST /submit: validation, HTML stripping, idempotent dedupe, invalid quest
           "x-editions-preview": "submit-tok",
         };
 
+        const postSubmit = (body: unknown) =>
+          fetch(url, { method: "POST", headers: hdrs, body: JSON.stringify(body) });
+
         // Gated without token
         const rGate = await fetch(url, {
           method: "POST",
@@ -201,111 +236,218 @@ test("POST /submit: validation, HTML stripping, idempotent dedupe, invalid quest
         assert.equal(rGate.headers.get("x-robots-tag"), "noindex, nofollow");
         assert.equal(rGate.headers.get("set-cookie"), null);
 
-        // Invalid question ID rejected
-        const rBadQ = await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({
-            surveyId: "rosedale-01",
-            version: 1,
-            submissionId: "sub-bad-q-1",
-            postalPrefix: "M4W",
-            profile: "woman",
-            answers: { q99: "yes" },
-          }),
+        // Unknown question ID rejected
+        const rBadQ = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-bad-q-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q99: "yes" },
         });
         assert.equal(rBadQ.status, 400);
 
-        // Invalid option ID rejected
-        const rBadOpt = await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({
-            surveyId: "rosedale-01",
-            version: 1,
-            submissionId: "sub-bad-opt-1",
-            postalPrefix: "M4W",
-            profile: "woman",
-            answers: { q1: "not-an-option" },
-          }),
+        // Unknown option ID rejected (including old v1 option on v2 q1)
+        const rBadOpt = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-bad-opt-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q1: "25k_75k" },
         });
         assert.equal(rBadOpt.status, 400);
 
+        // Non-string for single question rejected
+        const rSingleArr = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-single-arr-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q1: ["35_44"] },
+        });
+        assert.equal(rSingleArr.status, 400);
+
+        // Non-array for multi-select question (q8 / q11) rejected
+        const rMultiStr = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-multi-str-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q8: "strength" },
+        });
+        assert.equal(rMultiStr.status, 400);
+
+        // q8 with 3 items (> maxSelect: 2) rejected
+        const rQ8Over = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-q8-over-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q8: ["strength", "pilates_yoga", "dog_walks"] },
+        });
+        assert.equal(rQ8Over.status, 400);
+
+        // q11 with 4 items (> maxSelect: 3) rejected
+        const rQ11Over = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-q11-over-1",
+          postalPrefix: "M4T",
+          profile: "man",
+          answers: { q11: ["hosting_dinners", "wine_restaurants", "ski_muskoka", "wellness_travel"] },
+        });
+        assert.equal(rQ11Over.status, 400);
+
+        // Duplicate options in multi-select rejected
+        const rMultiDup = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-multi-dup-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q8: ["strength", "strength"] },
+        });
+        assert.equal(rMultiDup.status, 400);
+
+        const rQ11Dup = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-q11-dup-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q11: ["hosting_dinners", "investing_founders", "hosting_dinners"] },
+        });
+        assert.equal(rQ11Dup.status, 400);
+
+        // q22 write-in > 280 chars rejected
+        const rQ22TooLong = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-q22-long-1",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q1: "35_44" },
+          writeIns: { q22: "x".repeat(281) },
+        });
+        assert.equal(rQ22TooLong.status, 400);
+
         // Invalid postalPrefix rejected
-        const rBadPrefix = await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({
-            surveyId: "rosedale-01",
-            version: 1,
-            submissionId: "sub-bad-prefix-1",
-            postalPrefix: "M5R",
-            profile: "woman",
-            answers: { q1: "25k_75k" },
-          }),
+        const rBadPrefix = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-bad-prefix-1",
+          postalPrefix: "M5R",
+          profile: "woman",
+          answers: { q1: "35_44" },
         });
         assert.equal(rBadPrefix.status, 400);
 
         // Invalid write-in key rejected
-        const rBadWriteIn = await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({
-            surveyId: "rosedale-01",
-            version: 1,
-            submissionId: "sub-bad-wi-1",
-            postalPrefix: "M4W",
-            profile: "man",
-            answers: { q1: "25k_75k" },
-            writeIns: { secretKey: "hello" },
-          }),
+        const rBadWriteIn = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "sub-bad-wi-1",
+          postalPrefix: "M4W",
+          profile: "man",
+          answers: { q1: "45_54" },
+          writeIns: { confession: "wrong version write-in" },
         });
         assert.equal(rBadWriteIn.status, 400);
 
-        // Valid submission with HTML in write-ins -> 200 { ok: true }, zero Set-Cookie
-        const validPayload = {
+        // Unsupported version rejected
+        const rBadVer = await postSubmit({
           surveyId: "rosedale-01",
-          version: 1,
+          version: 3,
+          submissionId: "sub-bad-ver-1",
+          postalPrefix: "M4W",
+          profile: "man",
+          answers: { q1: "45_54" },
+        });
+        assert.equal(rBadVer.status, 400);
+
+        // Valid v2 submission with single + multi (q8 max 2, q11 max 3) + HTML in q22 + empty/null keys stripped safely
+        const validV2Payload = {
+          surveyId: "rosedale-01",
+          version: 2,
           submissionId: "11111111-2222-4333-8444-555555555555",
           postalPrefix: "M4W",
           profile: "woman",
-          answers: { q1: "25k_75k", q2: "yes_zero_regrets", q18: "eyeing" },
+          answers: {
+            q1: "35_44",
+            q2: "partnered_kids",
+            q4: "75k_200k",
+            q7: "",
+            q8: ["strength", "pilates_yoga"],
+            q10: null,
+            q11: ["hosting_dinners", "investing_founders", "wellness_travel"],
+            q21: "seriously_tempted",
+          },
           writeIns: {
-            q9: "  <b>The ravine bridge</b> at 6 a.m.  ",
-            confession: "<script>alert(1)</script>Still order takeout on Sunday.",
+            q22: "  <b>We actually love</b> the neighbour's loud dog.  ",
           },
         };
         const rOk1 = await fetch(`${url}?preview=submit-tok`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(validPayload),
+          body: JSON.stringify(validV2Payload),
         });
         assert.equal(rOk1.status, 200);
         assert.equal(rOk1.headers.get("x-robots-tag"), "noindex, nofollow");
         assert.equal(rOk1.headers.get("set-cookie"), null, "/submit must never set cookies");
         assert.deepEqual(await rOk1.json(), { ok: true });
 
-        // Duplicate submissionId -> idempotent 200, row count stays 1
-        const rOk2 = await fetch(url, {
-          method: "POST",
-          headers: hdrs,
-          body: JSON.stringify({
-            ...validPayload,
-            answers: { q1: "under_25k" },
-          }),
+        // Duplicate submissionId -> idempotent 200, row count stays 1 and original answers preserved
+        const rOk2 = await postSubmit({
+          ...validV2Payload,
+          answers: { q1: "65_plus" },
         });
         assert.equal(rOk2.status, 200);
         assert.deepEqual(await rOk2.json(), { ok: true });
 
+        // Exactly 280-char q22 write-in accepted
+        const r280 = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 2,
+          submissionId: "22222222-2222-4333-8444-555555555555",
+          postalPrefix: "M4T",
+          profile: "man",
+          answers: { q1: "55_64" },
+          writeIns: { q22: "a".repeat(280) },
+        });
+        assert.equal(r280.status, 200);
+
+        // Safe acceptance of an in-flight v1 payload (stored under version=1, never crashes)
+        const rV1 = await postSubmit({
+          surveyId: "rosedale-01",
+          version: 1,
+          submissionId: "33333333-2222-4333-8444-555555555555",
+          postalPrefix: "M4W",
+          profile: "woman",
+          answers: { q1: "25k_75k", q18: "eyeing" },
+          writeIns: { confession: "Legacy v1 note." },
+        });
+        assert.equal(rV1.status, 200);
+
         const rows = await pg.query<{
+          version: number;
           submission_id: string;
-          answers: Record<string, string>;
+          answers: Record<string, string | string[]>;
           write_ins: Record<string, string>;
-        }>(`SELECT submission_id, answers, write_ins FROM edition_survey_responses`);
-        assert.equal(rows.rows.length, 1);
-        assert.equal(rows.rows[0]!.answers.q1, "25k_75k");
-        assert.equal(rows.rows[0]!.write_ins.q9, "The ravine bridge at 6 a.m.");
-        assert.equal(rows.rows[0]!.write_ins.confession, "alert(1)Still order takeout on Sunday.");
+        }>(`SELECT version, submission_id, answers, write_ins FROM edition_survey_responses ORDER BY id`);
+        assert.equal(rows.rows.length, 3);
+        assert.equal(rows.rows[0]!.version, 2);
+        assert.equal(rows.rows[0]!.answers.q1, "35_44");
+        assert.deepEqual(rows.rows[0]!.answers.q8, ["strength", "pilates_yoga"]);
+        assert.deepEqual(rows.rows[0]!.answers.q11, ["hosting_dinners", "investing_founders", "wellness_travel"]);
+        assert.equal("q7" in rows.rows[0]!.answers, false, "empty answer must be stripped");
+        assert.equal("q10" in rows.rows[0]!.answers, false, "null answer must be stripped");
+        assert.equal(rows.rows[0]!.write_ins.q22, "We actually love the neighbour's loud dog.");
+        assert.equal(rows.rows[1]!.write_ins.q22.length, 280);
+        assert.equal(rows.rows[2]!.version, 1);
       });
     },
   );
@@ -416,7 +558,7 @@ test("POST /unlock: CASL consent_at only when optIn is true, postal validation, 
   );
 });
 
-test("GET /results: 401 without valid Bearer token, <10 question withholding, <25-a-side segment withholding, and live counts once thresholds pass", async () => {
+test("GET /results (v2): auth, v1 row isolation, q22 never returned, multi-select counts, under45/45plus splits, thresholds, and leftover subtraction guard", async () => {
   const pg = await freshSurveyDb(true);
   await withEnv(
     { EDITIONS_PREVIEW_TOKEN: "results-tok", EDITIONS_PUBLIC_ENABLED: undefined },
@@ -450,38 +592,9 @@ test("GET /results: 401 without valid Bearer token, <10 question withholding, <2
         const { resultsToken } = (await unlockRes.json()) as { resultsToken: string };
         const authHdrs = { ...previewHdr, authorization: `Bearer ${resultsToken}` };
 
-        // Helper to seed responses directly into DB
-        const insertRow = async (
-          idx: number,
-          postalPrefix: "M4W" | "M4T" | "Other",
-          profile: "woman" | "man" | "undisclosed",
-          q1: string,
-          isTest = false,
-        ) => {
-          await pg.query(
-            `INSERT INTO edition_survey_responses (survey_id, version, submission_id, postal_prefix, profile, answers, write_ins, is_test)
-             VALUES ($1, 1, $2, $3, $4, $5::jsonb, $6::jsonb, $7)`,
-            [
-              "rosedale-01",
-              `seed-${idx}`,
-              postalPrefix,
-              profile,
-              JSON.stringify({ q1 }),
-              JSON.stringify({ confession: `private note ${idx}` }),
-              isTest,
-            ],
-          );
-        };
-
-        // 2) Seed 9 live rows + 5 test rows -> live n = 9 (< 10), so ALL option breakdowns must be withheld
-        for (let i = 1; i <= 9; i++) await insertRow(i, "M4W", "woman", "25k_75k", false);
-        for (let i = 100; i <= 104; i++) await insertRow(i, "M4W", "woman", "25k_75k", true);
-
-        const rUnder10 = await fetch(`${apiBase}/results`, { headers: authHdrs });
-        assert.equal(rUnder10.status, 200);
-        const textUnder10 = await rUnder10.text();
-        assert.doesNotMatch(textUnder10, /private note/i, "write-ins must never be returned by /results");
-        const dataUnder10 = JSON.parse(textUnder10) as {
+        type ResultsJson = {
+          surveyId: string;
+          version: number;
           questions: Record<
             string,
             {
@@ -490,64 +603,250 @@ test("GET /results: 401 without valid Bearer token, <10 question withholding, <2
             }
           >;
         };
-        assert.equal(dataUnder10.questions.q1!.all.n, 9);
-        assert.equal(dataUnder10.questions.q1!.all.withheld, true);
-        assert.equal(dataUnder10.questions.q1!.all.options, undefined);
-        assert.deepEqual(dataUnder10.questions.q1!.segments.M4W, { withheld: true });
-        assert.deepEqual(dataUnder10.questions.q1!.segments.M4T, { withheld: true });
 
-        // 3) Seed up to 25 M4W + 24 M4T (49 total, 25 woman + 24 man):
-        //    - all (n=49 >= 10) IS shown
-        //    - BOTH M4W/M4T and woman/man pairs remain withheld because the smaller side is 24 (< 25)
-        for (let i = 10; i <= 25; i++) await insertRow(i, "M4W", "woman", "25k_75k", false);
-        for (let i = 26; i <= 49; i++) await insertRow(i, "M4T", "man", "under_25k", false);
+        const insertRow = async (
+          id: string,
+          version: number,
+          postalPrefix: "M4W" | "M4T" | "Other",
+          profile: "woman" | "man" | "undisclosed",
+          answers: Record<string, string | string[]>,
+          writeIns: Record<string, string> = {},
+          isTest = false,
+        ) => {
+          await pg.query(
+            `INSERT INTO edition_survey_responses (survey_id, version, submission_id, postal_prefix, profile, answers, write_ins, is_test)
+             VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8)`,
+            [
+              "rosedale-01",
+              version,
+              id,
+              postalPrefix,
+              profile,
+              JSON.stringify(answers),
+              JSON.stringify(writeIns),
+              isTest,
+            ],
+          );
+        };
 
-        const data49 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as typeof dataUnder10;
-        assert.equal(data49.questions.q1!.all.n, 49);
-        assert.equal(data49.questions.q1!.all.withheld, undefined);
-        assert.deepEqual(data49.questions.q1!.all.options, {
+        // Seed 30 legacy v1 rows — must be preserved untouched and NEVER contaminate v2 aggregation
+        for (let i = 1; i <= 30; i++) {
+          await insertRow(
+            `legacy-v1-${i}`,
+            1,
+            i <= 15 ? "M4W" : "M4T",
+            i <= 15 ? "woman" : "man",
+            { q1: "25k_75k", q4: "before_6", q8: "under_25" },
+            { confession: `legacy secret ${i}` },
+            false,
+          );
+        }
+
+        // 2) Seed 9 live v2 rows + 5 test v2 rows -> live n = 9 (< 10), so ALL option breakdowns must be withheld
+        for (let i = 1; i <= 9; i++) {
+          await insertRow(
+            `v2-${i}`,
+            2,
+            "M4W",
+            "woman",
+            { q1: "25_34", q4: "25k_75k", q8: ["strength", "pilates_yoga"] },
+            { q22: `off the record secret ${i}` },
+            false,
+          );
+        }
+        for (let i = 1; i <= 5; i++) {
+          await insertRow(
+            `v2-test-${i}`,
+            2,
+            "M4W",
+            "woman",
+            { q1: "25_34", q4: "25k_75k" },
+            { q22: `test secret ${i}` },
+            true,
+          );
+        }
+
+        const rUnder10 = await fetch(`${apiBase}/results`, { headers: authHdrs });
+        assert.equal(rUnder10.status, 200);
+        const textUnder10 = await rUnder10.text();
+        assert.doesNotMatch(textUnder10, /off the record secret|legacy secret|test secret/i, "q22/write-ins must never be returned by /results");
+        const dataUnder10 = JSON.parse(textUnder10) as ResultsJson;
+        assert.equal(dataUnder10.surveyId, "rosedale-01");
+        assert.equal(dataUnder10.version, 2);
+        assert.equal("q22" in dataUnder10.questions, false, "results must never include q22 key");
+        assert.equal(dataUnder10.questions.q4!.all.n, 9);
+        assert.equal(dataUnder10.questions.q4!.all.withheld, true);
+        assert.equal(dataUnder10.questions.q4!.all.options, undefined);
+        assert.deepEqual(dataUnder10.questions.q4!.segments.M4W, { withheld: true });
+        assert.deepEqual(dataUnder10.questions.q4!.segments.under45, { withheld: true });
+
+        // 3) Bring up to 25 M4W/woman/under45 + 24 M4T/man/45plus (49 live v2 total):
+        //    - all (n=49 >= 10) IS shown (including multi-select q8 where sum of option counts > n!)
+        //    - ALL split pairs remain withheld because smaller side is 24 (< 25)
+        for (let i = 10; i <= 25; i++) {
+          await insertRow(
+            `v2-${i}`,
+            2,
+            "M4W",
+            "woman",
+            { q1: "35_44", q4: "25k_75k", q8: ["strength", "pilates_yoga"] },
+            { q22: `off the record secret ${i}` },
+            false,
+          );
+        }
+        for (let i = 26; i <= 49; i++) {
+          await insertRow(
+            `v2-${i}`,
+            2,
+            "M4T",
+            "man",
+            { q1: i <= 35 ? "45_54" : i <= 44 ? "55_64" : "65_plus", q4: "under_25k", q8: ["dog_walks"] },
+            { q22: `off the record secret ${i}` },
+            false,
+          );
+        }
+
+        const data49 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as ResultsJson;
+        assert.equal(data49.questions.q4!.all.n, 49);
+        assert.equal(data49.questions.q4!.all.withheld, undefined);
+        assert.deepEqual(data49.questions.q4!.all.options, {
           under_25k: 24,
           "25k_75k": 25,
           "75k_200k": 0,
           "200k_plus": 0,
           no_comment: 0,
         });
-        assert.deepEqual(data49.questions.q1!.segments.M4W, { withheld: true });
-        assert.deepEqual(data49.questions.q1!.segments.M4T, { withheld: true });
-        assert.deepEqual(data49.questions.q1!.segments.woman, { withheld: true });
-        assert.deepEqual(data49.questions.q1!.segments.man, { withheld: true });
-
-        // 4) Add 1 more M4T + man row -> 25 M4W, 25 M4T, 25 woman, 25 man -> segments unlock!
-        await insertRow(50, "M4T", "man", "no_comment", false);
-
-        const data50 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as typeof dataUnder10;
-        assert.equal(data50.questions.q1!.all.n, 50);
-        assert.deepEqual(data50.questions.q1!.all.options, {
-          under_25k: 24,
-          "25k_75k": 25,
-          "75k_200k": 0,
-          "200k_plus": 0,
-          no_comment: 1,
+        // Multi-select q8: 49 respondents, 25 picked 2 options + 24 picked 1 option => total picks = 74 > 49
+        assert.equal(data49.questions.q8!.all.n, 49);
+        assert.deepEqual(data49.questions.q8!.all.options, {
+          strength: 25,
+          pilates_yoga: 25,
+          run_cycle_ravine: 0,
+          racquets_golf_ski: 0,
+          dog_walks: 24,
         });
-        assert.deepEqual(data50.questions.q1!.segments.M4W, {
+        assert.deepEqual(data49.questions.q4!.segments.M4W, { withheld: true });
+        assert.deepEqual(data49.questions.q4!.segments.M4T, { withheld: true });
+        assert.deepEqual(data49.questions.q4!.segments.woman, { withheld: true });
+        assert.deepEqual(data49.questions.q4!.segments.man, { withheld: true });
+        assert.deepEqual(data49.questions.q4!.segments.under45, { withheld: true });
+        assert.deepEqual(data49.questions.q4!.segments["45plus"], { withheld: true });
+
+        // 4) Add 1 more M4T + man + 65_plus row -> 25 vs 25 across all 3 pairs, leftover = 0 -> ALL 3 splits unlock on q4 & q8!
+        //    AND on q1 itself, under45 / 45plus MUST stay withheld (tautological).
+        await insertRow(
+          "v2-50",
+          2,
+          "M4T",
+          "man",
+          { q1: "65_plus", q4: "no_comment", q8: ["strength", "dog_walks"] },
+          { q22: "off the record secret 50" },
+          false,
+        );
+
+        const data50 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as ResultsJson;
+        assert.equal(data50.questions.q4!.all.n, 50);
+        assert.deepEqual(data50.questions.q4!.segments.M4W, {
           n: 25,
           options: { under_25k: 0, "25k_75k": 25, "75k_200k": 0, "200k_plus": 0, no_comment: 0 },
         });
-        assert.deepEqual(data50.questions.q1!.segments.M4T, {
+        assert.deepEqual(data50.questions.q4!.segments.M4T, {
           n: 25,
           options: { under_25k: 24, "25k_75k": 0, "75k_200k": 0, "200k_plus": 0, no_comment: 1 },
         });
-        assert.deepEqual(data50.questions.q1!.segments.woman, {
+        assert.deepEqual(data50.questions.q4!.segments.woman, {
           n: 25,
           options: { under_25k: 0, "25k_75k": 25, "75k_200k": 0, "200k_plus": 0, no_comment: 0 },
         });
-        assert.deepEqual(data50.questions.q1!.segments.man, {
+        assert.deepEqual(data50.questions.q4!.segments.man, {
           n: 25,
           options: { under_25k: 24, "25k_75k": 0, "75k_200k": 0, "200k_plus": 0, no_comment: 1 },
         });
+        assert.deepEqual(data50.questions.q4!.segments.under45, {
+          n: 25,
+          options: { under_25k: 0, "25k_75k": 25, "75k_200k": 0, "200k_plus": 0, no_comment: 0 },
+        });
+        assert.deepEqual(data50.questions.q4!.segments["45plus"], {
+          n: 25,
+          options: { under_25k: 24, "25k_75k": 0, "75k_200k": 0, "200k_plus": 0, no_comment: 1 },
+        });
+        assert.deepEqual(data50.questions.q8!.segments["45plus"], {
+          n: 25,
+          options: { strength: 1, pilates_yoga: 0, run_cycle_ravine: 0, racquets_golf_ski: 0, dog_walks: 25 },
+        });
+
+        // q1 itself: M4W/M4T and woman/man unlock, while under45/45plus remain withheld (tautological)
+        assert.equal(data50.questions.q1!.segments.M4W.n, 25);
+        assert.equal(data50.questions.q1!.segments.M4T.n, 25);
+        assert.deepEqual(data50.questions.q1!.segments.under45, { withheld: true });
+        assert.deepEqual(data50.questions.q1!.segments["45plus"], { withheld: true });
+
+        // 5) Leftover-group subtraction guard: add 1 leftover row (postal=Other, profile=undisclosed, no q1)
+        //    all.n = 51, sideA + sideB = 50 -> leftover = 1 (in 1..9) -> ALL 3 pairs MUST be withheld on q4!
+        await insertRow("v2-leftover-1", 2, "Other", "undisclosed", { q4: "200k_plus" }, {}, false);
+
+        const data51 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as ResultsJson;
+        assert.equal(data51.questions.q4!.all.n, 51);
+        assert.deepEqual(data51.questions.q4!.segments.M4W, { withheld: true });
+        assert.deepEqual(data51.questions.q4!.segments.M4T, { withheld: true });
+        assert.deepEqual(data51.questions.q4!.segments.woman, { withheld: true });
+        assert.deepEqual(data51.questions.q4!.segments.man, { withheld: true });
+        assert.deepEqual(data51.questions.q4!.segments.under45, { withheld: true });
+        assert.deepEqual(data51.questions.q4!.segments["45plus"], { withheld: true });
+
+        // Add 8 more leftover rows (total leftover = 9, still in 1..9) -> STILL withheld!
+        for (let i = 2; i <= 9; i++) {
+          await insertRow(`v2-leftover-${i}`, 2, "Other", "undisclosed", { q4: "200k_plus" }, {}, false);
+        }
+        const data59 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as ResultsJson;
+        assert.equal(data59.questions.q4!.all.n, 59);
+        assert.deepEqual(data59.questions.q4!.segments.M4W, { withheld: true });
+        assert.deepEqual(data59.questions.q4!.segments.woman, { withheld: true });
+        assert.deepEqual(data59.questions.q4!.segments.under45, { withheld: true });
+
+        // Add 10th leftover row (leftover = 10 >= 10) -> all 3 pairs safely unlock again!
+        await insertRow("v2-leftover-10", 2, "Other", "undisclosed", { q4: "200k_plus" }, {}, false);
+        const data60 = (await (await fetch(`${apiBase}/results`, { headers: authHdrs })).json()) as ResultsJson;
+        assert.equal(data60.questions.q4!.all.n, 60);
+        assert.equal(data60.questions.q4!.segments.M4W.n, 25);
+        assert.equal(data60.questions.q4!.segments.M4T.n, 25);
+        assert.equal(data60.questions.q4!.segments.woman.n, 25);
+        assert.equal(data60.questions.q4!.segments.man.n, 25);
+        assert.equal(data60.questions.q4!.segments.under45.n, 25);
+        assert.equal(data60.questions.q4!.segments["45plus"].n, 25);
+
+        // Verify legacy v1 rows are still completely untouched in Postgres
+        const v1Count = await pg.query<{ c: string }>(
+          `SELECT COUNT(*)::text AS c FROM edition_survey_responses WHERE version = 1`,
+        );
+        assert.equal(Number(v1Count.rows[0]!.c), 30, "existing v1 rows must remain untouched");
       });
     },
   );
+});
+
+test("store.db() boot DDL applies survey v2 migration idempotently while preserving existing v1 rows", async () => {
+  const pg = new PGlite();
+  store.setAdPoolForTests(pg as unknown as Parameters<typeof store.setAdPoolForTests>[0]);
+  const schema = store.adSchema();
+  await pg.exec(`CREATE SCHEMA IF NOT EXISTS ${schema}; SET search_path TO ${schema};`);
+  const surveyV1Sql = fs.readFileSync(
+    path.resolve(process.cwd(), "../../scripts/sql/2026-12-24-edition-survey.sql"),
+    "utf8",
+  );
+  await pg.exec(surveyV1Sql);
+  await pg.query(
+    `INSERT INTO ${schema}.edition_survey_responses (survey_id, version, submission_id, postal_prefix, profile, answers, write_ins)
+     VALUES ('rosedale-01', 1, 'pre-migration-v1-row', 'M4W', 'woman', '{"q1":"25k_75k"}'::jsonb, '{}'::jsonb)`,
+  );
+
+  // Boot DDL should succeed cleanly and preserve the pre-existing v1 row
+  await store.db();
+  const res = await pg.query<{ submission_id: string; version: number }>(
+    `SELECT submission_id, version FROM ${schema}.edition_survey_responses WHERE submission_id = 'pre-migration-v1-row'`,
+  );
+  assert.equal(res.rows.length, 1);
+  assert.equal(res.rows[0]!.version, 1);
 });
 
 test("missing survey tables (42P01) return clean 503 JSON instead of unhandled 500", async () => {
@@ -567,11 +866,11 @@ test("missing survey tables (42P01) return clean 503 JSON instead of unhandled 5
           headers: hdrs,
           body: JSON.stringify({
             surveyId: "rosedale-01",
-            version: 1,
+            version: 2,
             submissionId: "missing-table-sub-1",
             postalPrefix: "M4W",
             profile: "woman",
-            answers: { q1: "25k_75k" },
+            answers: { q1: "35_44" },
           }),
         });
         assert.equal(rSub.status, 503);
@@ -613,6 +912,7 @@ test("banned-copy grep across artifacts/api-server/src/editions/rosedale/01/", (
   const bannedPatterns: Array<[string, RegExp]> = [
     ["Scale Health", /scale\s*health|scalehealth/i],
     ["Align (non-CSS)", /\balign\b(?![\s]*[-:=])/i],
+    ["CHI", /\bchi\b/i],
     ["Mullet", /\bmullet\b/i],
     ["banned personal name R", new RegExp("\\b\\u0072\\u0061\\u006e\\u0064\\u0079\\b", "i")],
     ["banned personal name G", new RegExp("\\b\\u0067\\u006f\\u0072\\u0064\\u006f\\u006e\\b", "i")],
@@ -638,7 +938,7 @@ test("banned-copy grep across artifacts/api-server/src/editions/rosedale/01/", (
       : raw;
 
     for (const [label, re] of bannedPatterns) {
-      if (label === "Align (non-CSS)") {
+      if (label === "Align (non-CSS)" || label === "CHI") {
         if (!rel.endsWith(".css")) {
           assert.doesNotMatch(visible, re, `${rel} matched banned pattern: ${label}`);
         }

@@ -1,49 +1,58 @@
 /* The Rosedale Survey. Answers and identity are kept apart by design. */
 (function(){
 'use strict';
-var SURVEY_ID='rosedale-01', KEY='birch.rosedale01.survey', MIN_Q=10, MIN_SPLIT=25;
+var SURVEY_ID='rosedale-01', VERSION=2, KEY='birch_survey_v2_'+SURVEY_ID, HOT=5, MIN_Q=10, MIN_SPLIT=25;
 var API=typeof window.BIRCH_SURVEY_API==='string'&&window.BIRCH_SURVEY_API?window.BIRCH_SURVEY_API.replace(/\/+$/,''):null;
 var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 var CH=[
-{id:'money',n:'01',t:['Money &','Quiet Flex'],s:'Money',tease:'What everyone wonders over wine.',img:'objects',pos:'50% 50%'},
-{id:'hedge',n:'02',t:['Behind','the Hedge'],s:'Hedge',tease:'How the houses actually run.',img:'home',pos:'40% 50%'},
-{id:'table',n:'03',t:['Table &','Cellar'],s:'Table',tease:'What we are actually ordering.',img:'dinner',pos:'30% 50%'},
-{id:'body',n:'04',t:['Body &','Ritual'],s:'Body',tease:'Sweat, sleep & the quiet obsession.',img:'pilates',pos:'50% 40%'},
-{id:'after-nine',n:'05',t:['After','Nine'],s:'After Nine',tease:'Strictly 18+. Pull the curtains.',img:'couple',pos:'35% 50%'},
-{id:'escapes',n:'06',t:['Escapes &','Status'],s:'Escapes',tease:'Where we vanish to on Fridays.',img:'spa',pos:'65% 50%'}
+{"id":"who-you-are","n":"01","t":["Who","You Are"],"s":"You","tease":"The part that makes the rest interesting.","img":"cover","pos":"50% 25%"},
+{"id":"money","n":"02","t":["Money &","Quiet Flex"],"s":"Money","tease":"What everyone wonders over wine.","img":"objects","pos":"50% 50%"},
+{"id":"health","n":"03","t":["Exercise &","Health"],"s":"Health","tease":"Sweat, sleep and the quiet obsession.","img":"pilates","pos":"50% 40%"},
+{"id":"weekends","n":"04","t":["Interests &","Weekend Life"],"s":"Weekends","tease":"What actually gets you out of the house.","img":"spa","pos":"65% 50%"},
+{"id":"hedge","n":"05","t":["Behind","the Hedge"],"s":"Hedge","tease":"How the houses actually run.","img":"home","pos":"40% 50%"},
+{"id":"intimacy","n":"06","t":["Partner & Couples","Intimacy"],"s":"Intimacy","tease":"Strictly 18+. Pull the curtains.","img":"couple","pos":"35% 50%"},
+{"id":"off-the-record","n":"07","t":["Off","the Record"],"s":"Off the Record","tease":"One line. No names. No streets.","img":"still","pos":"50% 60%"}
 ];
+/* o: options, m: pick up to m, w: write-in length */
 var Q=[
-{id:'q1',c:0,q:'Honest annual household spend on home upgrades, landscaping & contractors?',a:'The second stone wall counts.',o:[['under_25k','Under $25k'],['25k_75k','$25k-$75k'],['75k_200k','$75k-$200k'],['200k_plus','$200k+'],['no_comment','No comment']]},
-{id:'q2',c:0,q:'Paid above asking, or quietly off-market, for a street you refused to miss?',a:'Your agent will never know.',o:[['yes_zero_regrets','Yes, zero regrets'],['yes_check_comps','Yes, and I still check comps'],['almost','Almost pulled the trigger'],['never','Never, patience wins']]},
-{id:'q3',c:0,q:'One monthly spend you refuse to defend to anyone?',a:'You do not have to start now.',o:[['trainer_pilates','Private trainer or Pilates'],['wine','Wine cellar & delivery'],['chef_housekeeping','Chef help & housekeeping'],['skin_beauty','Skin, facials & beauty'],['camps_tutors','Kids\u2019 camps & tutors']]},
-{id:'q4',c:1,q:'Weekday alarm vs. when your feet actually hit the floor?',a:'We want the feet, not the alarm.',o:[['before_6','Before 6 AM'],['6_7','6-7 AM'],['7_8','7-8 AM'],['after_8','After 8 AM'],['dog','When the dog decides']]},
-{id:'q5',c:1,q:'How many nights a week does someone else handle dinner?',a:'Delivery is someone else.',o:[['almost_never','Almost never, all us'],['1_2','1-2 nights'],['3_4','3-4 nights'],['most','Most nights'],['pass','Pass']]},
-{id:'q6',c:1,q:'Biggest unspoken Rosedale crime?',a:'Self-incrimination is allowed.',o:[['contractor_convoys','Spring contractor convoys'],['yonge_hazards','Hazards on Yonge \u201cfor two minutes\u201d'],['basement_dig','Three-year dig for a basement gym'],['leaf_blowers','Leaf blowers before 8 AM']]},
-{id:'q7',c:2,q:'Where do you vanish when you do not want to bump into half the neighbourhood?',a:'We will not send anyone after you.',o:[['west_of_avenue','A quiet booth west of Avenue'],['ossington_dundas','Ossington or Dundas West'],['yorkville_corner','Yorkville, back corner'],['home','Strictly dinner at home']]},
-{id:'q8',c:2,q:'Honest weeknight open-bottle floor at home?',a:'A Tuesday bottle. Not the one for guests.',o:[['under_25','Under $25'],['25_45','$25-$45'],['45_80','$45-$80'],['80_plus','$80+'],['zero_proof','Zero proof lately']]},
-{id:'q9',c:2,q:'One overrated local staple you would quietly trade out?',a:'Optional. Say it here instead of at school pickup.',w:160,ph:'No names needed, just the honest take...'},
-{id:'q10',c:3,q:'Recovery ritual you are genuinely hooked on right now?',a:'The one you bring up unprompted.',o:[['sauna_plunge','Sauna & cold plunge'],['pilates_strength','Private Pilates or strength'],['longevity_labs','Longevity labs & tracking'],['sleep','Sleep above all else'],['wine_walk','Still just wine & a good walk']]},
-{id:'q11',c:3,q:'What is tracking your sleep tonight?',a:'A spouse with opinions does not count.',o:[['oura','Oura Ring'],['whoop','WHOOP'],['watch','Apple Watch or Garmin'],['nothing','Nothing, I trust my mirror']]},
-{id:'q12',c:3,q:'Real hours of sleep on a typical weeknight?',a:'Hours asleep. Not hours in bed.',o:[['under_6','Under 6'],['6_7','6-7'],['7_8','7-8'],['8_plus','8+'],['kids','Depends on the kids']]},
-{id:'q13',c:4,q:'How often do you and your partner talk about something other than kids, logistics, or renovations after 9 PM?',a:'The tile samples are logistics.',o:[['almost_nightly','Almost nightly'],['weekly','Once or twice a week'],['weekends_away','Only on weekends away'],['rarely','Honestly? Rarely']]},
-{id:'q14',c:4,q:'What is actually keeping you up past midnight more often?',a:'Nobody is reading over your shoulder. Check.',o:[['second_glass','Second glass & real conversation'],['scrolling','Scrolling in separate rooms'],['better_things','Better things than scrolling'],['work_email','Work email I swore I would skip']]},
-{id:'q15',c:4,q:'Which neighbour confession at 10 PM would surprise you least?',a:'You already thought of someone.',o:[['separate_bedrooms','Separate bedrooms (and loving it)'],['edible','A weeknight edible over Pinot'],['hotel_night','Solo boutique hotel night for silence'],['still_obsessed','Still weirdly obsessed with their partner']]},
-{id:'confession',c:4,extra:true,q:'One honest confession for the March Results Issue (no names, no streets).',a:'Optional. Deny everything later.',w:240,ph:'It was me who...'},
-{id:'q16',c:5,q:'Where do you actually disappear to when winter breaks you?',a:'Where you go. Not where you say you go.',o:[['muskoka_georgian','Muskoka or Georgian Bay'],['collingwood_blue','Collingwood or Blue Mountain'],['pec_niagara','Prince Edward County or Niagara'],['south','South (Florida or Caribbean)'],['europe_ski','Europe or ski West']]},
-{id:'q17',c:5,q:'One quiet luxury worth every single dollar?',a:'The one you would keep if the rest had to go.',o:[['in_home_massage','In-home massage or physio'],['tailor_organizer','A brilliant tailor or organizer'],['direct_flights','Direct flights & calm lounges'],['spa_north','Three nights north at a real spa']]},
-{id:'q18',c:5,q:'Would you ever trade the driveway for a world-class Yonge mid-rise?',a:'Whisper it. The driveway can hear you.',o:[['eyeing','Already eyeing it'],['five_years','In five years, maybe'],['lock_leave','Only as a lock-and-leave'],['never','Never']]}
+{"id":"q1","c":0,"q":"Honest age band?","a":"Not the one on the golf club form.","o":[["25_34","25-34"],["35_44","35-44"],["45_54","45-54"],["55_64","55-64"],["65_plus","65+"]]},
+{"id":"q2","c":0,"q":"Who is at home these days?","a":"The dog is implied.","o":[["single","Single"],["living_apart","In a relationship, living apart"],["partnered_no_kids","Partnered or married, no kids at home"],["partnered_kids","Partnered or married, kids at home"],["starting_fresh","Divorced or starting fresh"]]},
+{"id":"q3","c":0,"q":"How long have you been in Rosedale or Summerhill?","a":"Fifteen years still counts as new to some people.","o":[["under_2","Under 2 years"],["2_5","2-5 years"],["6_15","6-15 years"],["15_plus","15+ years"],["born_raised","Born and raised"]]},
+{"id":"q4","c":1,"q":"Honest annual spend on home upgrades, landscaping & contractors?","a":"The second stone wall counts.","o":[["under_25k","Under $25k"],["25k_75k","$25k-$75k"],["75k_200k","$75k-$200k"],["200k_plus","$200k+"],["no_comment","No comment"]]},
+{"id":"q5","c":1,"q":"Did you pay over asking, or quietly off-market, for a street you refused to miss?","a":"Your agent will never know.","o":[["yes_no_regrets","Yes, no regrets"],["yes_check_comps","Yes, and I still check comps"],["almost","Almost"],["no_timed_well","No, I timed it well"]]},
+{"id":"q6","c":1,"q":"One monthly spend you refuse to defend to anyone?","a":"You do not have to start now.","o":[["trainer_pilates","Private trainer or Pilates"],["wine_cellar","The wine cellar"],["chef_housekeeping","Chef help & housekeeping"],["longevity_labs","Longevity labs"],["cars_club_dues","Cars & club dues"]]},
+{"id":"q7","c":2,"q":"Days a week you genuinely break a sweat?","a":"Carrying groceries from the car is not a day.","o":[["0_1","0-1"],["2_3","2-3"],["4_5","4-5"],["6_7","6-7"]]},
+{"id":"q8","c":2,"m":2,"q":"Your primary training mix right now?","a":"What you do, not what you pay for.","o":[["strength","Strength"],["pilates_yoga","Pilates or yoga"],["run_cycle_ravine","Running or cycling the ravine"],["racquets_golf_ski","Racquets, golf or skiing"],["dog_walks","Long dog walks"]]},
+{"id":"q9","c":2,"q":"Recovery or longevity habit you are genuinely hooked on?","a":"The one you bring up unprompted.","o":[["sauna_plunge","Sauna & cold plunge"],["physio_osteo","Physio or osteo"],["supplements_labs","Supplements & lab work"],["sleep_optimization","Sleep, treated like a sport"],["none_vibing","None. Just vibing"]]},
+{"id":"q10","c":2,"q":"What is tracking your body tonight?","a":"A spouse with opinions does not count.","o":[["oura","Oura Ring"],["apple_watch","Apple Watch"],["whoop_garmin","WHOOP or Garmin"],["none","Nothing, I trust my mirror"]]},
+{"id":"q11","c":3,"m":3,"q":"Pick the nights and weekends you actually show up for.","a":"Not the ones you say you should do more of.","o":[["hosting_dinners","Hosting dinners"],["wine_restaurants","Wine & restaurants"],["ski_muskoka","Skiing & Muskoka"],["art_design_theatre","Art, design & theatre"],["golf_tennis_pickleball","Golf, tennis or pickleball"],["live_music_late","Live music & late nights"],["investing_founders","Investing & business circles"],["wellness_travel","Wellness travel"]]},
+{"id":"q12","c":3,"q":"Your Friday afternoon exit?","a":"Where the car is pointed by three.","o":[["muskoka_bay","Muskoka or Georgian Bay"],["blue_tremblant","Blue Mountain or Tremblant"],["pec","Prince Edward County"],["staying_put","Staying put, smugly"],["pearson_billy","Pearson or Billy Bishop"]]},
+{"id":"q13","c":3,"q":"Honest weeknight bottle floor at home?","a":"A Tuesday bottle. Not the one for guests.","o":[["under_25","Under $25"],["25_45","$25-$45"],["45_90","$45-$90"],["90_plus","$90+"],["na_af","Alcohol-free these days"]]},
+{"id":"q14","c":4,"q":"How many nights a week does someone else handle dinner?","a":"Delivery is someone else.","o":[["0_1","0-1 nights"],["2_3","2-3 nights"],["4_5","4-5 nights"],["every_night","Every night"]]},
+{"id":"q15","c":4,"q":"Biggest unspoken Rosedale crime?","a":"Self-incrimination is allowed.","o":[["suv_line","The idling SUV line"],["leaf_blowers","Leaf blowers before 8 AM"],["year_three_reno","Year three of the same reno"],["unleashed_doodle","The unleashed doodle"],["no_ravine_wave","No wave back in the ravine"]]},
+{"id":"q16","c":4,"q":"Would you trade the driveway for a world-class Yonge mid-rise?","a":"Whisper it. The driveway can hear you.","o":[["eyeing_one","Already eyeing one"],["empty_nest","The day the nest empties"],["never_ravine","Never. The ravine wins"],["proper_terrace","Only with a proper terrace"]]},
+{"id":"q17","c":5,"q":"Honest intimacy frequency right now?","a":"There is no right number. There is only yours.","o":[["under_monthly","Less than once a month"],["1_2_month","Once or twice a month"],["weekly","About once a week"],["2_3_week","2-3 times a week"],["4_plus_week","4 or more times a week"],["prefer_not","Prefer not to say"]]},
+{"id":"q18","c":5,"q":"What kills the mood faster than anything here?","a":"Desire needs a little space. So does the calendar.","o":[["exhaustion_phones","Exhaustion, then phones"],["house_logistics","House logistics"],["invisible_work","Who does the invisible work"],["same_routine","The same routine"],["alcohol_screens","One more glass, one more episode"],["all_good","Nothing. We are all good"]]},
+{"id":"q19","c":5,"q":"Who usually initiates first?","a":"Your partner may be answering this too.","o":[["mostly_me","Mostly me"],["mostly_partner","Mostly my partner"],["pretty_even","Pretty even"],["who_remembers","Who remembers?"]]},
+{"id":"q20","c":5,"q":"One thing you wish your partner knew, or tried, more often?","a":"You could also just send them this question.","o":[["slow_down","Slow down"],["plan_night_away","Plan the night away"],["verbal_desire","Say it out loud"],["try_something_new","Try something new"],["mental_load","Carry more of the mental load"]]},
+{"id":"q21","c":5,"q":"Separate bedrooms, or sleep-divorce curiosity?","a":"More common than the dinner party suggests.","o":[["already_thriving","Already there, and thriving"],["seriously_tempted","Seriously tempted"],["never","Never"],["snoring_only","Only for the snoring"]]},
+{"id":"q22","c":6,"w":280,"ph":"We actually love the neighbour’s loud dog.","q":"One honest thing you would never say out loud on your block.","a":"Never shown online. The best few may run in Issue 02, unsigned."}
 ];
-var CORE=Q.filter(function(q){return !q.extra});
-var STEPS=[];Q.forEach(function(q,i){if(q.id==='q13')STEPS.push({gate:true,c:4});STEPS.push({q:q,c:q.c})});
+var CORE=Q, TOTAL=Q.length;
+var STEPS=[];Q.forEach(function(q,i){if(q.id==='q17')STEPS.push({gate:true,c:HOT});STEPS.push({q:q,c:q.c})});
 var FIRST=CH.map(function(_,c){for(var i=0;i<STEPS.length;i++)if(STEPS[i].c===c)return i});
 
 /* state */
 function fresh(){return{answers:{},step:0,started:false,over18:false,profile:null,submitted:false,submissionId:null,unlocked:null}}
 var S=fresh();
 try{var raw=JSON.parse(localStorage.getItem(KEY)||'null');if(raw&&typeof raw==='object'&&raw.answers&&typeof raw.answers==='object'){S=Object.assign(fresh(),raw);S.step=Math.max(0,Math.min(STEPS.length-1,parseInt(S.step,10)||0))}}catch(e){}
+/* drop anything stored that this version does not recognise */
+(function(){var a={};Q.forEach(function(q){var v=S.answers[q.id],ok=function(x){return q.o&&q.o.some(function(o){return o[0]===x})};
+  if(q.m){if(Array.isArray(v)){v=v.filter(ok).slice(0,q.m);if(v.length)a[q.id]=v}}else if(q.w){if(typeof v==='string')a[q.id]=v.slice(0,q.w)}else if(ok(v))a[q.id]=v});S.answers=a})();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function answered(q){var v=S.answers[q.id];return typeof v==='string'&&v.trim()!==''}
+function has(q,id){var v=S.answers[q.id];return Array.isArray(v)?v.indexOf(id)>-1:v===id}
+function answered(q){var v=S.answers[q.id];return Array.isArray(v)?v.length>0:typeof v==='string'&&v.trim()!==''}
 function count(){return CORE.filter(answered).length}
 function uuid(){if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();var b=new Uint8Array(16);crypto.getRandomValues(b);return Array.prototype.map.call(b,function(x){return('0'+x.toString(16)).slice(-2)}).join('')}
 
@@ -72,17 +81,17 @@ function show(v,push){
   if(v!=='hero'){var h=main.querySelector('[data-focus]');if(h)h.focus({preventScroll:true})}
 }
 function route(){if(location.hash==='#how'&&view==='hero'){hero();pills();return}var h=location.hash.slice(1),c=CH.map(function(x){return x.id}).indexOf(h);
-  if(c>-1){S.step=FIRST[c];S.started=true;save();show('ask',false)}
+  if(c>-1){S.step=FIRST[c];S.started=true;save();history.replaceState({v:'ask'},'',location.pathname+location.search+HASH.ask);show('ask',false)}
   else if(h==='survey')show('ask',false);else if(h==='review')show('review',false);else if(h==='unlock')show('gate',false);else if(h==='results')show('results',false);
   else show('hero',false)}
 window.addEventListener('popstate',route);
 
 function progress(){var p=view==='hero'?0:view==='ask'?(S.step+(STEPS[S.step].q&&answered(STEPS[S.step].q)?1:0))/STEPS.length:1;
   $('#bar span').style.transform='scaleX('+p+')';$('#bar').setAttribute('aria-valuenow',Math.round(p*100))}
-function pills(){var nav=$('#pills');nav.textContent='';nav.hidden=view==='gate'||view==='results';
+function pills(){var nav=$('#pills'),was=nav.scrollLeft;nav.textContent='';nav.hidden=view==='gate'||view==='results';
   CH.forEach(function(c,i){var qs=CORE.filter(function(q){return q.c===i}),done=qs.every(answered),cur=view==='ask'&&STEPS[S.step].c===i;
     nav.appendChild(el('button',{type:'button',class:'cp'+(done?' done':''),'aria-current':cur?'step':null,onclick:function(){jump(i)}},el('span',{class:'cpn',text:c.n}),el('span',{text:c.s}),done?el('span',{class:'sr',text:', complete'}):null))});
-  var a=nav.querySelector('[aria-current]');if(a)nav.scrollLeft=a.offsetLeft-nav.clientWidth/2+a.clientWidth/2}
+  var a=nav.querySelector('[aria-current]');nav.scrollLeft=was;if(a)nav.scrollTo({left:a.offsetLeft-nav.clientWidth/2+a.clientWidth/2,behavior:calm?'auto':'smooth'})}
 function jump(c){S.step=FIRST[c];S.started=true;save();show('ask')}
 
 /* hero */
@@ -100,37 +109,48 @@ if(!calm){var ws=document.querySelectorAll('.whisper'),wi=0;setInterval(function
 
 /* questions */
 function go(d){clearTimeout(timer);var n=S.step+d;if(n<0)return show('hero');if(n>=STEPS.length)return show('review');S.step=n;save();ask();pills();progress();window.scrollTo(0,0);var h=main.querySelector('[data-focus]');if(h)h.focus({preventScroll:true})}
-function pick(q,id){S.answers[q.id]=id;save();
-  Array.prototype.forEach.call(main.querySelectorAll('.opt'),function(b){b.setAttribute('aria-pressed',b.dataset.id===id?'true':'false')});
-  controls(q);pills();progress();clearTimeout(timer);var at=S.step;timer=setTimeout(function(){if(view==='ask'&&S.step===at)go(1)},calm?250:480)}
+function press(q){Array.prototype.forEach.call(main.querySelectorAll('.opt'),function(b){b.setAttribute('aria-pressed',has(q,b.dataset.id)?'true':'false')})}
+function pick(q,id){
+  if(q.m)return pickMany(q,id);
+  S.answers[q.id]=id;save();press(q);controls(q);pills();progress();clearTimeout(timer);var at=S.step;timer=setTimeout(function(){if(view==='ask'&&S.step===at)go(1)},calm?250:480)}
+function pickMany(q,id){
+  var a=(S.answers[q.id]||[]).slice(),i=a.indexOf(id),b=$('#pickn'),note=$('#picknote');
+  if(i>-1)a.splice(i,1);
+  else if(a.length>=q.m){note.textContent='That is your '+(q.m===2?'two':'three')+'. Drop one to swap.';b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake');return}
+  else a.push(id);
+  note.textContent='';if(a.length)S.answers[q.id]=a;else delete S.answers[q.id];
+  save();press(q);controls(q);pills();progress()}
 function controls(q){var n=$('#next'),s=$('#skip');if(!n)return;var ok=answered(q);n.disabled=!ok;s.hidden=ok}
+function leaveHot(wipe){if(wipe){S.over18=false;Q.forEach(function(q){if(q.c===HOT)delete S.answers[q.id]})}
+  S.step=FIRST[HOT+1];save();ask();pills();progress();window.scrollTo(0,0);main.querySelector('[data-focus]').focus({preventScroll:true})}
 function ask(){
-  var st=STEPS[S.step],c=CH[st.c],q=st.q,night=st.c===4;
-  if(q&&night&&!S.over18){S.step=FIRST[4];st=STEPS[S.step];q=null}
+  var st=STEPS[S.step],c=CH[st.c],q=st.q,night=st.c===HOT;
+  if(q&&night&&!S.over18){S.step=FIRST[HOT];st=STEPS[S.step];q=null}
   document.body.classList.toggle('night',night);main.textContent='';
   var side=el('aside',{class:'side'},el('img',{src:'/editions/rosedale/01/assets/img/'+c.img+'.jpg',alt:'',style:'object-position:'+c.pos}),
-    el('div',{class:'side-in'},el('div',{class:'side-n',text:c.n}),el('div',{class:'side-b'},el('div',{class:'side-t'},c.t[0]+' ',el('i',{text:c.t[1]})),el('p',{text:c.tease}))));
+    el('div',{class:'side-in'},el('div',{class:'side-n',text:c.n}),el('div',{class:'side-b'},el('div',{class:'side-t'+(c.t.join('').length>18?' sm':'')},c.t[0]+' ',el('i',{text:c.t[1]})),el('p',{text:c.tease}))));
   var body;
   if(!q){body=el('div',{class:'qa'},el('div',{class:'qmeta'},el('span',{class:'k',text:'Strictly 18+'})),
     el('h1',{class:'qt big18','data-focus':true,tabindex:'-1'},'Pull the ',el('i',{text:'curtains.'})),
-    el('p',{class:'aside',text:'Three questions about what happens after 9 PM, and one optional confession. Grown-ups only. Nothing here you could not say at a good dinner.'}),
+    el('p',{class:'aside',text:'Five questions about the two of you. Asked kindly, answered anonymously, and nothing you would not discuss with a very good friend.'}),
     el('div',{class:'gate18'},el('button',{type:'button',class:'sbtn em',id:'over18',onclick:function(){S.over18=true;save();go(1)}},'I am 18 or older ',arrow()),
-      el('button',{type:'button',class:'sbtn ghost',id:'skip18',onclick:function(){S.over18=false;['q13','q14','q15','confession'].forEach(function(k){delete S.answers[k]});S.step=FIRST[5];save();ask();pills();progress();main.querySelector('[data-focus]').focus({preventScroll:true})},text:'Skip to Escapes'})),
+      el('button',{type:'button',class:'sbtn ghost',id:'skip18',onclick:function(){leaveHot(true)},text:'Skip chapter'})),
     el('div',{class:'ctl'},el('button',{type:'button',class:'tlk',id:'back',onclick:function(){go(-1)},text:'Back'})))}
   else{
-    var num=CORE.indexOf(q);
-    body=el('div',{class:'qa'},el('div',{class:'qmeta'},el('span',{class:'k',text:q.extra?'A confession':'Question '+(num+1)+' of 18'}),el('span',{class:'k mob',text:c.t.join(' ')})),
+    body=el('div',{class:'qa'},el('div',{class:'qmeta'},el('span',{class:'k',text:'Question '+(Q.indexOf(q)+1)+' of '+TOTAL}),
+      night?el('button',{type:'button',class:'tlk skipch',id:'skipch',onclick:function(){leaveHot(false)},text:'Skip chapter'}):q.w?el('span',{class:'k',text:'Optional'}):el('span',{class:'k mob',text:c.t.join(' ')})),
       el('h1',{class:'qt'+(q.q.length>85?' long':''),id:'qt','data-focus':true,tabindex:'-1',text:q.q}),el('p',{class:'aside',text:q.a}));
-    if(q.o){body.appendChild(el('div',{class:'opts',role:'group','aria-labelledby':'qt'},q.o.map(function(o,i){
-      return el('button',{type:'button',class:'opt','data-id':o[0],'aria-pressed':S.answers[q.id]===o[0]?'true':'false',style:'--i:'+i,onclick:function(){pick(q,o[0])}},el('span',{class:'kb','aria-hidden':'true',text:String(i+1)}),el('span',{class:'ol',text:o[1]}),el('span',{class:'tick','aria-hidden':'true'}))})))}
+    if(q.m)body.appendChild(el('div',{class:'pickrow'},el('span',{class:'pickn',id:'pickn',text:'Pick up to '+q.m}),el('span',{class:'picknote',id:'picknote',role:'status'})));
+    if(q.o){body.appendChild(el('div',{class:'opts'+(q.m?' multi':'')+(q.o.length>6?' wide':''),role:'group','aria-labelledby':q.m?'qt pickn':'qt'},q.o.map(function(o,i){
+      return el('button',{type:'button',class:'opt','data-id':o[0],'aria-pressed':has(q,o[0])?'true':'false',onclick:function(){pick(q,o[0])}},el('span',{class:'kb','aria-hidden':'true',text:String(i+1)}),el('span',{class:'ol',text:o[1]}),el('span',{class:'box','aria-hidden':'true'},el('span',{class:'tick'})))})))}
     else{var left=el('span',{class:'c',id:'left'}),ta=el('textarea',{maxlength:String(q.w),rows:'4',placeholder:q.ph,'aria-labelledby':'qt','aria-describedby':'left'});
       ta.value=S.answers[q.id]||'';var cnt=function(){left.textContent=(q.w-ta.value.length)+' characters left. Please leave out names and addresses.'};cnt();
       ta.addEventListener('input',function(){if(ta.value.trim())S.answers[q.id]=ta.value;else delete S.answers[q.id];save();cnt();controls(q);progress();pills()});
       body.appendChild(el('div',{class:'write'},ta,left))}
     body.appendChild(el('div',{class:'ctl'},el('button',{type:'button',class:'tlk',id:'back',onclick:function(){go(-1)},text:'Back'}),
-      el('span',{class:'hint c'},q.o?'Keys 1-'+q.o.length+' to answer, arrows to move':''),
+      el('span',{class:'hint c'},q.o?'Keys 1-'+q.o.length+' to '+(q.m?'pick':'answer')+', arrows to move':''),
       el('button',{type:'button',class:'tlk',id:'skip',onclick:function(){go(1)},text:'Skip'}),
-      el('button',{type:'button',class:'sbtn',id:'next',onclick:function(){go(1)}},'Next ',arrow())))}
+      el('button',{type:'button',class:'sbtn',id:'next',onclick:function(){go(1)}},q.m?'Continue ':'Next ',arrow())))}
   main.appendChild(el('section',{class:'askgrid'},side,body));if(q)controls(q);
 }
 document.addEventListener('keydown',function(e){
@@ -150,9 +170,9 @@ function review(){
   var prof=el('div',{class:'prof',role:'group','aria-labelledby':'pl'},[['woman','Woman'],['man','Man'],['undisclosed','Prefer not to say']].map(function(p){
     return el('button',{type:'button',class:'pp','data-id':p[0],'aria-pressed':S.profile===p[0]?'true':'false',onclick:function(e){S.profile=S.profile===p[0]?null:p[0];save();Array.prototype.forEach.call(prof.children,function(b){b.setAttribute('aria-pressed',b.dataset.id===S.profile?'true':'false')})},text:p[1]})}));
   main.appendChild(el('section',{class:'panel wrap rvgrid'},
-    el('div',{},el('div',{class:'k',text:'Last page'}),el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},n===18?'You told us ':'Well, that was ',el('i',{text:n===18?'everything.':'honest.'})),
-      el('p',{class:'bign'},el('b',{text:String(n)}),' of 18 answered'),el('p',{class:'aside',text:n===18?'Not one skip. We are a little impressed.':'Skips are fine. Tap a chapter to fill in a gap.'}),
-      el('div',{class:'profbox'},el('div',{class:'k',id:'pl'},'I am a ',el('span',{class:'opttag',text:'Optional'})),el('p',{class:'c',text:'Only used for the women and men split. It travels with your answers, never with your name.'}),prof),
+    el('div',{},el('div',{class:'k',text:'Last page'}),el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},n===TOTAL?'You told us ':'Well, that was ',el('i',{text:n===TOTAL?'everything.':'honest.'})),
+      el('p',{class:'bign'},el('b',{text:String(n)}),' of '+TOTAL+' answered'),el('p',{class:'aside',text:n===TOTAL?'Not one skip. We are a little impressed.':'Skips are fine. Tap a chapter to fill in a gap.'}),
+      el('div',{class:'profbox'},el('div',{class:'k',id:'pl'},'I am a ',el('span',{class:'opttag',text:'Optional'})),el('p',{class:'c',text:'Only used to compare women and men. It travels with your answers, never with your name.'}),prof),
       el('div',{class:'row'},el('button',{type:'button',class:'sbtn em',id:'to-gate',disabled:n===0,onclick:function(){show('gate')}},'Review & Unlock Results ',arrow()),el('button',{type:'button',class:'tlk',onclick:function(){show('ask')},text:'Back'})),
       n===0?el('p',{class:'c',text:'Answer at least one question first.'}):null),list));
 }
@@ -172,7 +192,7 @@ function gate(){
     el('p',{class:'priv',text:'Your answers stay anonymous. Your email unlocks results and never sits beside your individual responses.'}),
     API?null:el('p',{class:'c pvnote'},el('span',{class:'pvb',text:'Preview mode'}),' Nothing is sent. Answers stay in this browser, and your email is not saved.'));
   main.appendChild(el('section',{class:'gategrid'},el('div',{class:'gpic'},el('img',{src:'/editions/rosedale/01/assets/img/group.jpg',alt:'Four neighbours and a white dog walking through snowy birches'})),
-    el('div',{class:'gbody'},el('div',{class:'k',text:count()?count()+' of 18 answered':'Already answered?'}),el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},'Unlock ',el('i',{text:'the Results'})),
+    el('div',{class:'gbody'},el('div',{class:'k',text:count()?count()+' of '+TOTAL+' answered':'Already answered?'}),el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},'Unlock ',el('i',{text:'the Results'})),
     el('p',{class:'aside',text:'Enter your details to view the neighbourhood breakdown. Tick the box to get the March Results Issue when it drops.'}),form)));
   var pc=form.postalCode;pc.addEventListener('blur',function(){var v=pc.value.toUpperCase().replace(/[\s-]/g,'');if(v.length===6)pc.value=v.slice(0,3)+' '+v.slice(3)});
   var busy=false;
@@ -190,25 +210,25 @@ function gate(){
       .then(function(r){done(r&&r.resultsToken)}).catch(function(){busy=false;btn.disabled=false;msg.textContent='That did not go through. Your answers are safe here. Please try again.'})});
 }
 /* the anonymous half: no name, no email, no full postal code */
-function payload(fsa){var a={},w={};Q.forEach(function(q){if(!answered(q)||(q.c===4&&!S.over18))return;if(q.w)w[q.id]=S.answers[q.id].trim();else a[q.id]=S.answers[q.id]});
-  return{surveyId:SURVEY_ID,version:1,submissionId:S.submissionId,postalPrefix:fsa==='M4W'||fsa==='M4T'?fsa:'Other',profile:S.profile||'undisclosed',answers:a,writeIns:w}}
+function payload(fsa){var a={},w={};Q.forEach(function(q){if(!answered(q)||(q.c===HOT&&!S.over18))return;if(q.w)w[q.id]=S.answers[q.id].trim();else if(q.m)a[q.id]=q.o.map(function(o){return o[0]}).filter(function(x){return has(q,x)});else a[q.id]=S.answers[q.id]});
+  return{surveyId:SURVEY_ID,version:VERSION,submissionId:S.submissionId,postalPrefix:fsa==='M4W'||fsa==='M4T'?fsa:'Other',profile:S.profile||'undisclosed',answers:a,writeIns:w}}
 function post(path,body,cred){return fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json'},credentials:cred,referrerPolicy:'no-referrer',body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json().catch(function(){return{}})})}
 
 /* results */
-var filt='all',split='all',data=null,VIEWS=[['all','All'],['postal','M4W vs M4T'],['gender','Women vs Men']];
-var SEG={all:[['all','All answers','e']],postal:[['M4W','M4W','e'],['M4T','M4T','b']],gender:[['woman','Women','e'],['man','Men','b']]};
+var filt='all',split='all',data=null,VIEWS=[['all','All'],['postal','M4W vs M4T'],['gender','Women vs Men'],['age','Under 45 vs 45+']];
+var SEG={all:[['all','All answers','e']],postal:[['M4W','M4W','e'],['M4T','M4T','b']],gender:[['woman','Women','e'],['man','Men','b']],age:[['under45','Under 45','e'],['45plus','45+','b']]};
 function shape(s){for(var h=7,i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return 24+(h%64)}
 function results(){
   var n=count(),u=S.unlocked,charts=el('div',{id:'charts'}),bar=el('div',{class:'rbar'});
   main.appendChild(el('section',{class:'wrap panel res'},
     el('div',{class:'rhead'},el('div',{class:'fsa'},el('span',{class:'k',text:'Your prefix'}),el('b',{text:u.fsa})),
-      el('div',{},el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},n?'Your survey ':'Results, ',el('i',{text:n?'is in.':'unlocked.'})),el('p',{class:'aside',text:n?'Thank you, '+u.firstName+'. '+n+' of 18 answered.':'Hello, '+u.firstName+'. Take the survey to pin your own answers here.'})),
+      el('div',{},el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},n?'Your survey ':'Results, ',el('i',{text:n?'is in.':'unlocked.'})),el('p',{class:'aside',text:n?'Thank you, '+u.firstName+'. '+n+' of '+TOTAL+' answered.':'Hello, '+u.firstName+'. Take the survey to pin your own answers here.'})),
       el('div',{class:'ract'},el('button',{type:'button',class:'sbtn em',id:'share',onclick:share,text:'Copy link to dare a neighbour'}),API&&S.submitted?null:el('button',{type:'button',class:'tlk',onclick:function(){n?show('review'):show('ask')},text:n?'Change my answers':'Take the survey'}))),
     API?null:el('div',{class:'sample',id:'sample'},el('p',{},el('b',{text:'Sample layout preview'}),' \u00b7 Real Rosedale results appear here live once Issue 01 opens and neighbours respond.'),
-      el('details',{},el('summary',{text:'What you are looking at'}),el('p',{class:'c',text:'The striped bars are placeholder shapes, not survey data. Only your own pins are real. Live, a question opens once '+MIN_Q+' neighbours answer it, and a postal prefix or women and men split opens once '+MIN_SPLIT+' neighbours on each side do.'}))),
+      el('details',{},el('summary',{text:'What you are looking at'}),el('p',{class:'c',text:'The striped bars are placeholder shapes, not survey data. Only your own pins are real. Live, a question opens once '+MIN_Q+' neighbours answer it, and any split (postal prefix, women and men, under 45 and 45+) opens once '+MIN_SPLIT+' neighbours on each side do.'}))),
     bar,charts));
   function draw(){bar.textContent='';
-    bar.appendChild(el('div',{class:'fp',role:'group','aria-label':'Chapter'},[['all','All']].concat(CH.map(function(c){return[c.id,c.s]})).map(function(f){return el('button',{type:'button',class:'pp','aria-pressed':filt===f[0]?'true':'false','data-f':f[0],onclick:function(){filt=f[0];draw();$('[data-f="'+f[0]+'"]').focus({preventScroll:true})},text:f[1]})})));
+    bar.appendChild(el('div',{class:'fp',role:'group','aria-label':'Chapter'},[['all','All']].concat(CH.slice(0,-1).map(function(c){return[c.id,c.s]})).map(function(f){return el('button',{type:'button',class:'pp','aria-pressed':filt===f[0]?'true':'false','data-f':f[0],onclick:function(){filt=f[0];draw();$('[data-f="'+f[0]+'"]').focus({preventScroll:true})},text:f[1]})})));
     bar.appendChild(el('div',{class:'vt',role:'group','aria-label':'Compare'},VIEWS.map(function(v){return el('button',{type:'button','aria-pressed':split===v[0]?'true':'false','data-v':v[0],onclick:function(){split=v[0];draw();$('[data-v="'+v[0]+'"]').focus({preventScroll:true})},text:v[1]})})));
     paint(charts)}
   draw();
@@ -226,23 +246,24 @@ function paint(box){
   box.textContent='';
   if(API&&!data){box.appendChild(el('p',{class:'aside empty',text:'Counting the neighbours...'}));return}
   CH.forEach(function(c,ci){
-    if(filt!=='all'&&filt!==c.id)return;
+    if(ci===CH.length-1||(filt!=='all'&&filt!==c.id))return;
     var g=el('div',{class:'cards'});
-    if(ci===4&&!S.over18)g.appendChild(el('div',{class:'rcard curtain'},el('h3',{text:'Behind the curtain.'}),el('p',{class:'c',text:'This chapter is strictly 18+.'}),el('button',{type:'button',class:'sbtn em',id:'reveal18',onclick:function(){S.over18=true;save();paint(box)},text:'I am 18 or older'})));
-    else Q.forEach(function(q){if(q.c===ci&&q.o)g.appendChild(card(q))});
+    if(ci===HOT&&!S.over18)g.appendChild(el('div',{class:'rcard curtain'},el('h3',{text:'Behind the curtain.'}),el('p',{class:'c',text:'This chapter is strictly 18+.'}),el('button',{type:'button',class:'sbtn em',id:'reveal18',onclick:function(){S.over18=true;save();paint(box)},text:'I am 18 or older'})));
+    else Q.forEach(function(q){if(q.c===ci&&q.o&&!(split==='age'&&q.id==='q1'))g.appendChild(card(q))});
     box.appendChild(el('section',{class:'rch','aria-label':c.t.join(' ')},el('div',{class:'rcht'},el('span',{text:c.n}),el('h2',{},c.t[0]+' ',el('i',{text:c.t[1]})),el('p',{text:c.tease})),g))});
+  if(filt==='all')box.appendChild(el('p',{class:'aside offrec',text:'Off the Record stays off this page. A few lines may run in Issue 02, unsigned.'}));
   if(!calm)requestAnimationFrame(function(){requestAnimationFrame(function(){box.classList.add('lit')})});else box.classList.add('lit');
 }
 function card(q){
-  var segs=SEG[split],mine=S.answers[q.id],live=!!API,got=segs.map(function(s){return live?seg(q,s[0]):null}),open=!live||got.every(Boolean);
+  var segs=SEG[split],live=!!API,got=segs.map(function(s){return live?seg(q,s[0]):null}),open=!live||got.every(Boolean);
   var k=el('article',{class:'rcard'},el('div',{class:'qno k',text:'Question '+q.id.slice(1)}),el('h3',{text:q.q}));
   if(segs.length>1)k.appendChild(el('div',{class:'leg'},segs.map(function(s){return el('span',{},el('i',{class:s[2]}),s[1])})));
   k.appendChild(el('ul',{class:'bars'+(live?'':' smp')},q.o.map(function(o){
-    var me=mine===o[0];
+    var me=has(q,o[0]);
     return el('li',{class:me?'me':''},el('div',{class:'bl2'},el('span',{text:o[1]}),me?el('span',{class:'you',text:'You'}):null),
       !open?null:segs.map(function(s,i){var pct=live?Math.round(100*(Number(got[i].options[o[0]])||0)/got[i].n):shape(q.id+s[0]+o[0]);
         return el('div',{class:'br'},el('div',{class:'trk'},el('span',{class:segs.length===1&&!me?'n':s[2],style:'--w:'+Math.max(0,Math.min(100,pct))+'%'})),live?el('b',{'aria-label':s[1]+' '+pct+' percent',text:pct+'%'}):null)}))})));
-  k.appendChild(el('p',{class:'c foot2',text:!live?'Illustrative preview shape':open?segs.map(function(s,i){return s[1]+': '+got[i].n+' answers'}).join(' \u00b7 '):split==='all'?'Opens once '+MIN_Q+' neighbours answer.':'Opens once '+MIN_SPLIT+' neighbours on each side answer.'}));
+  k.appendChild(el('p',{class:'c foot2',text:(q.m?'Neighbours pick up to '+q.m+'. ':'')+(!live?'Illustrative preview shape':open?segs.map(function(s,i){return s[1]+': '+got[i].n+' answers'}).join(' \u00b7 '):split==='all'?'Opens once '+MIN_Q+' neighbours answer.':'Opens once '+MIN_SPLIT+' neighbours on each side answer.')}));
   return k}
 function share(){var u=location.origin+location.pathname,ok=function(){toast('Link copied. Choose your neighbour.')};
   function old(){var t=el('textarea',{style:'position:fixed;opacity:0'});t.value=u;document.body.appendChild(t);t.select();var y=false;try{y=document.execCommand('copy')}catch(e){}t.remove();y?ok():toast(u)}

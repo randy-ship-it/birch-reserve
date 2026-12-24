@@ -220,7 +220,7 @@ const DDL = (s: string) => [
   `CREATE UNIQUE INDEX IF NOT EXISTS edition_subscribers_pub_email ON ${s}.edition_subscribers (pub_slug, email)`,
   `CREATE INDEX IF NOT EXISTS edition_subscribers_pub_issue ON ${s}.edition_subscribers (pub_slug, issue)`,
   `CREATE INDEX IF NOT EXISTS edition_subscribers_pub_fsa ON ${s}.edition_subscribers (pub_slug, fsa)`,
-  // Anonymous edition survey tables (additive only; mirrors scripts/sql/2026-12-24-edition-survey.sql).
+  // Anonymous edition survey tables (additive only; mirrors scripts/sql/2026-12-24-edition-survey.sql and 2026-12-24-edition-survey-v2.sql).
   `CREATE TABLE IF NOT EXISTS ${s}.edition_survey_responses (
     id bigserial PRIMARY KEY,
     survey_id text NOT NULL,
@@ -232,7 +232,10 @@ const DDL = (s: string) => [
     write_ins jsonb NOT NULL DEFAULT '{}'::jsonb,
     is_test boolean NOT NULL DEFAULT false,
     created_day date NOT NULL DEFAULT CURRENT_DATE)`,
+  `ALTER TABLE ${s}.edition_survey_responses ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`,
+  `ALTER TABLE ${s}.edition_survey_responses ADD COLUMN IF NOT EXISTS write_ins jsonb NOT NULL DEFAULT '{}'::jsonb`,
   `CREATE INDEX IF NOT EXISTS edition_survey_responses_survey_live ON ${s}.edition_survey_responses (survey_id) WHERE is_test = false`,
+  `CREATE INDEX IF NOT EXISTS edition_survey_responses_survey_version_live ON ${s}.edition_survey_responses (survey_id, version) WHERE is_test = false`,
   `CREATE TABLE IF NOT EXISTS ${s}.edition_survey_unlocks (
     id bigserial PRIMARY KEY,
     survey_id text NOT NULL,
