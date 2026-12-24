@@ -46,9 +46,8 @@ export function Edition({
           <p className="kicker mb-4">One chapter</p>
           <h2 className="display text-5xl sm:text-6xl">Rosedale, held as one</h2>
           <p className="serif mt-5 max-w-xl text-[16px] leading-7 text-ink/80">
-            A member-first neighbourhood paper for wellness, the quiet life between the ravines, and the intel a
-            household actually uses. Issue 01 is the February 2027 Alpine and Escape Issue. Rosedale is printed
-            as M4W and M4T together.
+            A member-first neighbourhood paper for wellness, escapes, and local life between the ravines.
+            Issue 01 is the February 2027 Alpine and Escape Issue. Rosedale is printed as M4W and M4T together.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Tag>{masthead.editionLine}</Tag>

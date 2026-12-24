@@ -1,7 +1,7 @@
 /** Single place to rename the masthead once the domain is locked. */
 export const masthead = {
   mark: 'BIRCH',
-  tagline: 'Wellness, Neighbourhood & Quiet Intel',
+  tagline: 'Wellness, Escapes & Local Life',
   chapter: 'Rosedale · M4W & M4T',
   issue: 'Issue 01 · Feb 2027 · The Alpine & Escape Issue',
   issueLong: 'Issue No. 01',
