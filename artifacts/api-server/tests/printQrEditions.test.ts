@@ -5,6 +5,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import http from "node:http";
 import express from "express";
 import { PGlite } from "@electric-sql/pglite";
@@ -16,6 +18,7 @@ import { pixelId } from "../src/lib/adserver/auth";
 import { qrLinkPng, qrLinkSvg, qrRedirectUrl } from "../src/lib/adserver/qr";
 import { FORMATS } from "../src/lib/adserver/creativeSpec";
 import { dashboardPage } from "../src/lib/adserver/accountPage";
+import { EDITION_SIGNUP_PURPOSE, normalizeCanadianPostalCode } from "../src/lib/editions";
 import adserverRouter from "../src/routes/adserver";
 import editionsRouter from "../src/routes/editions";
 import { createOverhaulRouter } from "../src/routes/overhaul";
@@ -64,6 +67,54 @@ async function withServer(fn: (baseUrl: string, leads: MemoryLeadStore) => Promi
     await fn(baseUrl, leads);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+function assertMountedEditionHygiene(html: string, label: string): void {
+  // Strip <style> and <script> before checking visible copy
+  const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
+
+  // Zero prices, rate cards, checkout, /buy, or /v1/ads/c links
+  assert.doesNotMatch(html, /\$/i, `${label}: must contain zero dollar signs`);
+  assert.doesNotMatch(visible, /\b(?:190|490|133|344)\b/i, `${label}: must contain zero rate-card prices in visible copy`);
+  assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b/i, `${label}: must contain zero checkout/rate-card copy`);
+  assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
+  assert.doesNotMatch(html, /scale\s*health|scalehealth/i, `${label}: must contain zero Scale Health mentions`);
+
+  // Zero em/en dashes across mounted edition copy
+  assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, `${label}: must contain zero em/en dashes`);
+
+  assert.doesNotMatch(visible, /\bexclusive\b/i, `${label}: must contain zero "exclusive"`);
+  assert.doesNotMatch(visible, /\balign\b/i, `${label}: must contain zero "Align"`);
+  assert.doesNotMatch(visible, /\bchi\b/i, `${label}: must contain zero "CHI"`);
+  assert.doesNotMatch(visible, /\bclairvoyant\b|\bmedvibe\b/i, `${label}: must contain zero forbidden internal names`);
+  assert.doesNotMatch(visible, /mullet\s*realty/i, `${label}: must contain zero "Mullet Realty"`);
+  assert.doesNotMatch(visible, /\bgordon\b|\bullman\b|\brandy\b|\bfounder\b/i, `${label}: must contain zero banned personal names/titles`);
+  assert.match(visible, /Published by BirchReserve\.Net/, `${label}: must credit Published by BirchReserve.Net`);
+  assert.ok(
+    html.includes(
+      'Business, partner, and media inquiries: connect with Birch Reserve at <a class="pl" href="https://birchreserve.net">birchreserve.net</a>. Agencies and multi-neighbourhood campaigns can inquire at <a class="pl" href="https://birchreserve.net/agencies">birchreserve.net/agencies</a>.',
+    ),
+    `${label}: must include exact footer business/partner/media + agencies inquiry invitation`,
+  );
+
+  // Allowed links: /editions/*, #anchors, colophon Birch Reserve / agencies links, and explicit editorial local studio URLs (never /buy)
+  const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
+  assert.ok(hrefs.includes("https://birchreserve.net"), `${label}: must include https://birchreserve.net footer link`);
+  assert.ok(hrefs.includes("https://birchreserve.net/agencies"), `${label}: must keep agencies link intact`);
+  assert.ok(hrefs.includes("/editions/rosedale/request"), `${label}: must link local partner requests to /editions/rosedale/request`);
+  for (const href of hrefs) {
+    assert.notEqual(href, "/", `${label}: must not link to relative root /`);
+    assert.ok(
+      href.startsWith("/editions/") ||
+        href.startsWith("#") ||
+        href === "/agencies" ||
+        href === "https://birchreserve.net" ||
+        href === "https://birchreserve.net/agencies" ||
+        href === "https://stretchwell.ca" ||
+        href === "https://www.imprintpilates.com",
+      `${label}: unexpected link "${href}"`,
+    );
   }
 }
 
@@ -476,33 +527,39 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
       assert.match(reqHtml, /name="br_click" value="testClick123456"/);
       assert.match(reqHtml, /name="consent"/);
 
-      // 3) Cookie grants access to reader edition (also test arbitrary parameterized pubSlug)
+      // 3) Cookie grants access to mounted Rosedale 01 edition (v3.1) and parameterized fallback editions
       const rRead = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: { cookie: "br_ed_preview=draft-qa-secret-token" } });
       assert.equal(rRead.status, 200);
       assert.match(rRead.headers.get("x-robots-tag") ?? "", /noindex/i);
       const readHtml = await rRead.text();
-      assertEditionIsolationAndHygiene(readHtml, "GET /editions/rosedale/01");
-      assert.match(readHtml, /src="\/ads\/embed\.js"/);
-      assert.match(readHtml, /data-br-slot="pub-rosedale-01\.p08"/);
-      assert.match(readHtml, /data-br-slot="pub-rosedale-01\.p09"/);
-      assert.match(readHtml, /Paid placement/);
-      assert.match(readHtml, /House brand/);
-      assert.match(readHtml, /\/editions\/rosedale\/request/);
+      assertMountedEditionHygiene(readHtml, "GET /editions/rosedale/01");
+      assert.match(readHtml, /The Birch,\s*<\/span><span class="l2">Rosedale/);
+      assert.match(readHtml, /action="\/editions\/rosedale\/01\/signup"/);
+      assert.match(readHtml, /Get the monthly publication and occasional updates on what is happening in your neighbourhood\./);
+      assert.match(readHtml, /Unsubscribe any time\./);
+      // Unchecked-by-default CASL consent checkbox & zero auth/password inputs
+      assert.match(readHtml, /<input type="checkbox" name="consent" value="true" required>/);
+      assert.doesNotMatch(readHtml, /type="password"/i);
 
-      // Verify every data-br-format token on the reader page is a valid FORMATS key
-      for (const m of readHtml.matchAll(/data-br-format="([^"]+)"/g)) {
-        for (const key of m[1]!.split(",")) {
-          assert.ok(VALID_FORMATS.has(key.trim()), `Unknown FORMATS key on edition page: ${key}`);
-        }
-      }
-
-      // Parameterized slug works cleanly without hardcoding a publication title
+      // Parameterized slug falls back to reusable reader edition wired with /ads/embed.js
       const rOther = await fetch(`${baseUrl}/editions/summerhill-north/02`, { headers: { "x-editions-preview": "draft-qa-secret-token" } });
       assert.equal(rOther.status, 200);
       const otherHtml = await rOther.text();
       assertEditionIsolationAndHygiene(otherHtml, "GET /editions/summerhill-north/02");
       assert.match(otherHtml, /Summerhill North Digital Edition/);
+      assert.match(otherHtml, /src="\/ads\/embed\.js"/);
       assert.match(otherHtml, /data-br-slot="pub-summerhill-north-02\.p08"/);
+      assert.match(otherHtml, /data-br-slot="pub-summerhill-north-02\.p09"/);
+      assert.match(otherHtml, /Paid placement/);
+      assert.match(otherHtml, /House brand/);
+      assert.match(otherHtml, /Get the monthly publication and occasional updates on what is happening in your neighbourhood\./);
+
+      // Verify every data-br-format token on the parameterized reader page is a valid FORMATS key
+      for (const m of otherHtml.matchAll(/data-br-format="([^"]+)"/g)) {
+        for (const key of m[1]!.split(",")) {
+          assert.ok(VALID_FORMATS.has(key.trim()), `Unknown FORMATS key on edition page: ${key}`);
+        }
+      }
 
       // 4) Thanks page has noindex and passes isolation + hygiene
       const rThanks = await fetch(`${baseUrl}/editions/rosedale/01/thanks?kind=request`);
@@ -573,12 +630,18 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
       assert.equal(qStats.get("lp-rosedale-01-sponsor-p11")?.scans, 1);
       assert.equal(qStats.get("lp-rosedale-01-sponsor-p11")?.requests, 1);
 
-      // 6) Reader email signup form POST /editions/:pubSlug/:issue/signup -> 303 to thanks + stores lead
+      // 6) Reader signup form POST /editions/:pubSlug/:issue/signup (urlencoded) -> 303 to thanks + stores in Postgres & leads
       const rSignup = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
         method: "POST",
         redirect: "manual",
         headers: { "content-type": "application/x-www-form-urlencoded", cookie: "br_ed_preview=draft-qa-secret-token" },
-        body: new URLSearchParams({ email: "reader@example.com", qr_code: "lp-rosedale-01-sponsor-p11" }).toString(),
+        body: new URLSearchParams({
+          first_name: "Claire",
+          email: "Reader@Example.com",
+          postal_code: "m4w1a8",
+          consent: "true",
+          qr_code: "lp-rosedale-01-sponsor-p11",
+        }).toString(),
       });
       assert.equal(rSignup.status, 303);
       assert.equal(rSignup.headers.get("location"), "/editions/rosedale/01/thanks?kind=reader");
@@ -586,6 +649,8 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
       assert.equal(readerLeads.length, 1);
       assert.equal(readerLeads[0]!.email, "reader@example.com");
       assert.equal(readerLeads[0]!.meta.qr, "lp-rosedale-01-sponsor-p11");
+      assert.equal(readerLeads[0]!.meta.fsa, "M4W");
+      assert.equal(readerLeads[0]!.meta.postal_code, "M4W 1A8");
     });
   } finally {
     if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
@@ -596,5 +661,350 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
     else process.env.SALES_ALERTS_DISABLED = prevAlerts;
     if (prevFriday === undefined) delete process.env.FRIDAY_PUSH_DISABLED;
     else process.env.FRIDAY_PUSH_DISABLED = prevFriday;
+  }
+});
+
+test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 with preview token, zero banned terms or traversal", async () => {
+  await freshDb();
+
+  const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
+  const walk = (dir: string, rel = ""): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((ent) => {
+      const next = rel ? `${rel}/${ent.name}` : ent.name;
+      return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
+    });
+  const allFiles = walk(bundleDir).sort();
+  assert.equal(allFiles.length, 38, "mounted v3.1 bundle must contain exactly 38 active files");
+  assert.equal(allFiles.includes("robots.txt"), false);
+  assert.equal(allFiles.includes("vercel.json"), false);
+  assert.equal(allFiles.includes("assets/img/trusted-stretchwell-rosedale.jpg"), false);
+  assert.equal(allFiles.includes("assets/img/trusted-imprint-pilates.jpg"), false);
+
+  const htmlPages = [
+    "",
+    "index.html",
+    "one-rosedale.html",
+    "the-split-after-nine.html",
+    "48-hours-north.html",
+    "move-and-recover.html",
+    "the-table.html",
+    "the-exchange-data-nuts.html",
+    "birch-reserve-home.html",
+  ];
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  process.env.EDITIONS_PREVIEW_TOKEN = "rosedale-v31-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+
+  try {
+    await withServer(async (baseUrl) => {
+      // 1) Gate closed -> 404 + noindex on every page, asset, and /live
+      for (const rel of ["", "one-rosedale.html", "birch-reserve-home.html", "styles.css", "site.js", "assets/img/cover.jpg", "assets/fonts/BodH-500.ttf", "live"]) {
+        const url = rel ? `${baseUrl}/editions/rosedale/01/${rel}` : `${baseUrl}/editions/rosedale/01`;
+        const r = await fetch(url);
+        assert.equal(r.status, 404, `unauthenticated ${url} must return 404`);
+        assert.match(r.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.match(r.headers.get("cache-control") ?? "", /no-store/i);
+      }
+
+      // 2) Valid token -> all 8 HTML pages serve 200 and pass strict copy/link hygiene
+      const hdrs = { "x-editions-preview": "rosedale-v31-token" };
+      for (const page of htmlPages) {
+        const url = page ? `${baseUrl}/editions/rosedale/01/${page}` : `${baseUrl}/editions/rosedale/01`;
+        const r = await fetch(url, { headers: hdrs });
+        assert.equal(r.status, 200, `${url} must return 200 with preview token`);
+        assert.match(r.headers.get("content-type") ?? "", /text\/html/i);
+        assert.match(r.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assertMountedEditionHygiene(await r.text(), url);
+      }
+
+      // 3) CSS, JS, images, and fonts all serve cleanly with correct MIME types
+      const rCss = await fetch(`${baseUrl}/editions/rosedale/01/styles.css`, { headers: hdrs });
+      assert.equal(rCss.status, 200);
+      assert.match(rCss.headers.get("content-type") ?? "", /text\/css/i);
+      assert.match(await rCss.text(), /BodH-500\.ttf/);
+
+      const rJs = await fetch(`${baseUrl}/editions/rosedale/01/site.js`, { headers: hdrs });
+      assert.equal(rJs.status, 200);
+      assert.match(rJs.headers.get("content-type") ?? "", /javascript/i);
+      const jsText = await rJs.text();
+      assert.doesNotMatch(jsText, /scale\s*health|scalehealth|\/v1\/ads\/c|—|–/i);
+
+      const rImg = await fetch(`${baseUrl}/editions/rosedale/01/assets/img/cover.jpg`, { headers: hdrs });
+      assert.equal(rImg.status, 200);
+      assert.match(rImg.headers.get("content-type") ?? "", /image\/jpeg/i);
+      assert.ok((await rImg.arrayBuffer()).byteLength > 10_000);
+
+      const rFont = await fetch(`${baseUrl}/editions/rosedale/01/assets/fonts/BodH-500.ttf`, { headers: hdrs });
+      assert.equal(rFont.status, 200);
+      assert.match(rFont.headers.get("content-type") ?? "", /font\/ttf/i);
+      assert.ok((await rFont.arrayBuffer()).byteLength > 10_000);
+
+      // 4) Path traversal rejected even with valid token
+      const rTrav = await fetch(`${baseUrl}/editions/rosedale/01/..%2F..%2Fpackage.json`, { headers: hdrs });
+      assert.equal(rTrav.status, 404);
+    });
+  } finally {
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+  }
+});
+
+test("reusable Postgres-backed reader signup + FSA normalization + CASL consent + zero emails + zero-PII /live endpoint", async () => {
+  await freshDb();
+
+  // Postal normalization unit checks
+  assert.deepEqual(normalizeCanadianPostalCode("m4w1a8"), { postalCode: "M4W 1A8", fsa: "M4W" });
+  assert.deepEqual(normalizeCanadianPostalCode("  M4T-2B3 "), { postalCode: "M4T 2B3", fsa: "M4T" });
+  assert.deepEqual(normalizeCanadianPostalCode("M4W 1A8"), { postalCode: "M4W 1A8", fsa: "M4W" });
+  assert.equal(normalizeCanadianPostalCode(""), null);
+  assert.equal(normalizeCanadianPostalCode("12345"), null);
+  assert.equal(normalizeCanadianPostalCode("M4W"), null);
+  assert.equal(normalizeCanadianPostalCode("D4W 1A8"), null);
+  assert.equal(
+    EDITION_SIGNUP_PURPOSE,
+    "Get the monthly publication and occasional updates on what is happening in your neighbourhood.",
+  );
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  const prevResend = process.env.RESEND_API_KEY;
+  process.env.EDITIONS_PREVIEW_TOKEN = "signup-live-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+  process.env.RESEND_API_KEY = "re_test_must_not_be_called";
+
+  // Verify zero outbound email API calls occur during reader signup
+  const origFetch = globalThis.fetch;
+  const outboundCalls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (!url.startsWith("http://127.0.0.1:")) outboundCalls.push(url);
+    return origFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    await withServer(async (baseUrl) => {
+      const hdrs = {
+        "content-type": "application/json",
+        accept: "application/json",
+        "x-editions-preview": "signup-live-token",
+      };
+
+      // 1) /live starts at real 0 counts (never fabricated)
+      const rLive0 = await fetch(`${baseUrl}/editions/rosedale/01/live`, { headers: { "x-editions-preview": "signup-live-token" } });
+      assert.equal(rLive0.status, 200);
+      assert.match(rLive0.headers.get("x-robots-tag") ?? "", /noindex/i);
+      const live0 = (await rLive0.json()) as { ok: boolean; subscribers: { total: number; issueTotal: number; byFsa: unknown[] } };
+      assert.equal(live0.ok, true);
+      assert.equal(live0.subscribers.total, 0);
+      assert.equal(live0.subscribers.issueTotal, 0);
+      assert.deepEqual(live0.subscribers.byFsa, []);
+
+      // 2) Validation rejections: unchecked CASL consent, bad postal, missing first name
+      const rNoConsent = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "Claire", email: "claire@rosedale.example.com", postal_code: "M4W 1A8", consent: false }),
+      });
+      assert.equal(rNoConsent.status, 400);
+
+      const rBadPostal = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "Claire", email: "claire@rosedale.example.com", postal_code: "90210", consent: true }),
+      });
+      assert.equal(rBadPostal.status, 400);
+
+      const rNoFirst = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "   ", email: "claire@rosedale.example.com", postal_code: "M4W 1A8", consent: true }),
+      });
+      assert.equal(rNoFirst.status, 400);
+
+      // 3) Visit edition with ?qr= to verify QR cookie carries into subsequent signup
+      const rVisit = await fetch(`${baseUrl}/editions/rosedale/01?preview=signup-live-token&qr=lp-rosedale-01-reader-p12`);
+      assert.equal(rVisit.status, 200);
+      const cookies = rVisit.headers.getSetCookie ? rVisit.headers.getSetCookie() : [rVisit.headers.get("set-cookie") ?? ""];
+      const cookieHeader = cookies.map((c) => c.split(";")[0]).filter(Boolean).join("; ");
+      assert.match(cookieHeader, /br_ed_qr=lp-rosedale-01-reader-p12/);
+
+      // 4) Valid signups across M4W & M4T + one QA test signup (must be excluded from /live)
+      const rSub1 = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json", cookie: cookieHeader },
+        body: JSON.stringify({ first_name: "  Claire ", email: "Claire@Rosedale.Example.com", postal_code: "m4w1a8", consent: true }),
+      });
+      assert.equal(rSub1.status, 200);
+      assert.deepEqual(await rSub1.json(), { ok: true, pubSlug: "rosedale", issue: "01", fsa: "M4W" });
+
+      const rSub2 = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "Devon", email: "devon@rosedale.example.com", postal_code: "M4W 2C1", consent: true }),
+      });
+      assert.equal(rSub2.status, 200);
+
+      const rSub3 = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "Sora", email: "sora@summerhill.example.com", postal_code: "m4t-1g2", consent: true }),
+      });
+      assert.equal(rSub3.status, 200);
+
+      const rSubQa = await fetch(`${baseUrl}/editions/rosedale/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "QA Test", email: "qa+probe@example.com", postal_code: "M4W 1A8", consent: true }),
+      });
+      assert.equal(rSubQa.status, 200);
+
+      // Verify Postgres rows persisted accurately with normalized postal + FSA + source_qr from cookie + consent_at
+      const rows = await store.listEditionSubscribers({ pubSlug: "rosedale", includeTest: false });
+      assert.equal(rows.length, 3);
+      const claire = rows.find((r) => r.email === "claire@rosedale.example.com");
+      assert.ok(claire);
+      assert.equal(claire.firstName, "Claire");
+      assert.equal(claire.postalCode, "M4W 1A8");
+      assert.equal(claire.fsa, "M4W");
+      assert.equal(claire.sourceQr, "lp-rosedale-01-reader-p12");
+      assert.ok(claire.consentAt instanceof Date && !Number.isNaN(claire.consentAt.getTime()));
+
+      // Reusable across future editions
+      const rFuture = await fetch(`${baseUrl}/editions/forest-hill/01/signup`, {
+        method: "POST",
+        headers: hdrs,
+        body: JSON.stringify({ first_name: "Maya", email: "maya@foresthill.example.com", postal_code: "M5P 2A1", consent: true }),
+      });
+      assert.equal(rFuture.status, 200);
+      assert.deepEqual(await rFuture.json(), { ok: true, pubSlug: "forest-hill", issue: "01", fsa: "M5P" });
+
+      // 5) /live returns exact real counts (3, excluding QA row) and ZERO PII
+      const rLive1 = await fetch(`${baseUrl}/editions/rosedale/01/live`, { headers: { "x-editions-preview": "signup-live-token" } });
+      assert.equal(rLive1.status, 200);
+      const liveText = await rLive1.text();
+      assert.doesNotMatch(liveText, /claire|devon|sora|example\.com|1A8|2C1|1G2/i, "/live must return zero PII");
+      const live1 = JSON.parse(liveText) as { ok: boolean; subscribers: { total: number; issueTotal: number; byFsa: Array<{ fsa: string; count: number }> } };
+      assert.equal(live1.ok, true);
+      assert.equal(live1.subscribers.total, 3);
+      assert.equal(live1.subscribers.issueTotal, 3);
+      assert.deepEqual(live1.subscribers.byFsa, [
+        { fsa: "M4W", count: 2 },
+        { fsa: "M4T", count: 1 },
+      ]);
+
+      // 6) Zero outbound emails were sent
+      assert.equal(outboundCalls.length, 0, `Reader signup must not send emails; saw outbound calls: ${outboundCalls.join(", ")}`);
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+    if (prevResend === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = prevResend;
+  }
+});
+
+test("birchreserve.net hub home page includes restrained 2027 neighbourhood rollout line with zero broken 404 links or banned terms", () => {
+  const rolloutPath = path.resolve(process.cwd(), "../clinichub-media/src/components/br/neighbourhood-rollout.tsx");
+  const homePath = path.resolve(process.cwd(), "../clinichub-media/src/pages/br/home.tsx");
+  const rolloutSrc = fs.readFileSync(rolloutPath, "utf8");
+  const homeSrc = fs.readFileSync(homePath, "utf8");
+
+  const expectedCopy =
+    "Local wellness inspiration, neighbourhood by neighbourhood. Launching in Rosedale and Summerhill (M4W & M4T) in early 2027, with Moore Park, Forest Hill, North Toronto, and The Beaches next.";
+  assert.ok(rolloutSrc.includes(expectedCopy), "rollout component must contain exact approved 2027 copy");
+  assert.ok(homeSrc.includes("<NeighbourhoodRollout"), "home page must render <NeighbourhoodRollout />");
+
+  // Must not link live homepage visitors to draft-gated /editions/* (would 404 while EDITIONS_PUBLIC_ENABLED is off)
+  assert.doesNotMatch(rolloutSrc, /href=|\/editions\//i, "rollout block must stay plain unlinked text while editions are gated");
+  assert.doesNotMatch(
+    rolloutSrc,
+    /scale\s*health|scalehealth|\bexclusive\b|\balign\b|\bchi\b|clairvoyant|mullet\s*realty|\bgordon\b|\bullman\b|\brandy\b|\bfounder\b|affluent|well-heeled|\$190|\$490|—|–/i,
+    "rollout block must contain zero banned terms, hype, pricing, or em/en dashes",
+  );
+});
+
+test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/noindex when off, 302 to /editions/rosedale/01 preserving preview + qr params", async () => {
+  await freshDb();
+
+  // Neither alias is ever in the public sitemap
+  assert.equal(
+    PUBLIC_SITEMAP_PATHS.some((p) => p.includes("/thebirch")),
+    false,
+    "PUBLIC_SITEMAP_PATHS must not include /thebirch aliases",
+  );
+
+  // Verify vercel-build routes /thebirch(?:/.*)? to the API function so it stays gated
+  const vercelBuildSrc = fs.readFileSync(path.resolve(process.cwd(), "../../scripts/vercel-build.mjs"), "utf8");
+  assert.match(vercelBuildSrc, /"\/thebirch\(\?:\/\.\*\)\?"/, "scripts/vercel-build.mjs must route /thebirch/* to API function");
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  process.env.EDITIONS_PREVIEW_TOKEN = "alias-gate-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+
+  try {
+    await withServer(async (baseUrl) => {
+      // 1) Gate closed -> 404 + noindex + no-store for unauthenticated & wrong-token requests
+      for (const p of ["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"]) {
+        const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
+        assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.match(rUnauth.headers.get("cache-control") ?? "", /no-store/i);
+
+        const rBad = await fetch(`${baseUrl}${p}?preview=wrong-token`, { redirect: "manual" });
+        assert.equal(rBad.status, 404, `wrong-token ${p} must return 404`);
+        assert.match(rBad.headers.get("x-robots-tag") ?? "", /noindex/i);
+      }
+
+      // 2) Valid ?preview= + ?qr= + UTMs -> 302 to /editions/rosedale/01 preserving query params + setting cookies
+      for (const p of ["/thebirch", "/thebirch/rosedale"]) {
+        const rQuery = await fetch(
+          `${baseUrl}${p}?preview=alias-gate-token&qr=lp-rosedale-01-cover&utm_source=print`,
+          { redirect: "manual" },
+        );
+        assert.equal(rQuery.status, 302, `${p} with valid ?preview= must redirect 302`);
+        assert.match(rQuery.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.match(rQuery.headers.get("cache-control") ?? "", /no-store/i);
+        assert.equal(
+          rQuery.headers.get("location"),
+          "/editions/rosedale/01?preview=alias-gate-token&qr=lp-rosedale-01-cover&utm_source=print",
+        );
+        const setCookies = rQuery.headers.getSetCookie ? rQuery.headers.getSetCookie() : [rQuery.headers.get("set-cookie") ?? ""];
+        assert.ok(setCookies.some((c) => c.includes("br_ed_preview=alias-gate-token") && c.includes("Path=/")));
+        assert.ok(setCookies.some((c) => c.includes("br_ed_qr=lp-rosedale-01-cover")));
+      }
+
+      // 3) Valid br_ed_preview cookie + ?qr= -> 302 preserving ?qr= cleanly (without leaking token into URL)
+      for (const p of ["/thebirch", "/thebirch/rosedale"]) {
+        const rCookie = await fetch(`${baseUrl}${p}?qr=lp-rosedale-01-p04`, {
+          redirect: "manual",
+          headers: { cookie: "br_ed_preview=alias-gate-token" },
+        });
+        assert.equal(rCookie.status, 302, `${p} with valid cookie must redirect 302`);
+        assert.match(rCookie.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.equal(rCookie.headers.get("location"), "/editions/rosedale/01?qr=lp-rosedale-01-p04");
+      }
+
+      // 4) Following the redirect with cookie lands cleanly on canonical /editions/rosedale/01 (200)
+      const rFollow = await fetch(`${baseUrl}/thebirch/rosedale`, {
+        headers: { cookie: "br_ed_preview=alias-gate-token" },
+      });
+      assert.equal(rFollow.status, 200);
+      assert.match(rFollow.url, /\/editions\/rosedale\/01$/);
+      assert.match(rFollow.headers.get("x-robots-tag") ?? "", /noindex/i);
+      assert.match(await rFollow.text(), /The Birch,\s*<\/span><span class="l2">Rosedale/);
+    });
+  } finally {
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
   }
 });

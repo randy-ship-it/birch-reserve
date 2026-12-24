@@ -23,6 +23,7 @@ import { GtmSetup } from "@/components/br/gtm-setup";
 import { PerformanceOnly } from "@/components/br/performance-only";
 import { GtmBotTeaser } from "@/components/br/gtm-bot-teaser";
 import { TrustedAgencyPartners } from "@/components/br/trusted-agency-partners";
+import { NeighbourhoodRollout } from "@/components/br/neighbourhood-rollout";
 import { StreetTeamProgram } from "@/components/br/street-team";
 import { PartnersTeaser } from "@/components/br/partners";
 import { KitCta, intakeHref } from "@/components/br/kit-cta";
@@ -210,6 +211,9 @@ export default function BrHome() {
 
       {/* 5. Trusted Agency Partners (Randy Nov 24 2026 t8289u; rate-card model, same as /agencies). */}
       <TrustedAgencyPartners />
+
+      {/* 5b. Restrained 2027 neighbourhood rollout line (plain unlinked text while editions stay draft-gated). */}
+      <NeighbourhoodRollout />
 
       {/* 2c. Categories + Questions brands ask moved up: strip under the hero, compact questions by the kit CTA (Nov 21). */}
 
