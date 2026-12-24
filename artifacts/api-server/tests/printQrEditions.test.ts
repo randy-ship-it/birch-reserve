@@ -81,8 +81,11 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
   assert.doesNotMatch(html, /scale\s*health|scalehealth/i, `${label}: must contain zero Scale Health mentions`);
 
-  // Zero em/en dashes or draft Page Notes UI across mounted edition copy
+  // Zero em/en dashes, draft Page Notes UI, house-ad labels, or stale preview-edition / not-for-distribution copy
   assert.doesNotMatch(html, /—|–|&mdash;|&ndash;|page notes|pn-btn|page-notes/i, `${label}: must contain zero em/en dashes or Page Notes UI`);
+  assert.doesNotMatch(html, /house[\s_-]*ad|house partner/i, `${label}: must contain zero "house ad" or "house partner"`);
+  assert.doesNotMatch(html, /not for distribution|preview edition/i, `${label}: must contain zero "not for distribution" or "preview edition"`);
+  assert.doesNotMatch(visible, /quiet\s*intel|hi there/i, `${label}: must contain zero "Quiet Intel" or "Hi there"`);
 
   assert.doesNotMatch(visible, /\bexclusive\b/i, `${label}: must contain zero "exclusive"`);
   assert.doesNotMatch(visible, /\balign\b/i, `${label}: must contain zero "Align"`);
@@ -92,10 +95,18 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   assert.doesNotMatch(visible, /\bgordon\b|\bullman\b|\brandy\b|\bfounder\b/i, `${label}: must contain zero banned personal names/titles`);
   assert.match(visible, /Published by BirchReserve\.Net/, `${label}: must credit Published by BirchReserve.Net`);
   assert.ok(
+    html.includes('<meta name="description" content="The Birch, Rosedale. Local Wellness Inspiration. Issue 01, February 2027. Digital edition.">'),
+    `${label}: meta description must end with Digital edition.`,
+  );
+  assert.ok(
+    html.includes('<span class="draft">Issue 01 · Digital edition</span>'),
+    `${label}: footer pill must read Issue 01 · Digital edition`,
+  );
+  assert.ok(
     html.includes(
-      'Business, partner, and media inquiries: connect with Birch Reserve at <a class="pl" href="https://birchreserve.net">birchreserve.net</a>. Agencies and multi-neighbourhood campaigns can inquire at <a class="pl" href="https://birchreserve.net/agencies">birchreserve.net/agencies</a>.',
+      '<div class="finq" aria-label="Work With Us"><div class="finq-copy"><div class="k"><span class="dot em"></span>Work With Us</div><p class="finq-line">Business, partner, and media inquiries are welcome by request through Birch Reserve.</p></div><div class="finq-actions"><a class="finq-cta" href="https://birchreserve.net">Inquire at birchreserve.net <span class="ar" aria-hidden="true">&rarr;</span></a><div class="finq-links"><a class="finq-sub" href="https://birchreserve.net/agencies">Agencies: birchreserve.net/agencies</a><a class="finq-muted" href="/editions/rosedale/request">Local partner request</a></div></div></div>',
     ),
-    `${label}: must include exact footer business/partner/media + agencies inquiry invitation`,
+    `${label}: must include styled .finq Work With Us footer band`,
   );
 
   // Allowed links: /editions/*, #anchors, colophon Birch Reserve / agencies links, and explicit editorial local studio URLs (never /buy)
@@ -725,13 +736,28 @@ test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 w
       assert.match(rCss.headers.get("content-type") ?? "", /text\/css/i);
       const cssText = await rCss.text();
       assert.match(cssText, /BodH-500\.ttf/);
+      assert.match(cssText, /\.finq\{/);
       assert.doesNotMatch(cssText, /\.pn-btn|\.pn\b|page notes/i, "styles.css must not contain Page Notes styles");
+      assert.doesNotMatch(cssText, /house[\s_-]*ad|house partner|not for distribution/i, "styles.css must not contain house ad or not-for-distribution text");
 
       const rJs = await fetch(`${baseUrl}/editions/rosedale/01/site.js`, { headers: hdrs });
       assert.equal(rJs.status, 200);
       assert.match(rJs.headers.get("content-type") ?? "", /javascript/i);
       const jsText = await rJs.text();
-      assert.doesNotMatch(jsText, /scale\s*health|scalehealth|\/v1\/ads\/c|—|–|page notes|pn-btn|birch-notes|page-notes/i);
+      assert.doesNotMatch(jsText, /scale\s*health|scalehealth|\/v1\/ads\/c|—|–|page notes|pn-btn|birch-notes|page-notes|house[\s_-]*ad|house partner|not for distribution/i);
+
+      // Verify owned-brand disclosure ("Our brand" + aria-label="Calm Joints, our brand") on all 4 Calm Joints placements
+      for (const [page, expectedLabel] of [
+        ["index.html", '<div class="adlabel"><span class="dot em"></span>Our brand</div>'],
+        ["48-hours-north.html", '<div class="adlabel"><span class="dot bl"></span>Our brand</div>'],
+        ["move-and-recover.html", '<div class="adlabel">Our brand</div>'],
+        ["birch-reserve-home.html", '<div class="adlabel"><span class="dot em"></span>Our brand · Page 09</div>'],
+      ] as const) {
+        const r = await fetch(`${baseUrl}/editions/rosedale/01/${page}`, { headers: hdrs });
+        const body = await r.text();
+        assert.ok(body.includes('aria-label="Calm Joints, our brand"'), `${page}: must use owned-brand aria-label`);
+        assert.ok(body.includes(expectedLabel), `${page}: must use owned-brand disclosure label`);
+      }
 
       // Verify balanced 4x2 explore grid on index.html (8 .xc cards, zero .xc.wide, no duplicate Directory heading)
       const rCover = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
