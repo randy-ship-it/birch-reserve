@@ -81,8 +81,8 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
   assert.doesNotMatch(html, /scale\s*health|scalehealth/i, `${label}: must contain zero Scale Health mentions`);
 
-  // Zero em/en dashes across mounted edition copy
-  assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, `${label}: must contain zero em/en dashes`);
+  // Zero em/en dashes or draft Page Notes UI across mounted edition copy
+  assert.doesNotMatch(html, /—|–|&mdash;|&ndash;|page notes|pn-btn|page-notes/i, `${label}: must contain zero em/en dashes or Page Notes UI`);
 
   assert.doesNotMatch(visible, /\bexclusive\b/i, `${label}: must contain zero "exclusive"`);
   assert.doesNotMatch(visible, /\balign\b/i, `${label}: must contain zero "Align"`);
@@ -723,13 +723,25 @@ test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 w
       const rCss = await fetch(`${baseUrl}/editions/rosedale/01/styles.css`, { headers: hdrs });
       assert.equal(rCss.status, 200);
       assert.match(rCss.headers.get("content-type") ?? "", /text\/css/i);
-      assert.match(await rCss.text(), /BodH-500\.ttf/);
+      const cssText = await rCss.text();
+      assert.match(cssText, /BodH-500\.ttf/);
+      assert.doesNotMatch(cssText, /\.pn-btn|\.pn\b|page notes/i, "styles.css must not contain Page Notes styles");
 
       const rJs = await fetch(`${baseUrl}/editions/rosedale/01/site.js`, { headers: hdrs });
       assert.equal(rJs.status, 200);
       assert.match(rJs.headers.get("content-type") ?? "", /javascript/i);
       const jsText = await rJs.text();
-      assert.doesNotMatch(jsText, /scale\s*health|scalehealth|\/v1\/ads\/c|—|–/i);
+      assert.doesNotMatch(jsText, /scale\s*health|scalehealth|\/v1\/ads\/c|—|–|page notes|pn-btn|birch-notes|page-notes/i);
+
+      // Verify balanced 4x2 explore grid on index.html (8 .xc cards, zero .xc.wide, no duplicate Directory heading)
+      const rCover = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
+      const coverHtml = await rCover.text();
+      assert.equal((coverHtml.match(/class="xc\b/g) ?? []).length, 8, "index.html must render 8 explore cards");
+      assert.doesNotMatch(coverHtml, /class="xc\s+wide"/, "card #8 must not have wide class so desktop grid is 4x2");
+      assert.equal((coverHtml.match(/<h3>Directory<\/h3>/g) ?? []).length, 1, "index.html must not duplicate Directory card");
+      assert.match(coverHtml, /<span class="cat ink">Birch Key<\/span>/);
+      assert.match(coverHtml, /<div class="col">Reader Club &amp; Back Cover<\/div><h3>The Birch Key<\/h3>/);
+      assert.match(coverHtml, /<span>Open The Birch Key<\/span>/);
 
       const rImg = await fetch(`${baseUrl}/editions/rosedale/01/assets/img/cover.jpg`, { headers: hdrs });
       assert.equal(rImg.status, 200);

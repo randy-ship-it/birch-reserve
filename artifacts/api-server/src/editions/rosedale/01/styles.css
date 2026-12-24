@@ -268,27 +268,12 @@ figcaption,.cap{font:450 12px/1.5 Int,system-ui,sans-serif;color:var(--ag);displ
 .pager a{padding:28px 0;display:flex;flex-direction:column;gap:6px}
 .pager a+a{text-align:right;border-left:1px solid var(--si);padding-left:24px}
 .pager .m{font-size:clamp(24px,2.6vw,36px);line-height:1.05}
-footer.site{border-top:1px solid var(--si);padding:36px 0 44px}
+footer.site{border-top:1px solid var(--si);padding:40px 0 56px}
 .foot{display:grid;grid-template-columns:1.2fr 2fr;gap:40px}
 .foot .bn{font-family:Bod,serif;font-size:30px;letter-spacing:-.02em}
 .foot .cols{columns:2;column-gap:32px}
 footer.site .c{font-size:12px;line-height:1.6}
 .draft{display:inline-block;font:650 10px/1 Int,sans-serif;letter-spacing:.16em;text-transform:uppercase;border:1px solid var(--si);color:var(--ag);padding:6px 8px;margin-top:12px}
-
-/* page notes */
-.pn-btn{position:fixed;right:18px;bottom:18px;z-index:80;background:var(--ink);color:var(--paper);font:650 11px/1 Int,sans-serif;letter-spacing:.15em;text-transform:uppercase;padding:11px 14px;border-radius:999px;display:flex;align-items:center;gap:9px;box-shadow:0 6px 24px rgba(15,23,42,.18)}
-.pn-btn .cnt{background:var(--em);color:var(--ink);border-radius:999px;min-width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;padding:0 5px;letter-spacing:0}
-.pn{position:fixed;top:0;right:0;bottom:0;width:min(380px,100vw);z-index:90;background:var(--paper);border-left:1px solid var(--si);transform:translateX(102%);visibility:hidden;transition:transform .28s ease,visibility 0s linear .28s;display:flex;flex-direction:column;box-shadow:-12px 0 40px rgba(15,23,42,.08)}
-.pn.open{transform:none;visibility:visible;transition:transform .28s ease}
-.pn header{display:flex;justify-content:space-between;align-items:center;padding:20px 22px;border-bottom:1px solid var(--si)}
-.pn h2{font-family:Bod,serif;font-weight:500;font-size:28px}
-.pn .x{font-size:24px;line-height:1;padding:4px 6px}
-.pn .body{padding:18px 22px;display:flex;flex-direction:column;gap:12px;flex:1;overflow:auto}
-.pn textarea{width:100%;min-height:220px;resize:vertical;border:1px solid var(--si);background:var(--white);padding:14px;font:400 16px/1.5 News,serif;color:var(--ink)}
-.pn .row{display:flex;gap:10px;flex-wrap:wrap}
-.pn .act{font:650 11px/1 Int,sans-serif;letter-spacing:.14em;text-transform:uppercase;border:1px solid var(--ink);padding:11px 14px}
-.pn .act.pri{background:var(--ink);color:var(--paper)}
-.pn .saved{font:450 12px Int,sans-serif;color:var(--ag);min-height:16px}
 
 /* responsive */
 @media (max-width:1080px){
@@ -347,9 +332,8 @@ footer.site .c{font-size:12px;line-height:1.6}
  .ad2{flex-direction:column;gap:8px}
  .phero .ph{height:300px}
  .mini,.open4,.next2{grid-template-columns:1fr}
- .pn-btn{right:12px;bottom:12px}
 }
-@media print{.pn,.pn-btn,.top{display:none}}
+@media print{.top{display:none}}
 
 /* fixes */
 .ci-feature{grid-column:1/-1;flex-direction:row;align-items:center;gap:28px;padding-left:0!important;border-left:0!important}
@@ -609,8 +593,6 @@ footer.site .c{font-size:12px;line-height:1.6}
  .crumb .sub{display:none}
 }
 @media (max-width:600px){
- body{padding-bottom:64px}
- .pn-btn{right:12px;bottom:12px;padding:8px 12px;font-size:10px;letter-spacing:.13em}
  .explore{grid-template-columns:1fr}
  .xc.wide{grid-column:auto;flex-direction:column}
  .xc.wide figure{flex:auto}
@@ -651,12 +633,8 @@ footer.site .c{font-size:12px;line-height:1.6}
 /* fitness: keep Move in the left column, Recover in the right */
 @media (min-width:901px){.fitgrid{grid-auto-flow:column;grid-template-rows:repeat(3,auto)}}
 
-/* mobile cover: keep the cover-story kicker clear of the Page Notes pill */
+/* mobile cover framing */
 @media (max-width:600px){.cover-photo{aspect-ratio:1/1}}
-
-/* mobile: dock Page Notes in the top bar so it never covers content */
-@media (max-width:600px){.pn-btn{top:calc((var(--navh) - 30px)/2);bottom:auto;right:62px;padding:8px 11px;font-size:10px;box-shadow:none}.pn-btn .cnt{min-width:16px;height:16px}}
-@media (max-width:600px){.pn-btn span:first-child{font-size:0}.pn-btn span:first-child:after{content:'Notes';font-size:10px;letter-spacing:.14em}.pn-btn{right:58px;gap:6px}}
 @media (max-width:380px){.brand .bn{font-size:19px}}
 
 /* ===== v3 additions: Jon-ready ===== */
