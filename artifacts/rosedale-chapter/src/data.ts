@@ -1,5 +1,7 @@
 export type SectionId =
   | 'edition'
+  | 'afternine'
+  | 'datanuts'
   | 'safety'
   | 'fitness'
   | 'recovery'
@@ -10,18 +12,67 @@ export type SectionId =
   | 'trusted'
   | 'club'
 
-export const sections: { id: SectionId; label: string; folio: string }[] = [
-  { id: 'edition', label: 'Edition', folio: '01' },
-  { id: 'safety', label: 'Safety', folio: '02' },
-  { id: 'fitness', label: 'Fitness', folio: '03' },
-  { id: 'recovery', label: 'Recovery', folio: '04' },
-  { id: 'door', label: 'At Your Door', folio: '05' },
-  { id: 'exchange', label: 'Buy / Sell', folio: '06' },
-  { id: 'reserve', label: 'Off-Market', folio: '07' },
-  { id: 'escapes', label: 'Escapes', folio: '08' },
-  { id: 'trusted', label: 'Trusted', folio: '09' },
-  { id: 'club', label: 'The Club', folio: '10' },
+export const sections: { id: SectionId; label: string; nav: string; folio: string }[] = [
+  { id: 'edition', label: 'Edition', nav: 'Edition', folio: '01' },
+  { id: 'afternine', label: 'After Nine', nav: 'After Nine', folio: '02' },
+  { id: 'datanuts', label: 'Data Nuts', nav: 'Data Nuts', folio: '03' },
+  { id: 'safety', label: 'Safety', nav: 'Safety', folio: '04' },
+  { id: 'fitness', label: 'Fitness', nav: 'Fitness', folio: '05' },
+  { id: 'recovery', label: 'Recovery', nav: 'Recovery', folio: '06' },
+  { id: 'door', label: 'At Your Door', nav: 'Door', folio: '07' },
+  { id: 'exchange', label: 'Buy / Sell', nav: 'Buy/Sell', folio: '08' },
+  { id: 'reserve', label: 'Off-Market', nav: 'Reserve', folio: '09' },
+  { id: 'escapes', label: 'Escapes', nav: 'Escapes', folio: '10' },
+  { id: 'trusted', label: 'Trusted', nav: 'Trusted', folio: '11' },
+  { id: 'club', label: 'The Club', nav: 'Club', folio: '12' },
 ]
+
+export const themes2027 = [
+  { month: 'Feb', title: 'Alpine & Escape' },
+  { month: 'Mar', title: 'The Quiet Escape (feat. After Nine)' },
+  { month: 'Apr', title: 'Reset & Longevity (feat. Data Nuts)' },
+  { month: 'May', title: 'Patio & Garden' },
+  { month: 'Jun', title: 'Summer Houses' },
+  { month: 'Jul', title: 'On the Water' },
+  { month: 'Aug', title: 'Slow Mornings' },
+  { month: 'Sep', title: 'Back to Form' },
+  { month: 'Oct', title: 'The Table' },
+  { month: 'Nov', title: 'Warm Interiors' },
+  { month: 'Dec', title: 'The Gift & Host Edit' },
+  { month: 'Jan', title: 'Blank Slate' },
+] as const
+
+export const postalPrefixes = ['M4W', 'M4T', 'M4V', 'M4R', 'M5R', 'M4G', 'M4E'] as const
+
+export const afterNineQuestions = [
+  {
+    id: 'q1',
+    prompt: 'After nine, which invitation is harder to refuse?',
+    a: 'A second glass at the kitchen table',
+    b: 'A walk that ends under one good lamp',
+  },
+  {
+    id: 'q2',
+    prompt: 'The better late table?',
+    a: 'Two people, and no speeches',
+    b: 'The whole block, and a playlist with opinions',
+  },
+  {
+    id: 'q3',
+    prompt: 'What should stay off the record?',
+    a: 'Who arrived last',
+    b: 'Who left first',
+  },
+] as const
+
+export const longevityMarks = [
+  { id: 'sleep', label: 'Sleep', note: 'Template band', tone: 'emerald' as const, arc: 72 },
+  { id: 'hrv', label: 'HRV', note: 'Template band', tone: 'shark' as const, arc: 58 },
+  { id: 'vo2', label: 'VO2 Max', note: 'Template band', tone: 'emerald' as const, arc: 64 },
+  { id: 'contrast', label: 'Sauna / Cold Plunge', note: 'Session template', tone: 'shark' as const, arc: 46 },
+] as const
+
+export const labChecklist = ['ApoB', 'hs-CRP', 'Fasting Insulin', 'Ferritin', 'Vitamin D'] as const
 
 export const chapters = [
   { name: 'Rosedale', status: 'Active Pilot', order: '01' },
@@ -45,103 +96,14 @@ export const expansionOrder = [
 ] as const
 
 export const readerStrip = [
+  { id: 'afternine' as const, name: 'After Nine', cap: '18+ preview', left: 'Survey demo' },
+  { id: 'datanuts' as const, name: 'Data Nuts', cap: 'Longevity', left: 'Template only' },
   { id: 'fitness' as const, name: 'Fitness', cap: '3 Fitness', left: '1 open' },
   { id: 'recovery' as const, name: 'Recovery', cap: '3 Recovery', left: '1 open' },
   { id: 'exchange' as const, name: 'Buy / Sell', cap: '6 Buy/Sell', left: 'Member desk' },
   { id: 'reserve' as const, name: 'Off-Market', cap: '4 Off-Market', left: 'Request only' },
   { id: 'escapes' as const, name: 'Escapes', cap: '2 Escapes', left: '48 hours' },
-  { id: 'door' as const, name: 'At Your Door', cap: '3 At Your Door', left: 'In home' },
-  { id: 'trusted' as const, name: 'Trusted', cap: '8 Trusted', left: 'Unbribable' },
-  { id: 'safety' as const, name: 'Safety', cap: 'Watch', left: 'Live demo' },
-]
-
-export type PinCategory =
-  | 'Safety Walks'
-  | 'Suspicious Activity'
-  | 'Lighting / Path'
-  | 'Traffic / Construction'
-  | 'Coyote / Wildlife'
-
-export type SafetyPin = {
-  id: string
-  category: PinCategory
-  intersection: string
-  note: string
-  time: string
-  x: number
-  y: number
-  tag: 'Demo Data' | 'Sample Preview'
-}
-
-export const seedPins: SafetyPin[] = [
-  {
-    id: 'p1',
-    category: 'Lighting / Path',
-    intersection: 'Glen Rd and South Dr',
-    note: 'Path lamp reported dim after dusk. Format sample only.',
-    time: 'Sample · 18:40',
-    x: 348,
-    y: 372,
-    tag: 'Demo Data',
-  },
-  {
-    id: 'p2',
-    category: 'Coyote / Wildlife',
-    intersection: 'Park Dr Reservation edge',
-    note: 'Wildlife sighting logged at ravine lip. No exact address.',
-    time: 'Sample · 06:15',
-    x: 468,
-    y: 248,
-    tag: 'Demo Data',
-  },
-  {
-    id: 'p3',
-    category: 'Traffic / Construction',
-    intersection: 'Mt Pleasant Rd and Roxborough',
-    note: 'Lane narrowing for utility work. Sample pin.',
-    time: 'Sample · 09:05',
-    x: 392,
-    y: 318,
-    tag: 'Demo Data',
-  },
-  {
-    id: 'p4',
-    category: 'Suspicious Activity',
-    intersection: 'Summerhill Ave and Yonge',
-    note: 'Unattended parcel pattern noted for block review. Sample.',
-    time: 'Sample · 21:10',
-    x: 148,
-    y: 286,
-    tag: 'Demo Data',
-  },
-  {
-    id: 'p5',
-    category: 'Safety Walks',
-    intersection: 'Summerhill Station to Highland Ave',
-    note: 'Completed demo walk corridor. Fuzzy zone only.',
-    time: 'Sample · 19:22',
-    x: 210,
-    y: 220,
-    tag: 'Demo Data',
-  },
-]
-
-export const intersections = [
-  'Yonge St and Summerhill Ave',
-  'Summerhill Ave and Glen Rd',
-  'Mt Pleasant Rd and Roxborough St',
-  'Glen Rd and South Dr',
-  'Park Rd and Highland Ave',
-  'St Clair Ave E and Avoca Ave',
-  'Bloor St E and Sherbourne St',
-  'Bayview Ave and Rosedale Valley Rd',
-]
-
-export const leaderboard = [
-  { name: 'Block circle 04', badge: 'Ravine Lead', points: 86, tag: 'Demo Data' },
-  { name: 'Household desk', badge: 'Block Steward', points: 64, tag: 'Demo Data' },
-  { name: 'Path desk', badge: 'Pathfinder', points: 41, tag: 'Demo Data' },
-  { name: 'You, this preview', badge: 'Observer', points: 12, tag: 'Demo Data' },
+  { id: 'safety' as const, name: 'See You Home', cap: 'Phase 2', left: 'Coming soon' },
 ]
 
 export const fitnessSlots = [
@@ -162,7 +124,7 @@ export const fitnessSlots = [
     scene: 'studio' as const,
   },
   {
-    slot: '3/3 Open for Founding Partner',
+    slot: '3/3 Open slot',
     title: 'The third chair is open',
     dek: 'One fitness place remains in Issue No. 01. Placement follows editorial review. Payment does not buy the slot.',
     specs: ['Open slot', 'Request via birchreserve.net', 'Limited'],
@@ -291,13 +253,13 @@ export const reserveBriefs = [
   },
   {
     kind: 'Off-Market Residential Brief',
-    title: 'South Rosedale house, private circulation',
+    title: 'Rosedale house, private circulation',
     dek: 'A residential brief shown as format. No photograph of a real door. No closed-deal claim.',
     tag: 'Sample Brief · Illustrative Format',
   },
   {
     kind: 'Off-Market Residential Brief',
-    title: 'North Rosedale garden lot',
+    title: 'Rosedale garden lot',
     dek: 'Fourth and final reserve card for Issue No. 01. Inquiry opens the request-only drawer.',
     tag: 'Sample Brief · Illustrative Format',
   },
@@ -359,8 +321,6 @@ export const polls = [
     baseline: {
       men: [62, 38],
       women: [54, 46],
-      north: [71, 29],
-      south: [48, 52],
     },
   },
   {
@@ -371,8 +331,6 @@ export const polls = [
     baseline: {
       men: [44, 56],
       women: [51, 49],
-      north: [40, 60],
-      south: [58, 42],
     },
   },
   {
@@ -383,8 +341,6 @@ export const polls = [
     baseline: {
       men: [77, 23],
       women: [81, 19],
-      north: [74, 26],
-      south: [83, 17],
     },
   },
   {
@@ -395,8 +351,6 @@ export const polls = [
     baseline: {
       men: [49, 51],
       women: [66, 34],
-      north: [58, 42],
-      south: [61, 39],
     },
   },
 ]
@@ -407,11 +361,11 @@ export const overheard = [
     tag: 'Sample Format',
   },
   {
-    item: 'Someone on the South Drive loop still waves at the streetcar as if it might wave back.',
+    item: 'Someone on the ravine loop still waves at the streetcar as if it might wave back.',
     tag: 'Sample Format',
   },
   {
-    item: 'A household on the north side has declared the recycling bin a design object. The block is divided.',
+    item: 'A household on the chapter has declared the recycling bin a design object. The block is divided.',
     tag: 'Sample Format',
   },
 ]

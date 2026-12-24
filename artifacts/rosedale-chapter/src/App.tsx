@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { masthead } from './config'
 import { sections, type SectionId } from './data'
 import { Drawer } from './components/ui'
+import { AfterNine } from './pages/AfterNine'
 import { Club } from './pages/Club'
+import { DataNuts } from './pages/DataNuts'
 import { Edition } from './pages/Edition'
 import { Door, Escapes, Exchange, Fitness, Recovery, Reserve, Trusted } from './pages/Rooms'
 import { Safety } from './pages/Safety'
@@ -20,7 +22,6 @@ export default function App() {
   const [sponsor, setSponsor] = useState(false)
   const [nda, setNda] = useState(false)
   const [member, setMember] = useState(false)
-  const [points, setPoints] = useState(12)
 
   useEffect(() => {
     const onHash = () => setSection(readHash())
@@ -35,57 +36,57 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const current = sections.find((item) => item.id === section)
+
   return (
     <div className="min-h-screen bg-paper text-ink">
-      <header className="sticky top-0 z-40 border-b border-hairline bg-paper/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <button onClick={() => go('edition')} className="text-left">
-            <p className="display text-[28px] leading-none tracking-[0.08em]">{masthead.mark}</p>
-            <p className="kicker mt-1">
-              {masthead.chapter} · {masthead.issue}
-            </p>
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-ink text-paper">
+        <div className="mx-auto flex max-w-[1440px] items-center gap-5 px-4 py-3 sm:px-6">
+          <button onClick={() => go('edition')} className="shrink-0 text-left">
+            <p className="display text-[30px] leading-none tracking-[0.12em] text-paper">{masthead.mark}</p>
+            <p className="mt-1.5 text-[10px] tracking-[0.08em] text-silver">{masthead.tagline}</p>
+            <p className="mt-0.5 text-[10px] tracking-[0.08em] text-paper/80">{masthead.chapter}</p>
+            <p className="mt-0.5 hidden text-[10px] tracking-[0.06em] text-silver sm:block">{masthead.issue}</p>
           </button>
-          <div className="hidden items-center gap-3 lg:flex">
-            <span className="live-dot" aria-hidden="true" />
-            <span className="kicker">Rosedale pilot</span>
-            {member ? <span className="kicker text-emerald">Member preview</span> : null}
-            <button
-              onClick={() => setSponsor(true)}
-              className="border border-hairline px-3 py-2 text-[11px] tracking-[0.14em] uppercase"
-            >
-              Sponsor door
-            </button>
-          </div>
+          <nav
+            aria-label="Chapter sections"
+            className="ml-auto hidden min-w-0 flex-nowrap items-center justify-end gap-0 min-[1280px]:flex"
+          >
+            {sections.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => go(item.id)}
+                className={`shrink-0 whitespace-nowrap px-1.5 py-2 text-[10px] tracking-[0.08em] uppercase ${
+                  section === item.id ? 'text-emerald' : 'text-silver hover:text-paper'
+                }`}
+              >
+                {item.nav}
+              </button>
+            ))}
+          </nav>
           <button
-            className="border border-hairline px-3 py-2 text-[11px] tracking-[0.14em] uppercase lg:hidden"
+            className="ml-auto border border-white/20 px-3 py-2 text-[11px] tracking-[0.14em] uppercase text-paper min-[1280px]:hidden"
             onClick={() => setMenu(true)}
           >
             Menu
           </button>
         </div>
-        <div className="border-t border-hairline px-4 py-2 lg:hidden">
-          <p className="kicker">
-            {sections.find((item) => item.id === section)?.folio} · {sections.find((item) => item.id === section)?.label}
+        <div className="border-t border-white/10 px-4 py-2 min-[1280px]:hidden">
+          <p className="text-[10px] tracking-[0.12em] uppercase text-silver">
+            {current?.folio} · {current?.label}
           </p>
+          <p className="mt-1 text-[10px] tracking-[0.04em] text-silver sm:hidden">{masthead.issue}</p>
         </div>
-        <nav className="mx-auto hidden max-w-[1440px] flex-wrap gap-1 px-4 pb-3 sm:px-6 lg:flex">
-          {sections.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => go(item.id)}
-              className={`shrink-0 px-3 py-2 text-[11px] tracking-[0.14em] uppercase ${
-                section === item.id ? 'bg-ink text-paper' : 'text-agate'
-              }`}
-            >
-              {item.folio} {item.label}
-            </button>
-          ))}
-        </nav>
+        <div className="h-[2px] bg-emerald" />
       </header>
 
-      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-12">
-        {section === 'edition' ? <Edition onGo={go} onSponsor={() => setSponsor(true)} /> : null}
-        {section === 'safety' ? <Safety points={points} onPoints={setPoints} /> : null}
+      <main className="mx-auto max-w-[1440px] px-4 py-8 sm:px-6 sm:py-10">
+        {section === 'edition' ? (
+          <Edition onGo={go} onSponsor={() => setSponsor(true)} member={member} onMember={setMember} />
+        ) : null}
+        {section === 'afternine' ? <AfterNine /> : null}
+        {section === 'datanuts' ? <DataNuts onGo={go} /> : null}
+        {section === 'safety' ? <Safety /> : null}
         {section === 'fitness' ? <Fitness onSponsor={() => setSponsor(true)} /> : null}
         {section === 'recovery' ? <Recovery /> : null}
         {section === 'door' ? <Door /> : null}
@@ -98,24 +99,29 @@ export default function App() {
         ) : null}
       </main>
 
-      <footer className="border-t border-hairline">
+      <footer className="border-t border-hairline bg-ink text-paper">
         <div className="mx-auto grid max-w-[1440px] gap-6 px-4 py-10 sm:px-6 md:grid-cols-3">
           <div>
-            <p className="display text-3xl">{masthead.mark}</p>
-            <p className="mt-2 text-sm text-agate">{masthead.editors}</p>
+            <p className="display text-3xl text-paper">{masthead.mark}</p>
+            <p className="mt-2 text-sm text-silver">{masthead.tagline}</p>
+            <p className="mt-1 text-sm text-silver">{masthead.editors}</p>
           </div>
-          <p className="text-sm leading-6 text-agate">{masthead.legal}</p>
-          <p className="text-sm leading-6 text-agate">
+          <p className="text-sm leading-6 text-silver">{masthead.legal}</p>
+          <p className="text-sm leading-6 text-silver">
             Prototype for {masthead.month}. Illustrative slots are marked Sample Preview, Concept Slot, or Demo Data.
+            Aerial photograph: {masthead.photoCredit}.
           </p>
         </div>
       </footer>
 
       {menu ? (
-        <div className="fixed inset-0 z-50 bg-paper lg:hidden">
-          <div className="flex items-center justify-between border-b border-hairline px-4 py-4">
-            <p className="display text-3xl">{masthead.mark}</p>
-            <button className="kicker" onClick={() => setMenu(false)}>
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-ink text-paper min-[1280px]:hidden">
+          <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
+            <div>
+              <p className="display text-3xl text-paper">{masthead.mark}</p>
+              <p className="mt-1 text-[10px] tracking-[0.08em] text-silver">{masthead.tagline}</p>
+            </div>
+            <button className="text-[11px] tracking-[0.14em] uppercase text-silver" onClick={() => setMenu(false)}>
               Close
             </button>
           </div>
@@ -124,10 +130,10 @@ export default function App() {
               <button
                 key={item.id}
                 onClick={() => go(item.id)}
-                className="flex w-full items-baseline justify-between border-b border-hairline py-4 text-left"
+                className="flex w-full items-baseline justify-between border-b border-white/10 py-4 text-left"
               >
-                <span className="display text-4xl">{item.label}</span>
-                <span className="kicker">{item.folio}</span>
+                <span className="display text-4xl text-paper">{item.label}</span>
+                <span className="text-[11px] tracking-[0.14em] uppercase text-silver">{item.folio}</span>
               </button>
             ))}
             <button
@@ -135,7 +141,7 @@ export default function App() {
                 setMenu(false)
                 setSponsor(true)
               }}
-              className="mt-6 w-full border border-ink px-4 py-3 text-xs tracking-[0.14em] uppercase"
+              className="mt-6 w-full border border-paper px-4 py-3 text-xs tracking-[0.14em] uppercase"
             >
               Sponsor door
             </button>

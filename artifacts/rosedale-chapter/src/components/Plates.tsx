@@ -205,8 +205,8 @@ function RiverArt() {
 function OrchardArt() {
   return (
     <g>
-      <rect x="0" y="0" width="640" height="420" fill="#F7F8F4" />
-      <path d="M0 300 L640 300 L640 420 L0 420 Z" fill="#E4EBD8" />
+      <rect x="0" y="0" width="640" height="420" fill="#F4F7FB" />
+      <path d="M0 300 L640 300 L640 420 L0 420 Z" fill="#D5E2EE" />
       {[80, 180, 280, 380, 480].map((x) => (
         <g key={x}>
           <rect x={x + 18} y="210" width="6" height="90" fill={ink} />
@@ -259,7 +259,7 @@ function TeaArt() {
       <line x1="60" y1="290" x2="580" y2="290" stroke={line} />
       <rect x="84" y="78" width="80" height="10" fill={shark} />
       <text x="84" y="150" fill={ink} fontFamily="DM Sans, sans-serif" fontSize="14">
-        Permit · alteration · North Rosedale
+        Permit · alteration · Rosedale
       </text>
       <text x="84" y="210" fill={ink} fontFamily="DM Sans, sans-serif" fontSize="14">
         Committee of Adjustment · variance

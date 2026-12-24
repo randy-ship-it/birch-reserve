@@ -3,7 +3,7 @@ import { overheard, polls, threeQuestions } from '../data'
 import { Plate } from '../components/Plates'
 import { SectionHead, Tag } from '../components/ui'
 
-type Persona = 'men' | 'women' | 'north' | 'south'
+type Persona = 'men' | 'women'
 
 export function Club({
   member,
@@ -14,7 +14,7 @@ export function Club({
   onMember: (value: boolean) => void
   onSponsor: () => void
 }) {
-  const [persona, setPersona] = useState<Persona>('north')
+  const [persona, setPersona] = useState<Persona>('men')
   const [votes, setVotes] = useState<Record<string, 'a' | 'b'>>({})
   const [tip, setTip] = useState('')
   const [tipQueued, setTipQueued] = useState(false)
@@ -38,8 +38,6 @@ export function Club({
               [
                 ['men', 'Men'],
                 ['women', 'Women'],
-                ['north', 'North Rosedale'],
-                ['south', 'South Rosedale'],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -54,6 +52,7 @@ export function Club({
             ))}
           </div>
         </div>
+        <p className="mb-4 text-sm text-agate">Sample baseline, not survey results.</p>
         <div className="grid gap-4 lg:grid-cols-2">
           {polls.map((poll) => (
             <PollCard
@@ -194,7 +193,7 @@ function PollCard({
     <article className="hairline bg-card p-5">
       <div className="flex items-center justify-between gap-3">
         <p className="kicker">The Split</p>
-        <Tag>Sample Baseline Votes</Tag>
+        <Tag>Sample baseline, not survey results</Tag>
       </div>
       <h3 className="serif mt-4 text-[18px] leading-7">{poll.question}</h3>
       <div className="mt-5 grid grid-cols-2 gap-2">
@@ -216,7 +215,7 @@ function PollCard({
           <Bar label={poll.a} pct={totals.aPct} color="#00B863" />
           <Bar label={poll.b} pct={totals.bPct} color="#0091DA" />
           <p className="text-xs text-agate">
-            Sample baseline for this persona, plus your preview vote. Not a census.
+            Sample baseline, not survey results. Your preview vote stays in this browser.
           </p>
         </div>
       ) : (

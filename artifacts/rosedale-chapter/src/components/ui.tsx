@@ -16,7 +16,7 @@ export function SectionHead({
   return (
     <header className="mb-10 max-w-3xl">
       <p className="kicker mb-4">{kicker}</p>
-      <h1 className="display text-[52px] sm:text-[76px] md:text-[92px]">{title}</h1>
+      <h1 className="display text-[44px] sm:text-[68px] md:text-[84px]">{title}</h1>
       <p className="serif mt-5 max-w-2xl text-[16px] leading-7 text-ink/80">{dek}</p>
     </header>
   )
