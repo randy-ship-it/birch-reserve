@@ -83,33 +83,35 @@ function assertMountedEditionHygiene(html: string, label: string): void {
 
   // Zero em/en dashes, draft Page Notes UI, house-ad labels, or stale preview-edition / not-for-distribution copy
   assert.doesNotMatch(html, /—|–|&mdash;|&ndash;|page notes|pn-btn|page-notes/i, `${label}: must contain zero em/en dashes or Page Notes UI`);
-  assert.doesNotMatch(html, /house[\s_-]*ad|house partner/i, `${label}: must contain zero "house ad" or "house partner"`);
+  assert.doesNotMatch(html, /house[\s_-]*ad|house partner|our brand/i, `${label}: must contain zero "house ad", "house partner", or "Our brand"`);
   assert.doesNotMatch(html, /not for distribution|preview edition/i, `${label}: must contain zero "not for distribution" or "preview edition"`);
-  assert.doesNotMatch(visible, /quiet\s*intel|hi there/i, `${label}: must contain zero "Quiet Intel" or "Hi there"`);
+  assert.doesNotMatch(visible, /quiet\s*intel|hi there|four good addresses|winter citrus,\s*fennel|ai-generated/i, `${label}: must contain zero retired copy`);
 
   assert.doesNotMatch(visible, /\bexclusive\b/i, `${label}: must contain zero "exclusive"`);
   assert.doesNotMatch(visible, /\balign\b/i, `${label}: must contain zero "Align"`);
   assert.doesNotMatch(visible, /\bchi\b/i, `${label}: must contain zero "CHI"`);
   assert.doesNotMatch(visible, /\bclairvoyant\b|\bmedvibe\b/i, `${label}: must contain zero forbidden internal names`);
-  assert.doesNotMatch(visible, /mullet\s*realty/i, `${label}: must contain zero "Mullet Realty"`);
+  assert.doesNotMatch(visible, /\bmullet\b/i, `${label}: must contain zero "Mullet"`);
   assert.doesNotMatch(visible, /\bgordon\b|\bullman\b|\brandy\b|\bfounder\b/i, `${label}: must contain zero banned personal names/titles`);
-  assert.match(visible, /Published by BirchReserve\.Net/, `${label}: must credit Published by BirchReserve.Net`);
-  assert.ok(
-    html.includes('<meta name="description" content="The Birch, Rosedale. Local Wellness Inspiration. Issue 01, February 2027. Digital edition.">'),
-    `${label}: meta description must end with Digital edition.`,
-  );
+  assert.match(visible, /Published by\s+BirchReserve\.Net/, `${label}: must credit Published by BirchReserve.Net`);
+  if (!label.includes("survey.html")) {
+    assert.ok(
+      html.includes('<meta name="description" content="The Birch, Rosedale. Local Wellness Inspiration. Issue 01, February 2027. Digital edition.">'),
+      `${label}: meta description must end with Digital edition.`,
+    );
+  }
   assert.ok(
     html.includes('<span class="draft">Issue 01 · Digital edition</span>'),
     `${label}: footer pill must read Issue 01 · Digital edition`,
   );
   assert.ok(
-    html.includes(
-      '<div class="finq" aria-label="Work With Us"><div class="finq-copy"><div class="k"><span class="dot em"></span>Work With Us</div><p class="finq-line">Business, partner, and media inquiries are welcome by request through Birch Reserve.</p></div><div class="finq-actions"><a class="finq-cta" href="https://birchreserve.net">Inquire at birchreserve.net <span class="ar" aria-hidden="true">&rarr;</span></a><div class="finq-links"><a class="finq-sub" href="https://birchreserve.net/agencies">Agencies: birchreserve.net/agencies</a><a class="finq-muted" href="/editions/rosedale/request">Local partner request</a></div></div></div>',
-    ),
+    html.includes('<div class="wrap finq" aria-label="Work With Us">') &&
+      html.includes('<div class="finq-k"><span class="dot em"></span>Work With Us</div>') &&
+      html.includes('<a class="finq-sec" href="/editions/rosedale/request">Local partner request</a>'),
     `${label}: must include styled .finq Work With Us footer band`,
   );
 
-  // Allowed links: /editions/*, #anchors, colophon Birch Reserve / agencies links, and explicit editorial local studio URLs (never /buy)
+  // Allowed links: /editions/*, #anchors, colophon Birch Reserve / agencies links, Calm Joints sponsored link, and explicit editorial local studio URLs (never /buy)
   const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
   assert.ok(hrefs.includes("https://birchreserve.net"), `${label}: must include https://birchreserve.net footer link`);
   assert.ok(hrefs.includes("https://birchreserve.net/agencies"), `${label}: must keep agencies link intact`);
@@ -122,6 +124,7 @@ function assertMountedEditionHygiene(html: string, label: string): void {
         href === "/agencies" ||
         href === "https://birchreserve.net" ||
         href === "https://birchreserve.net/agencies" ||
+        href === "https://calmjoints.org/?utm_source=thebirch&amp;utm_medium=edition&amp;utm_campaign=rosedale-01" ||
         href === "https://stretchwell.ca" ||
         href === "https://www.imprintpilates.com",
       `${label}: unexpected link "${href}"`,
@@ -675,7 +678,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 with preview token, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 44 active files, gated 404/noindex, 200 with preview token, zero banned terms or traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -685,7 +688,7 @@ test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 w
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 38, "mounted v3.1 bundle must contain exactly 38 active files");
+  assert.equal(allFiles.length, 44, "mounted Rosedale 01 bundle must contain 44 active files");
   assert.equal(allFiles.includes("robots.txt"), false);
   assert.equal(allFiles.includes("vercel.json"), false);
   assert.equal(allFiles.includes("assets/img/trusted-stretchwell-rosedale.jpg"), false);
@@ -701,6 +704,7 @@ test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 w
     "the-table.html",
     "the-exchange-data-nuts.html",
     "birch-reserve-home.html",
+    "survey.html",
   ];
 
   const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
@@ -746,17 +750,19 @@ test("mounted Rosedale 01 v3.1 bundle: 38 active files, gated 404/noindex, 200 w
       const jsText = await rJs.text();
       assert.doesNotMatch(jsText, /scale\s*health|scalehealth|\/v1\/ads\/c|—|–|page notes|pn-btn|birch-notes|page-notes|house[\s_-]*ad|house partner|not for distribution/i);
 
-      // Verify owned-brand disclosure ("Our brand" + aria-label="Calm Joints, our brand") on all 4 Calm Joints placements
+      // Verify Sponsored disclosure + calmjoints.org UTM link + calm-joints-card.jpg on all 4 Calm Joints placements
+      const calmHref = 'href="https://calmjoints.org/?utm_source=thebirch&amp;utm_medium=edition&amp;utm_campaign=rosedale-01"';
       for (const [page, expectedLabel] of [
-        ["index.html", '<div class="adlabel"><span class="dot em"></span>Our brand</div>'],
-        ["48-hours-north.html", '<div class="adlabel"><span class="dot bl"></span>Our brand</div>'],
-        ["move-and-recover.html", '<div class="adlabel">Our brand</div>'],
-        ["birch-reserve-home.html", '<div class="adlabel"><span class="dot em"></span>Our brand · Page 09</div>'],
+        ["index.html", '<span class="adlabel"><span class="dot em"></span>Sponsored</span>'],
+        ["48-hours-north.html", '<span class="adlabel"><span class="dot bl"></span>Sponsored</span>'],
+        ["move-and-recover.html", '<span class="adlabel">Sponsored</span>'],
+        ["birch-reserve-home.html", '<div class="adlabel"><span class="dot em"></span>Sponsored · Page 09</div>'],
       ] as const) {
         const r = await fetch(`${baseUrl}/editions/rosedale/01/${page}`, { headers: hdrs });
         const body = await r.text();
-        assert.ok(body.includes('aria-label="Calm Joints, our brand"'), `${page}: must use owned-brand aria-label`);
-        assert.ok(body.includes(expectedLabel), `${page}: must use owned-brand disclosure label`);
+        assert.ok(body.includes(calmHref), `${page}: must wrap Calm Joints card in UTM link`);
+        assert.ok(body.includes("/editions/rosedale/01/assets/img/calm-joints-card.jpg"), `${page}: must use calm-joints-card.jpg`);
+        assert.ok(body.includes(expectedLabel), `${page}: must use Sponsored disclosure label`);
       }
 
       // Verify balanced 4x2 explore grid on index.html (8 .xc cards, zero .xc.wide, no duplicate Directory heading)
