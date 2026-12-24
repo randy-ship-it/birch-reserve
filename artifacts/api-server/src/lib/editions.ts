@@ -8,10 +8,128 @@
  *   zero personal names/titles, and zero `/v1/ads/c` links.
  * - `:pubSlug` is always parameterized; no final publication brand name is hardcoded.
  */
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { TOKENS_CSS } from "./brandTokens";
 
 export const EDITION_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const EDITION_ISSUE_RE = /^[a-z0-9][a-z0-9-]{0,20}$/;
+export const EDITION_SIGNUP_PURPOSE =
+  "Get the monthly publication and occasional updates on what is happening in your neighbourhood.";
+
+const CA_POSTAL_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/;
+
+/**
+ * Normalize a Canadian postal code (with or without spaces/hyphens) to "A1A 1A1"
+ * and extract its 3-character uppercase FSA prefix (e.g. "M4W", "M4T").
+ */
+export function normalizeCanadianPostalCode(raw: unknown): { postalCode: string; fsa: string } | null {
+  if (typeof raw !== "string") return null;
+  const compact = raw.trim().toUpperCase().replace(/[\s-]+/g, "");
+  if (!CA_POSTAL_RE.test(compact)) return null;
+  return {
+    postalCode: `${compact.slice(0, 3)} ${compact.slice(3)}`,
+    fsa: compact.slice(0, 3),
+  };
+}
+
+const EDITION_MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".ttf": "font/ttf",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+};
+
+function findEditionsRoot(): string | null {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const cwd = process.cwd();
+  const srcCandidates = [
+    path.resolve(cwd, "src/editions"),
+    path.resolve(here, "../src/editions"),
+    path.resolve(here, "../../src/editions"),
+    path.resolve(cwd, "artifacts/api-server/src/editions"),
+  ];
+  const builtCandidates = [
+    path.resolve(here, "editions"),
+    path.resolve(here, "../editions"),
+    path.resolve(cwd, "editions"),
+    path.resolve(cwd, "artifacts/api-server/dist/editions"),
+  ];
+  const candidates =
+    process.env.NODE_ENV === "production"
+      ? [...builtCandidates, ...srcCandidates]
+      : [...srcCandidates, ...builtCandidates];
+  for (const dir of candidates) {
+    if (existsSync(dir)) return dir;
+  }
+  return null;
+}
+
+export type MountedEditionFile = {
+  filePath: string;
+  contentType: string;
+  isHtml: boolean;
+  isAsset: boolean;
+};
+
+/**
+ * Resolve a static file inside a mounted edition bundle (`editions/:pubSlug/:issue/...`).
+ * Strictly rejects path traversal, dotfiles, and unknown extensions.
+ */
+export function resolveMountedEditionFile(
+  pubSlug: string,
+  issue: string,
+  relPath = "index.html",
+): MountedEditionFile | null {
+  if (!EDITION_SLUG_RE.test(pubSlug) || !EDITION_ISSUE_RE.test(issue)) return null;
+  const root = findEditionsRoot();
+  if (!root) return null;
+  const editionDir = path.resolve(root, pubSlug, issue);
+  if (!editionDir.startsWith(root + path.sep) || !existsSync(editionDir)) return null;
+
+  const trimmed = relPath.replace(/^\/+|\/+$/g, "");
+  const cleanRel = trimmed === "" ? "index.html" : trimmed;
+  if (
+    cleanRel.includes("..") ||
+    cleanRel.includes("\\") ||
+    cleanRel.includes("\0") ||
+    cleanRel.split("/").some((seg) => !seg || seg.startsWith("."))
+  ) {
+    return null;
+  }
+
+  let candidate = path.resolve(editionDir, cleanRel);
+  if (!candidate.startsWith(editionDir + path.sep)) return null;
+  if (!existsSync(candidate) && !path.extname(cleanRel)) {
+    const htmlCandidate = `${candidate}.html`;
+    if (htmlCandidate.startsWith(editionDir + path.sep) && existsSync(htmlCandidate)) {
+      candidate = htmlCandidate;
+    }
+  }
+  if (!existsSync(candidate)) return null;
+  try {
+    if (!statSync(candidate).isFile()) return null;
+  } catch {
+    return null;
+  }
+  const ext = path.extname(candidate).toLowerCase();
+  const contentType = EDITION_MIME[ext];
+  if (!contentType) return null;
+  return {
+    filePath: candidate,
+    contentType,
+    isHtml: ext === ".html",
+    isAsset: ext !== ".html",
+  };
+}
 
 const esc = (s: unknown): string =>
   String(s ?? "")
@@ -379,9 +497,15 @@ export type ReaderEditionInput = {
   utmMedium?: string;
   utmCampaign?: string;
   signupError?: string;
+  signupValues?: {
+    first_name?: string;
+    email?: string;
+    postal_code?: string;
+    consent?: boolean;
+  };
 };
 
-/** GET /editions/:pubSlug/:issue — isolated digital reader edition wired with /ads/embed.js. */
+/** GET /editions/:pubSlug/:issue — isolated digital reader edition fallback wired with /ads/embed.js. */
 export function renderReaderEditionPage(input: ReaderEditionInput): string {
   const { pubSlug, issue } = input;
   const region = workingRegionLabel(pubSlug);
@@ -389,6 +513,7 @@ export function renderReaderEditionPage(input: ReaderEditionInput): string {
   const slotP09 = `pub-${pubSlug}-${issue}.p09`;
   const signupHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/signup`;
   const requestHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const sv = input.signupValues ?? {};
 
   const body = `
 <section aria-labelledby="ed-reader-title">
@@ -415,11 +540,11 @@ export function renderReaderEditionPage(input: ReaderEditionInput): string {
 
 <section class="ed-sec" id="gated-extras" aria-labelledby="ed-extras-title">
   <div class="ed-card">
-    <span class="ed-pill">Reader extras</span>
-    <h2 class="ed-h2" id="ed-extras-title" style="margin-top:10px">Unlock the companion notes and map</h2>
-    <p class="ed-sub" style="margin-bottom:8px">Enter your email to receive the digital extras and issue updates. Free. Unsubscribe any time.</p>
+    <span class="ed-pill">Reader list</span>
+    <h2 class="ed-h2" id="ed-extras-title" style="margin-top:10px">Get the monthly edition</h2>
+    <p class="ed-sub" style="margin-bottom:14px">${esc(EDITION_SIGNUP_PURPOSE)}</p>
     ${input.signupError ? `<p class="ed-status ed-status-err" role="alert">${esc(input.signupError)}</p>` : ""}
-    <form class="ed-inline-form" method="post" action="${signupHref}">
+    <form class="ed-form" method="post" action="${signupHref}">
       <div class="ed-hp" aria-hidden="true">
         <label>Leave blank<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label>
       </div>
@@ -428,11 +553,29 @@ export function renderReaderEditionPage(input: ReaderEditionInput): string {
       <input type="hidden" name="utm_source" value="${esc(input.utmSource ?? "")}">
       <input type="hidden" name="utm_medium" value="${esc(input.utmMedium ?? "")}">
       <input type="hidden" name="utm_campaign" value="${esc(input.utmCampaign ?? "")}">
-      <label class="ed-hp" for="ed-reader-email">Email address</label>
-      <input id="ed-reader-email" type="email" name="email" required maxlength="320" autocomplete="email" placeholder="you@example.com">
-      <button class="ed-cta" type="submit">Send me the extras</button>
+      <div class="ed-row">
+        <div class="ed-field">
+          <label for="ed-reader-first-name">First name</label>
+          <input id="ed-reader-first-name" type="text" name="first_name" required maxlength="80" autocomplete="given-name" value="${esc(sv.first_name ?? "")}">
+        </div>
+        <div class="ed-field">
+          <label for="ed-reader-postal">Postal code</label>
+          <input id="ed-reader-postal" type="text" name="postal_code" required maxlength="10" autocomplete="postal-code" placeholder="M4W 1A8" value="${esc(sv.postal_code ?? "")}">
+        </div>
+      </div>
+      <div class="ed-field">
+        <label for="ed-reader-email">Email</label>
+        <input id="ed-reader-email" type="email" name="email" required maxlength="320" autocomplete="email" placeholder="you@example.com" value="${esc(sv.email ?? "")}">
+      </div>
+      <label class="ed-check">
+        <input type="checkbox" name="consent" value="true" required${sv.consent ? " checked" : ""}>
+        <span>Yes, send me the monthly publication and occasional updates on what is happening in my neighbourhood.</span>
+      </label>
+      <div>
+        <button class="ed-cta" type="submit">Subscribe</button>
+      </div>
     </form>
-    <p class="ed-note">Free. Unsubscribe any time.</p>
+    <p class="ed-note">Unsubscribe any time.</p>
   </div>
 </section>
 

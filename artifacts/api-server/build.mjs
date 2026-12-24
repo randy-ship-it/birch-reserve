@@ -124,6 +124,9 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
   const knowledgeSrc = path.resolve(artifactDir, "src/knowledge");
   const knowledgeDest = path.resolve(distDir, "knowledge");
   await cp(knowledgeSrc, knowledgeDest, { recursive: true });
+  const editionsSrc = path.resolve(artifactDir, "src/editions");
+  const editionsDest = path.resolve(distDir, "editions");
+  await cp(editionsSrc, editionsDest, { recursive: true });
 }
 
 buildAll().catch((err) => {

@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 
-export type IntakeKind = "match_tool" | "hub_access" | "cobranded_hub_inquiry" | "display_cpc_inquiry" | "publisher_studio" | "area_lock_interest" | "agency_inquiry" | "deposit_interest" | "agent_checkout" | "premium_inquiry" | "category_request" | "brand_intake" | "gtm_setup_inquiry" | "street_team_inquiry" | "gtm_bot_inquiry" | "partner_inquiry" | "pulse_check" | "local_paper_request";
+export type IntakeKind = "match_tool" | "hub_access" | "cobranded_hub_inquiry" | "display_cpc_inquiry" | "publisher_studio" | "area_lock_interest" | "agency_inquiry" | "deposit_interest" | "agent_checkout" | "premium_inquiry" | "category_request" | "brand_intake" | "gtm_setup_inquiry" | "street_team_inquiry" | "gtm_bot_inquiry" | "partner_inquiry" | "pulse_check" | "local_paper_request" | "local_paper_reader";
 
 export type IntakeInput = {
   kind: IntakeKind;
@@ -44,6 +44,7 @@ const SOURCE: Record<IntakeKind, string> = {
   partner_inquiry: "Birch partnership inquiry (flyer / ad-buying / media)",
   pulse_check: "Birch rapid pulse check (agency client-base fit)",
   local_paper_request: "Birch local paper placement request (request-only edition)",
+  local_paper_reader: "Birch local paper reader subscriber",
 };
 
 export function intakeExternalId(input: IntakeInput): string {

@@ -1,10 +1,14 @@
 /**
  * Isolated, draft-gated edition routes:
+ *   GET  /thebirch                           (draft-gated 302 alias -> /editions/rosedale/01)
+ *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /editions/:pubSlug/request
  *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
- *   GET  /editions/:pubSlug/:issue
- *   POST /editions/:pubSlug/:issue/signup    (optional one-field reader email signup for gated extras)
  *   GET  /editions/:pubSlug/:issue/thanks
+ *   GET  /editions/:pubSlug/:issue/live      (real Postgres-backed aggregate counts; zero PII)
+ *   POST /editions/:pubSlug/:issue/signup    (reusable Postgres-backed reader signup: first_name, email, postal_code + CASL consent)
+ *   GET  /editions/:pubSlug/:issue           (mounted edition index.html when present, else parameterized fallback)
+ *   GET  /editions/:pubSlug/:issue/*         (mounted edition subpages & assets behind the same preview gate)
  *
  * Preview gate (env-driven):
  *   - Publicly open ONLY when EDITIONS_PUBLIC_ENABLED=true.
@@ -14,9 +18,11 @@
  *     `X-Robots-Tag: noindex, nofollow`. Never falls through to the priced homepage SPA.
  */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import express, { Router, type IRouter, type Request, type Response } from "express";
 import { safeEqual } from "../lib/adserver/auth";
 import { recordQrRequestAttribution } from "../lib/adserver/service";
+import { getEditionLiveSummary, upsertEditionSubscriber } from "../lib/adserver/store";
 import { upsertLeadSafe } from "../lib/leads";
 import { sendIntake } from "../lib/overhaul/fridayIntake";
 import { alertSiteOf, sendSalesAlert } from "../lib/salesAlert";
@@ -24,13 +30,17 @@ import { isTestLead } from "../lib/testTraffic";
 import {
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
+  normalizeCanadianPostalCode,
   renderEditionNotFoundPage,
   renderEditionRequestPage,
   renderEditionThanksPage,
   renderReaderEditionPage,
+  resolveMountedEditionFile,
 } from "../lib/editions";
 
 const PREVIEW_COOKIE = "br_ed_preview";
+const EDITION_QR_COOKIE = "br_ed_qr";
+const EDITION_CLICK_COOKIE = "br_ed_click";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FORMATS_ALLOWED = new Set(["print", "digital", "both"]);
 
@@ -63,18 +73,35 @@ function defaultIssue(): string {
   return EDITION_ISSUE_RE.test(v) ? v : "01";
 }
 
-function setRobotsHeaders(res: Response, alwaysNoIndex = false): void {
-  const allowIndex = !alwaysNoIndex && process.env.EDITIONS_PUBLIC_ENABLED === "true" && process.env.EDITIONS_INDEX_ENABLED === "true";
+function setRobotsHeaders(res: Response, opts: { alwaysNoIndex?: boolean; publicCache?: string } = {}): void {
+  const isPublic = process.env.EDITIONS_PUBLIC_ENABLED === "true";
+  const allowIndex = !opts.alwaysNoIndex && isPublic && process.env.EDITIONS_INDEX_ENABLED === "true";
   if (!allowIndex) res.set("X-Robots-Tag", "noindex, nofollow");
-  res.set("Cache-Control", process.env.EDITIONS_PUBLIC_ENABLED === "true" ? "public, max-age=120" : "private, no-store");
+  res.set("Cache-Control", isPublic ? (opts.publicCache ?? "public, max-age=120") : "private, no-store");
 }
 
-function checkPreviewGate(req: Request, res: Response): boolean {
-  setRobotsHeaders(res);
+function captureEditionQrCookies(req: Request, res: Response): void {
+  const secure = isHttps(req) ? "; Secure" : "";
+  const qr = cleanCode(req.query.qr ?? req.query.code);
+  const brClick = cleanClick(req.query.br_click);
+  if (qr) {
+    res.append("Set-Cookie", `${EDITION_QR_COOKIE}=${encodeURIComponent(qr)}; Path=/editions; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}`);
+  }
+  if (brClick) {
+    res.append("Set-Cookie", `${EDITION_CLICK_COOKIE}=${encodeURIComponent(brClick)}; Path=/editions; Max-Age=2592000; HttpOnly; SameSite=Lax${secure}`);
+  }
+}
+
+function checkPreviewGate(req: Request, res: Response, opts: { json?: boolean; publicCache?: string; alwaysNoIndex?: boolean } = {}): boolean {
+  setRobotsHeaders(res, { alwaysNoIndex: opts.alwaysNoIndex, publicCache: opts.publicCache });
   if (process.env.EDITIONS_PUBLIC_ENABLED === "true") return true;
   const expected = (process.env.EDITIONS_PREVIEW_TOKEN ?? "").trim();
+  const deny = () => {
+    if (opts.json) res.status(404).json({ ok: false, error: "Edition not available." });
+    else res.status(404).type("html").send(renderEditionNotFoundPage());
+  };
   if (!expected) {
-    res.status(404).type("html").send(renderEditionNotFoundPage());
+    deny();
     return false;
   }
   const fromQuery = str(req.query.preview, 200);
@@ -85,14 +112,36 @@ function checkPreviewGate(req: Request, res: Response): boolean {
     (fromHeader !== "" && safeEqual(fromHeader, expected)) ||
     (fromCookie !== "" && safeEqual(fromCookie, expected));
   if (!ok) {
-    res.status(404).type("html").send(renderEditionNotFoundPage());
+    deny();
     return false;
   }
   if (fromQuery && safeEqual(fromQuery, expected)) {
     const secure = isHttps(req) ? "; Secure" : "";
-    res.append("Set-Cookie", `${PREVIEW_COOKIE}=${encodeURIComponent(expected)}; Path=/editions; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`);
+    res.append("Set-Cookie", `${PREVIEW_COOKIE}=${encodeURIComponent(expected)}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`);
   }
   return true;
+}
+
+const ALIAS_PASSTHROUGH_PARAMS = [
+  "preview",
+  "qr",
+  "code",
+  "br_click",
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+] as const;
+
+function buildAliasRedirectTarget(req: Request, canonicalPath: string): string {
+  const qs = new URLSearchParams();
+  for (const key of ALIAS_PASSTHROUGH_PARAMS) {
+    const val = str(req.query[key], 200);
+    if (val) qs.set(key, val);
+  }
+  const suffix = qs.toString();
+  return suffix ? `${canonicalPath}?${suffix}` : canonicalPath;
 }
 
 function validSlug(raw: unknown): string | null {
@@ -105,8 +154,20 @@ function validIssue(raw: unknown): string | null {
   return EDITION_ISSUE_RE.test(s) && s !== "request" ? s : null;
 }
 
+function wantsJson(req: Request): boolean {
+  return Boolean(req.is("application/json")) || (req.get("accept") ?? "").toLowerCase().includes("application/json");
+}
+
 const router: IRouter = Router();
 const formBody = express.urlencoded({ extended: false, limit: "16kb" });
+const jsonBody = express.json({ limit: "16kb" });
+
+/* -------------------------------------------------------------------------- GET /thebirch & /thebirch/rosedale (gated aliases) */
+router.get(["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  captureEditionQrCookies(req, res);
+  res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/01"));
+});
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
 router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: Request, res: Response) => {
@@ -116,12 +177,13 @@ router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: 
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
   }
+  captureEditionQrCookies(req, res);
   res.type("html").send(
     renderEditionRequestPage({
       pubSlug,
       defaultIssue: defaultIssue(),
-      qrCode: cleanCode(req.query.qr ?? req.query.code),
-      brClick: cleanClick(req.query.br_click),
+      qrCode: cleanCode(req.query.qr ?? req.query.code) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr")),
+      brClick: cleanClick(req.query.br_click) || cleanClick(readCookie(req, EDITION_CLICK_COOKIE)),
       utmSource: str(req.query.utm_source, 120),
       utmMedium: str(req.query.utm_medium, 120),
       utmCampaign: str(req.query.utm_campaign, 120),
@@ -150,8 +212,8 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
   const preferredFormat = str(b.preferred_format, 40).toLowerCase();
   const message = str(b.message, 1000);
   const consent = b.consent === true || b.consent === "true" || b.consent === "on" || b.consent === "1";
-  const qrCode = cleanCode(b.qr_code ?? b.qr);
-  const brClick = cleanClick(b.br_click);
+  const qrCode = cleanCode(b.qr_code ?? b.qr) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr"));
+  const brClick = cleanClick(b.br_click) || cleanClick(readCookie(req, EDITION_CLICK_COOKIE));
   const utmSource = str(b.utm_source, 120);
   const utmMedium = str(b.utm_medium, 120);
   const utmCampaign = str(b.utm_campaign, 120);
@@ -255,7 +317,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
 
 /* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue/thanks */
 router.get(["/editions/:pubSlug/:issue/thanks", "/editions/:pubSlug/:issue/thanks/"], (req: Request, res: Response) => {
-  setRobotsHeaders(res, true);
+  setRobotsHeaders(res, { alwaysNoIndex: true });
   const pubSlug = validSlug(req.params.pubSlug);
   const issue = validIssue(req.params.issue);
   if (!pubSlug || !issue) {
@@ -266,69 +328,195 @@ router.get(["/editions/:pubSlug/:issue/thanks", "/editions/:pubSlug/:issue/thank
   res.type("html").send(renderEditionThanksPage({ pubSlug, issue, kind }));
 });
 
-/* -------------------------------------------------------------------------- POST /editions/:pubSlug/:issue/signup */
-router.post(["/editions/:pubSlug/:issue/signup", "/editions/:pubSlug/:issue/signup/"], formBody, async (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res)) return;
+/* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue/live */
+router.get(["/editions/:pubSlug/:issue/live", "/editions/:pubSlug/:issue/live/"], async (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "public, max-age=30" })) return;
   const pubSlug = validSlug(req.params.pubSlug);
   const issue = validIssue(req.params.issue);
   if (!pubSlug || !issue) {
-    res.status(404).type("html").send(renderEditionNotFoundPage());
+    res.status(404).json({ ok: false, error: "Edition not available." });
     return;
   }
-  const b = (req.body ?? {}) as Record<string, unknown>;
-  const thanksUrl = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=reader`;
-  if (str(b.company_url, 200)) {
-    res.redirect(303, thanksUrl);
-    return;
+  try {
+    const summary = await getEditionLiveSummary(pubSlug, issue);
+    res.json({ ok: true, ...summary });
+  } catch {
+    res.status(503).json({ ok: false, error: "Live summary temporarily unavailable." });
   }
-  const email = str(b.email, 320).toLowerCase();
-  const qrCode = cleanCode(b.qr_code ?? b.qr);
-  const brClick = cleanClick(b.br_click);
-  const utmSource = str(b.utm_source, 120);
-  const utmMedium = str(b.utm_medium, 120);
-  const utmCampaign = str(b.utm_campaign, 120);
-  if (!EMAIL_RE.test(email)) {
-    res.status(400).type("html").send(
-      renderReaderEditionPage({
+});
+
+/* -------------------------------------------------------------------------- POST /editions/:pubSlug/:issue/signup */
+router.post(
+  ["/editions/:pubSlug/:issue/signup", "/editions/:pubSlug/:issue/signup/"],
+  jsonBody,
+  formBody,
+  async (req: Request, res: Response) => {
+    const asJson = wantsJson(req);
+    if (!checkPreviewGate(req, res, { json: asJson, alwaysNoIndex: true })) return;
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    if (!pubSlug || !issue) {
+      if (asJson) res.status(404).json({ ok: false, error: "Edition not available." });
+      else res.status(404).type("html").send(renderEditionNotFoundPage());
+      return;
+    }
+
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const thanksUrl = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=reader`;
+    if (str(b.company_url, 200)) {
+      if (asJson) res.json({ ok: true, pubSlug, issue });
+      else res.redirect(303, thanksUrl);
+      return;
+    }
+
+    const firstName = str(b.first_name ?? b.firstName, 80);
+    const email = str(b.email, 320).toLowerCase();
+    const rawPostal = str(b.postal_code ?? b.postalCode, 20);
+    const normalizedPostal = normalizeCanadianPostalCode(rawPostal);
+    const consent = b.consent === true || b.consent === "true" || b.consent === "on" || b.consent === "1";
+
+    const sourceQr =
+      cleanCode(b.source_qr ?? b.qr_code ?? b.qr) ||
+      cleanCode(req.query.qr ?? req.query.code) ||
+      cleanCode(readCookie(req, EDITION_QR_COOKIE)) ||
+      cleanCode(readCookie(req, "br_qr"));
+    const brClick =
+      cleanClick(b.br_click) ||
+      cleanClick(req.query.br_click) ||
+      cleanClick(readCookie(req, EDITION_CLICK_COOKIE));
+    const utmSource = str(b.utm_source ?? req.query.utm_source, 120);
+    const utmMedium = str(b.utm_medium ?? req.query.utm_medium, 120);
+    const utmCampaign = str(b.utm_campaign ?? req.query.utm_campaign, 120);
+
+    let validationError: string | null = null;
+    if (!firstName) {
+      validationError = "Enter your first name.";
+    } else if (!EMAIL_RE.test(email)) {
+      validationError = "Enter a valid email address.";
+    } else if (!normalizedPostal) {
+      validationError = "Enter a valid Canadian postal code (for example, M4W 1A8).";
+    } else if (!consent) {
+      validationError = "Please confirm your express consent to receive edition updates by email.";
+    }
+
+    if (validationError || !normalizedPostal) {
+      if (asJson) {
+        res.status(400).json({ ok: false, error: validationError ?? "Please check your details and try again." });
+      } else {
+        res.status(400).type("html").send(
+          renderReaderEditionPage({
+            pubSlug,
+            issue,
+            qrCode: sourceQr,
+            brClick,
+            utmSource,
+            utmMedium,
+            utmCampaign,
+            signupError: validationError ?? "Please check your details and try again.",
+            signupValues: {
+              first_name: firstName,
+              email,
+              postal_code: rawPostal,
+              consent,
+            },
+          }),
+        );
+      }
+      return;
+    }
+
+    const consentAt = new Date();
+    const leadTest = isTestLead({ email, name: firstName });
+
+    // Primary Postgres persistence (zero emails sent).
+    await upsertEditionSubscriber({
+      pubSlug,
+      issue,
+      firstName,
+      email,
+      postalCode: normalizedPostal.postalCode,
+      fsa: normalizedPostal.fsa,
+      consentAt,
+      sourceQr: sourceQr || null,
+      brClick: brClick || null,
+      utmSource: utmSource || null,
+      utmMedium: utmMedium || null,
+      utmCampaign: utmCampaign || null,
+      isTest: leadTest,
+    });
+
+    // Best-effort unified lead record (no email sent).
+    const id = `edition_reader:${createHash("sha256").update(`${email}|${pubSlug}`).digest("hex").slice(0, 20)}`;
+    await upsertLeadSafe({
+      id,
+      source: "email_capture",
+      sourceRef: sourceQr || `${pubSlug}-${issue}`,
+      name: firstName,
+      email,
+      need: `Edition reader signup (${pubSlug} / issue ${issue} / ${normalizedPostal.fsa})`,
+      pagePath: `/editions/${pubSlug}/${issue}`,
+      utmSource: utmSource || undefined,
+      utmMedium: utmMedium || undefined,
+      utmCampaign: utmCampaign || undefined,
+      isTest: leadTest,
+      meta: {
+        capture_source: `edition_${pubSlug}_${issue}`,
+        pub_slug: pubSlug,
+        pub_issue: issue,
+        first_name: firstName,
+        postal_code: normalizedPostal.postalCode,
+        fsa: normalizedPostal.fsa,
+        ...(sourceQr ? { qr: sourceQr } : {}),
+        ...(brClick ? { br_click: brClick } : {}),
+        consent_at: consentAt.toISOString(),
+      },
+    });
+
+    if (sourceQr || brClick) {
+      await recordQrRequestAttribution({
+        qrCode: sourceQr || null,
+        clickId: brClick || null,
+        dedupeRef: id,
+        isTest: leadTest,
+      }).catch(() => undefined);
+    }
+
+    // Optional, non-blocking CRM sync (strictly respects FRIDAY_PUSH_DISABLED; never sends email).
+    if (!leadTest && process.env.FRIDAY_PUSH_DISABLED !== "true") {
+      void sendIntake({
+        kind: "local_paper_reader",
+        email,
+        name: firstName,
+        path: `/editions/${pubSlug}/${issue}`,
+        meta: {
+          source: "edition_subscriber",
+          pub_slug: pubSlug,
+          pub_issue: issue,
+          postal_code: normalizedPostal.postalCode,
+          fsa: normalizedPostal.fsa,
+          consent: "yes",
+          ...(sourceQr ? { source_qr: sourceQr } : {}),
+        },
+        utm: {
+          utm_source: utmSource || undefined,
+          utm_medium: utmMedium || undefined,
+          utm_campaign: utmCampaign || undefined,
+        },
+      }).catch(() => undefined);
+    }
+
+    if (asJson) {
+      res.json({
+        ok: true,
         pubSlug,
         issue,
-        qrCode,
-        brClick,
-        utmSource,
-        utmMedium,
-        utmCampaign,
-        signupError: "Enter a valid email address.",
-      }),
-    );
-    return;
-  }
-  const leadTest = isTestLead({ email });
-  const id = `edition_reader:${createHash("sha256").update(`${email}|${pubSlug}|${issue}`).digest("hex").slice(0, 20)}`;
-  await upsertLeadSafe({
-    id,
-    source: "email_capture",
-    sourceRef: qrCode || `${pubSlug}-${issue}`,
-    email,
-    need: `Edition reader signup (${pubSlug} / issue ${issue})`,
-    pagePath: `/editions/${pubSlug}/${issue}`,
-    utmSource: utmSource || undefined,
-    utmMedium: utmMedium || undefined,
-    utmCampaign: utmCampaign || undefined,
-    isTest: leadTest,
-    meta: {
-      capture_source: `edition_${pubSlug}_${issue}`,
-      pub_slug: pubSlug,
-      pub_issue: issue,
-      ...(qrCode ? { qr: qrCode } : {}),
-      ...(brClick ? { br_click: brClick } : {}),
-      consent_at: new Date().toISOString(),
-    },
-  });
-  if (qrCode || brClick) {
-    await recordQrRequestAttribution({ qrCode: qrCode || null, clickId: brClick || null, dedupeRef: id, isTest: leadTest }).catch(() => undefined);
-  }
-  res.redirect(303, thanksUrl);
-});
+        fsa: normalizedPostal.fsa,
+      });
+    } else {
+      res.redirect(303, thanksUrl);
+    }
+  },
+);
 
 /* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue */
 router.get(["/editions/:pubSlug/:issue", "/editions/:pubSlug/:issue/"], (req: Request, res: Response) => {
@@ -339,12 +527,20 @@ router.get(["/editions/:pubSlug/:issue", "/editions/:pubSlug/:issue/"], (req: Re
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
   }
+  captureEditionQrCookies(req, res);
+
+  const mounted = resolveMountedEditionFile(pubSlug, issue, "index.html");
+  if (mounted) {
+    res.set("Content-Type", mounted.contentType).send(readFileSync(mounted.filePath));
+    return;
+  }
+
   res.type("html").send(
     renderReaderEditionPage({
       pubSlug,
       issue,
-      qrCode: cleanCode(req.query.qr ?? req.query.code),
-      brClick: cleanClick(req.query.br_click),
+      qrCode: cleanCode(req.query.qr ?? req.query.code) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr")),
+      brClick: cleanClick(req.query.br_click) || cleanClick(readCookie(req, EDITION_CLICK_COOKIE)),
       utmSource: str(req.query.utm_source, 120),
       utmMedium: str(req.query.utm_medium, 120),
       utmCampaign: str(req.query.utm_campaign, 120),
@@ -352,9 +548,33 @@ router.get(["/editions/:pubSlug/:issue", "/editions/:pubSlug/:issue/"], (req: Re
   );
 });
 
+/* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue/*assetPath */
+router.get("/editions/:pubSlug/:issue/*assetPath", (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res)) return;
+  const pubSlug = validSlug(req.params.pubSlug);
+  const issue = validIssue(req.params.issue);
+  if (!pubSlug || !issue) {
+    res.status(404).type("html").send(renderEditionNotFoundPage());
+    return;
+  }
+  const rawAsset = (req.params as Record<string, string | string[] | undefined>).assetPath;
+  const relPath = Array.isArray(rawAsset) ? rawAsset.join("/") : String(rawAsset ?? "");
+  const mounted = resolveMountedEditionFile(pubSlug, issue, relPath);
+  if (!mounted) {
+    res.status(404).type("html").send(renderEditionNotFoundPage());
+    return;
+  }
+  if (mounted.isHtml) {
+    captureEditionQrCookies(req, res);
+  } else if (process.env.EDITIONS_PUBLIC_ENABLED === "true") {
+    res.set("Cache-Control", "public, max-age=3600");
+  }
+  res.set("Content-Type", mounted.contentType).send(readFileSync(mounted.filePath));
+});
+
 /* Isolated fallback so any unknown /editions/* path never falls through to the priced SPA shell. */
 router.use("/editions", (_req: Request, res: Response) => {
-  setRobotsHeaders(res, true);
+  setRobotsHeaders(res, { alwaysNoIndex: true });
   res.status(404).type("html").send(renderEditionNotFoundPage());
 });
 

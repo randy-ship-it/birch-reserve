@@ -109,6 +109,7 @@ const API_PATHS = [
   // Permanent print QR alias and isolated draft-gated editions.
   "/q(?:/.*)?",
   "/editions(?:/.*)?",
+  "/thebirch(?:/.*)?",
   // Blog (server-rendered).
   "/blog(?:/[a-z0-9-]+)?/?",
 ];
@@ -188,6 +189,11 @@ globalThis.__dirname = __bannerPath.dirname(globalThis.__filename);
 await cp(
   path.join(repoRoot, "artifacts", "api-server", "src", "knowledge"),
   path.join(funcDir, "knowledge"),
+  { recursive: true },
+);
+await cp(
+  path.join(repoRoot, "artifacts", "api-server", "src", "editions"),
+  path.join(funcDir, "editions"),
   { recursive: true },
 );
 await mkdir(path.join(funcDir, "lib", "api-spec"), { recursive: true });

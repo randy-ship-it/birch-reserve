@@ -195,6 +195,27 @@ const DDL = (s: string) => [
   `CREATE INDEX IF NOT EXISTS ad_qr_links_kind ON ${s}.ad_qr_links (kind)`,
   `ALTER TABLE ${s}.ad_events ADD COLUMN IF NOT EXISTS qr_code text`,
   `CREATE INDEX IF NOT EXISTS ad_events_qr_code ON ${s}.ad_events (qr_code) WHERE qr_code IS NOT NULL`,
+  // Edition reader subscribers (additive only; mirrors scripts/sql/2026-12-24-edition-subscribers.sql).
+  `CREATE TABLE IF NOT EXISTS ${s}.edition_subscribers (
+    id bigserial PRIMARY KEY,
+    pub_slug text NOT NULL,
+    issue text NOT NULL,
+    first_name text NOT NULL,
+    email text NOT NULL,
+    postal_code text NOT NULL,
+    fsa text NOT NULL,
+    consent_at timestamptz NOT NULL DEFAULT now(),
+    source_qr text,
+    br_click text,
+    utm_source text,
+    utm_medium text,
+    utm_campaign text,
+    is_test boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS edition_subscribers_pub_email ON ${s}.edition_subscribers (pub_slug, email)`,
+  `CREATE INDEX IF NOT EXISTS edition_subscribers_pub_issue ON ${s}.edition_subscribers (pub_slug, issue)`,
+  `CREATE INDEX IF NOT EXISTS edition_subscribers_pub_fsa ON ${s}.edition_subscribers (pub_slug, fsa)`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -1244,4 +1265,178 @@ export async function batchRows(batchId: string): Promise<Array<Record<string, u
 export async function purgeTestPayouts(prefix: string): Promise<void> {
   const p = await db();
   await p.query(`DELETE FROM ${S()}.ad_payouts WHERE partner LIKE $1`, [`${prefix}%`]);
+}
+
+/* --------------------------------------------------------------------------------------------- edition reader subscribers */
+export type EditionSubscriber = {
+  id: number;
+  pubSlug: string;
+  issue: string;
+  firstName: string;
+  email: string;
+  postalCode: string;
+  fsa: string;
+  consentAt: Date;
+  sourceQr: string | null;
+  brClick: string | null;
+  utmSource: string | null;
+  utmMedium: string | null;
+  utmCampaign: string | null;
+  isTest: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type EditionLiveSummary = {
+  pubSlug: string;
+  issue: string;
+  subscribers: {
+    total: number;
+    issueTotal: number;
+    byFsa: Array<{ fsa: string; count: number }>;
+  };
+  qr: {
+    activeCodes: number;
+    totalScans: number;
+  };
+  updatedAt: string;
+};
+
+function toEditionSubscriber(r: Record<string, unknown>): EditionSubscriber {
+  return {
+    id: num(r.id),
+    pubSlug: String(r.pub_slug),
+    issue: String(r.issue),
+    firstName: String(r.first_name),
+    email: String(r.email),
+    postalCode: String(r.postal_code),
+    fsa: String(r.fsa),
+    consentAt: new Date(String(r.consent_at)),
+    sourceQr: (r.source_qr as string) ?? null,
+    brClick: (r.br_click as string) ?? null,
+    utmSource: (r.utm_source as string) ?? null,
+    utmMedium: (r.utm_medium as string) ?? null,
+    utmCampaign: (r.utm_campaign as string) ?? null,
+    isTest: Boolean(r.is_test),
+    createdAt: new Date(String(r.created_at)),
+    updatedAt: new Date(String(r.updated_at)),
+  };
+}
+
+export async function upsertEditionSubscriber(input: {
+  pubSlug: string;
+  issue: string;
+  firstName: string;
+  email: string;
+  postalCode: string;
+  fsa: string;
+  consentAt?: Date;
+  sourceQr?: string | null;
+  brClick?: string | null;
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
+  isTest?: boolean;
+}): Promise<EditionSubscriber> {
+  const p = await db();
+  const consentAt = input.consentAt ?? new Date();
+  const email = input.email.trim().toLowerCase();
+  const { rows } = await p.query(
+    `INSERT INTO ${S()}.edition_subscribers
+      (pub_slug, issue, first_name, email, postal_code, fsa, consent_at, source_qr, br_click, utm_source, utm_medium, utm_campaign, is_test)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     ON CONFLICT (pub_slug, email) DO UPDATE SET
+       issue = EXCLUDED.issue,
+       first_name = EXCLUDED.first_name,
+       postal_code = EXCLUDED.postal_code,
+       fsa = EXCLUDED.fsa,
+       consent_at = EXCLUDED.consent_at,
+       source_qr = COALESCE(${S()}.edition_subscribers.source_qr, EXCLUDED.source_qr),
+       br_click = COALESCE(${S()}.edition_subscribers.br_click, EXCLUDED.br_click),
+       utm_source = COALESCE(${S()}.edition_subscribers.utm_source, EXCLUDED.utm_source),
+       utm_medium = COALESCE(${S()}.edition_subscribers.utm_medium, EXCLUDED.utm_medium),
+       utm_campaign = COALESCE(${S()}.edition_subscribers.utm_campaign, EXCLUDED.utm_campaign),
+       is_test = ${S()}.edition_subscribers.is_test OR EXCLUDED.is_test,
+       updated_at = now()
+     RETURNING *`,
+    [
+      input.pubSlug,
+      input.issue,
+      input.firstName,
+      email,
+      input.postalCode,
+      input.fsa,
+      consentAt,
+      input.sourceQr ?? null,
+      input.brClick ?? null,
+      input.utmSource ?? null,
+      input.utmMedium ?? null,
+      input.utmCampaign ?? null,
+      Boolean(input.isTest),
+    ],
+  );
+  return toEditionSubscriber(rows[0]!);
+}
+
+export async function listEditionSubscribers(opts: { pubSlug?: string; includeTest?: boolean; limit?: number } = {}): Promise<EditionSubscriber[]> {
+  const p = await db();
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (opts.pubSlug) {
+    params.push(opts.pubSlug);
+    where.push(`pub_slug = $${params.length}`);
+  }
+  if (!opts.includeTest) {
+    where.push(`is_test = false`);
+  }
+  params.push(Math.max(1, Math.min(500, opts.limit ?? 200)));
+  const { rows } = await p.query(
+    `SELECT * FROM ${S()}.edition_subscribers ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT $${params.length}`,
+    params,
+  );
+  return rows.map(toEditionSubscriber);
+}
+
+/** Real Postgres-backed aggregate counts for an edition (zero PII, zero fabricated counts). */
+export async function getEditionLiveSummary(pubSlug: string, issue: string): Promise<EditionLiveSummary> {
+  const p = await db();
+  const qrPrefix = `lp-${pubSlug}-${issue}-%`;
+  const slotPrefix = `pub-${pubSlug}-${issue}.%`;
+  const [subTotals, fsaRows, qrLinks, qrScans] = await Promise.all([
+    p.query(
+      `SELECT count(*)::int AS total, count(*) FILTER (WHERE issue = $2)::int AS issue_total
+       FROM ${S()}.edition_subscribers WHERE pub_slug = $1 AND is_test = false`,
+      [pubSlug, issue],
+    ),
+    p.query(
+      `SELECT fsa, count(*)::int AS n FROM ${S()}.edition_subscribers
+       WHERE pub_slug = $1 AND is_test = false
+       GROUP BY fsa ORDER BY n DESC, fsa ASC LIMIT 24`,
+      [pubSlug],
+    ),
+    p.query(
+      `SELECT count(*)::int AS n FROM ${S()}.ad_qr_links
+       WHERE active = true AND is_test = false AND (code LIKE $1 OR slot_key LIKE $2)`,
+      [qrPrefix, slotPrefix],
+    ),
+    p.query(
+      `SELECT count(*)::int AS n FROM ${S()}.ad_events
+       WHERE kind = 'qr_scan' AND is_test = false AND (qr_code LIKE $1 OR slot_key LIKE $2)`,
+      [qrPrefix, slotPrefix],
+    ),
+  ]);
+  return {
+    pubSlug,
+    issue,
+    subscribers: {
+      total: num(subTotals.rows[0]?.total),
+      issueTotal: num(subTotals.rows[0]?.issue_total),
+      byFsa: fsaRows.rows.map((r) => ({ fsa: String(r.fsa), count: num(r.n) })),
+    },
+    qr: {
+      activeCodes: num(qrLinks.rows[0]?.n),
+      totalScans: num(qrScans.rows[0]?.n),
+    },
+    updatedAt: new Date().toISOString(),
+  };
 }
