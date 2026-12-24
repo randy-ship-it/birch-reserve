@@ -81,6 +81,9 @@ app.use(agentDiscovery());
 app.use(
   pinoHttp({
     logger,
+    autoLogging: {
+      ignore: (req) => typeof req.url === "string" && req.url.includes("/survey/api/"),
+    },
     serializers: {
       req(req) {
         return {

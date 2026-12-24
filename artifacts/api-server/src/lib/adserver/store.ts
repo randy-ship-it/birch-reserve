@@ -29,6 +29,10 @@ async function pool(): Promise<Queryable> {
   return (await import("@workspace/db")).pool as unknown as Queryable;
 }
 
+export async function rawAdPool(): Promise<Queryable> {
+  return pool();
+}
+
 export const S = () => adSchema();
 const DDL = (s: string) => [
   `CREATE SCHEMA IF NOT EXISTS ${s}`,
@@ -216,6 +220,35 @@ const DDL = (s: string) => [
   `CREATE UNIQUE INDEX IF NOT EXISTS edition_subscribers_pub_email ON ${s}.edition_subscribers (pub_slug, email)`,
   `CREATE INDEX IF NOT EXISTS edition_subscribers_pub_issue ON ${s}.edition_subscribers (pub_slug, issue)`,
   `CREATE INDEX IF NOT EXISTS edition_subscribers_pub_fsa ON ${s}.edition_subscribers (pub_slug, fsa)`,
+  // Anonymous edition survey tables (additive only; mirrors scripts/sql/2026-12-24-edition-survey.sql).
+  `CREATE TABLE IF NOT EXISTS ${s}.edition_survey_responses (
+    id bigserial PRIMARY KEY,
+    survey_id text NOT NULL,
+    version integer NOT NULL DEFAULT 1,
+    submission_id text NOT NULL UNIQUE,
+    postal_prefix text NOT NULL,
+    profile text NOT NULL,
+    answers jsonb NOT NULL DEFAULT '{}'::jsonb,
+    write_ins jsonb NOT NULL DEFAULT '{}'::jsonb,
+    is_test boolean NOT NULL DEFAULT false,
+    created_day date NOT NULL DEFAULT CURRENT_DATE)`,
+  `CREATE INDEX IF NOT EXISTS edition_survey_responses_survey_live ON ${s}.edition_survey_responses (survey_id) WHERE is_test = false`,
+  `CREATE TABLE IF NOT EXISTS ${s}.edition_survey_unlocks (
+    id bigserial PRIMARY KEY,
+    survey_id text NOT NULL,
+    first_name text NOT NULL,
+    last_name text,
+    email text NOT NULL,
+    postal_code text NOT NULL,
+    fsa text NOT NULL,
+    opt_in boolean NOT NULL DEFAULT false,
+    consent_at timestamptz,
+    results_token_hash text NOT NULL,
+    is_test boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (survey_id, email))`,
+  `CREATE INDEX IF NOT EXISTS edition_survey_unlocks_token ON ${s}.edition_survey_unlocks (survey_id, results_token_hash)`,
 ];
 
 let ready: Promise<void> | null = null;

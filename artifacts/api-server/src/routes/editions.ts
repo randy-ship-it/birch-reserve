@@ -2,11 +2,15 @@
  * Isolated, draft-gated edition routes:
  *   GET  /thebirch                           (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
+ *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
  *   GET  /editions/:pubSlug/request
  *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
  *   GET  /editions/:pubSlug/:issue/thanks
  *   GET  /editions/:pubSlug/:issue/live      (real Postgres-backed aggregate counts; zero PII)
  *   POST /editions/:pubSlug/:issue/signup    (reusable Postgres-backed reader signup: first_name, email, postal_code + CASL consent)
+ *   POST /editions/:pubSlug/:issue/survey/api/submit  (strictly anonymous survey response storage; zero cookies/IP)
+ *   POST /editions/:pubSlug/:issue/survey/api/unlock  (separate reader unlock + hashed results token)
+ *   GET  /editions/:pubSlug/:issue/survey/api/results (Bearer-authenticated thresholded aggregates; zero PII/write-ins)
  *   GET  /editions/:pubSlug/:issue           (mounted edition index.html when present, else parameterized fallback)
  *   GET  /editions/:pubSlug/:issue/*         (mounted edition subpages & assets behind the same preview gate)
  *
@@ -17,16 +21,27 @@
  *   - Without a valid token (or when EDITIONS_PREVIEW_TOKEN is unset), returns an isolated 404 with
  *     `X-Robots-Tag: noindex, nofollow`. Never falls through to the priced homepage SPA.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express, { Router, type IRouter, type Request, type Response } from "express";
 import { safeEqual } from "../lib/adserver/auth";
 import { recordQrRequestAttribution } from "../lib/adserver/service";
 import { getEditionLiveSummary, upsertEditionSubscriber } from "../lib/adserver/store";
+import {
+  getSurveyResults,
+  getSurveySpec,
+  hasValidResultsToken,
+  insertSurveyResponse,
+  isSurveyStorageUnavailableError,
+  upsertSurveyUnlock,
+  validateSurveySubmit,
+  validateSurveyUnlock,
+} from "../lib/editionSurvey";
 import { upsertLeadSafe } from "../lib/leads";
 import { sendIntake } from "../lib/overhaul/fridayIntake";
+import { limiter } from "../lib/rateLimit";
 import { alertSiteOf, sendSalesAlert } from "../lib/salesAlert";
-import { isTestLead } from "../lib/testTraffic";
+import { isQaMarked, isTestLead } from "../lib/testTraffic";
 import {
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
@@ -92,7 +107,11 @@ function captureEditionQrCookies(req: Request, res: Response): void {
   }
 }
 
-function checkPreviewGate(req: Request, res: Response, opts: { json?: boolean; publicCache?: string; alwaysNoIndex?: boolean } = {}): boolean {
+function checkPreviewGate(
+  req: Request,
+  res: Response,
+  opts: { json?: boolean; publicCache?: string; alwaysNoIndex?: boolean; noCookie?: boolean } = {},
+): boolean {
   setRobotsHeaders(res, { alwaysNoIndex: opts.alwaysNoIndex, publicCache: opts.publicCache });
   if (process.env.EDITIONS_PUBLIC_ENABLED === "true") return true;
   const expected = (process.env.EDITIONS_PREVIEW_TOKEN ?? "").trim();
@@ -115,7 +134,7 @@ function checkPreviewGate(req: Request, res: Response, opts: { json?: boolean; p
     deny();
     return false;
   }
-  if (fromQuery && safeEqual(fromQuery, expected)) {
+  if (!opts.noCookie && fromQuery && safeEqual(fromQuery, expected)) {
     const secure = isHttps(req) ? "; Secure" : "";
     res.append("Set-Cookie", `${PREVIEW_COOKIE}=${encodeURIComponent(expected)}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`);
   }
@@ -162,11 +181,30 @@ const router: IRouter = Router();
 const formBody = express.urlencoded({ extended: false, limit: "16kb" });
 const jsonBody = express.json({ limit: "16kb" });
 
+// Separate per-process random salts for in-memory rate limiting so raw IPs are never stored or correlated across endpoints.
+const SURVEY_SUBMIT_SALT = randomBytes(16).toString("hex");
+const SURVEY_UNLOCK_SALT = randomBytes(16).toString("hex");
+const SURVEY_RESULTS_SALT = randomBytes(16).toString("hex");
+const surveySubmitLimiter = limiter({ max: 120, windowMs: 10 * 60_000 });
+const surveyUnlockLimiter = limiter({ max: 40, windowMs: 10 * 60_000 });
+const surveyResultsLimiter = limiter({ max: 120, windowMs: 10 * 60_000 });
+
+function surveyRateKey(req: Request, salt: string): string {
+  const addr = req.ip ?? req.socket?.remoteAddress ?? "unknown";
+  return createHash("sha256").update(`${salt}:${addr}`).digest("hex").slice(0, 24);
+}
+
 /* -------------------------------------------------------------------------- GET /thebirch & /thebirch/rosedale (gated aliases) */
 router.get(["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"], (req: Request, res: Response) => {
   if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/01"));
+});
+
+router.get(["/thebirch/rosedale/survey", "/thebirch/rosedale/survey/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  captureEditionQrCookies(req, res);
+  res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/01/survey.html"));
 });
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
@@ -514,6 +552,141 @@ router.post(
       });
     } else {
       res.redirect(303, thanksUrl);
+    }
+  },
+);
+
+/* -------------------------------------------------------------------------- Survey API: /editions/:pubSlug/:issue/survey/api/* */
+router.post(
+  ["/editions/:pubSlug/:issue/survey/api/submit", "/editions/:pubSlug/:issue/survey/api/submit/"],
+  jsonBody,
+  async (req: Request, res: Response) => {
+    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    const surveyId = pubSlug && issue ? `${pubSlug}-${issue}` : "";
+    if (!surveyId || !getSurveySpec(surveyId)) {
+      res.status(404).json({ ok: false, error: "Survey not found." });
+      return;
+    }
+    const rl = surveySubmitLimiter.hit(surveyRateKey(req, SURVEY_SUBMIT_SALT));
+    if (rl.limited) {
+      res.set("Retry-After", String(rl.retryAfterSec)).status(429).json({ ok: false, error: "Too many requests. Please wait a minute and try again." });
+      return;
+    }
+
+    const validated = validateSurveySubmit(surveyId, req.body);
+    if (!validated.ok) {
+      res.status(400).json({ ok: false, error: validated.error });
+      return;
+    }
+
+    try {
+      await insertSurveyResponse({
+        ...validated.data,
+        isTest: isQaMarked(req),
+      });
+      res.status(200).json({ ok: true });
+    } catch (err) {
+      if (isSurveyStorageUnavailableError(err)) {
+        res.status(503).json({ error: "Survey storage is not initialized yet." });
+        return;
+      }
+      res.status(500).json({ error: "Could not save survey response." });
+    }
+  },
+);
+
+router.post(
+  ["/editions/:pubSlug/:issue/survey/api/unlock", "/editions/:pubSlug/:issue/survey/api/unlock/"],
+  jsonBody,
+  async (req: Request, res: Response) => {
+    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    const surveyId = pubSlug && issue ? `${pubSlug}-${issue}` : "";
+    if (!pubSlug || !issue || !getSurveySpec(surveyId)) {
+      res.status(404).json({ ok: false, error: "Survey not found." });
+      return;
+    }
+    const rl = surveyUnlockLimiter.hit(surveyRateKey(req, SURVEY_UNLOCK_SALT));
+    if (rl.limited) {
+      res.set("Retry-After", String(rl.retryAfterSec)).status(429).json({ ok: false, error: "Too many requests. Please wait a minute and try again." });
+      return;
+    }
+
+    const validated = validateSurveyUnlock(surveyId, req.body);
+    if (!validated.ok) {
+      res.status(400).json({ ok: false, error: validated.error });
+      return;
+    }
+
+    const isTest =
+      isTestLead({
+        email: validated.data.email,
+        name: `${validated.data.firstName} ${validated.data.lastName ?? ""}`.trim(),
+      }) || isQaMarked(req);
+
+    try {
+      const { resultsToken } = await upsertSurveyUnlock({
+        ...validated.data,
+        pubSlug,
+        issue,
+        isTest,
+      });
+      res.status(200).json({ ok: true, resultsToken });
+    } catch (err) {
+      if (isSurveyStorageUnavailableError(err)) {
+        res.status(503).json({ error: "Survey storage is not initialized yet." });
+        return;
+      }
+      res.status(500).json({ error: "Could not unlock survey results." });
+    }
+  },
+);
+
+router.get(
+  ["/editions/:pubSlug/:issue/survey/api/results", "/editions/:pubSlug/:issue/survey/api/results/"],
+  async (req: Request, res: Response) => {
+    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    const surveyId = pubSlug && issue ? `${pubSlug}-${issue}` : "";
+    if (!surveyId || !getSurveySpec(surveyId)) {
+      res.status(404).json({ ok: false, error: "Survey not found." });
+      return;
+    }
+    const rl = surveyResultsLimiter.hit(surveyRateKey(req, SURVEY_RESULTS_SALT));
+    if (rl.limited) {
+      res.set("Retry-After", String(rl.retryAfterSec)).status(429).json({ ok: false, error: "Too many requests. Please wait a minute and try again." });
+      return;
+    }
+
+    const authHeader = req.get("authorization") ?? "";
+    const match = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+    if (!match) {
+      res.status(401).json({ error: "Unlock required." });
+      return;
+    }
+
+    try {
+      const valid = await hasValidResultsToken(surveyId, match[1]!);
+      if (!valid) {
+        res.status(401).json({ error: "Unlock required." });
+        return;
+      }
+      const results = await getSurveyResults(surveyId);
+      if (!results) {
+        res.status(404).json({ error: "Survey not found." });
+        return;
+      }
+      res.status(200).json(results);
+    } catch (err) {
+      if (isSurveyStorageUnavailableError(err)) {
+        res.status(503).json({ error: "Survey storage is not initialized yet." });
+        return;
+      }
+      res.status(500).json({ error: "Could not load survey results." });
     }
   },
 );
