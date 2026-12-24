@@ -3,9 +3,9 @@ import { priceLadder } from "../priceLadder";
 import { isPromoCampaign, regularRateSummary } from "./config";
 import { PROMO_SCRIPT_TAG } from "./promoBoxJs";
 import { HUBS } from "../sponsorKit";
-import { ALERT_CATEGORIES, adsAlertEmailEnabled, adsLoginEmailEnabled, placementLabel } from "./config";
+import { ALERT_CATEGORIES, adsAlertEmailEnabled, adsLoginEmailEnabled, isPublicationCampaign, placementLabel } from "./config";
 import { flightProgress, pacingState, type Campaign } from "./engine";
-import type { Creative, Totals } from "./store";
+import type { Creative, QrCodeStats, QrLink, Totals } from "./store";
 import { esc, fmtDate, fmtInt, fmtMoney, fmtPct, shell, sparkline } from "./ui";
 import { CREATIVE_UPLOAD_JS, creativeFields } from "./creativeUploadJs";
 import { findFormat, formatsForPlacement } from "./creativeSpec";
@@ -30,7 +30,14 @@ ${emailOn
 
 export type AccountView = {
   email: string;
-  campaigns: Array<{ c: Campaign; t: Totals; days: Array<{ day: string; views: number; clicks: number }>; bySlot: Array<{ slot: string; t: Totals }>; creatives: Creative[] }>;
+  campaigns: Array<{
+    c: Campaign;
+    t: Totals;
+    days: Array<{ day: string; views: number; clicks: number }>;
+    bySlot: Array<{ slot: string; t: Totals }>;
+    creatives: Creative[];
+    qrLinks?: Array<{ link: QrLink; stats: QrCodeStats }>;
+  }>;
   alerts: { categories: string[]; optedIn: boolean };
   pixel: string;
   postback: string;
@@ -76,6 +83,12 @@ ${sparkline(v.days)}
 <div class="tw" style="margin-top:10px"><table><thead><tr><th>Where it ran</th><th class="n">Viewable</th><th class="n">Clicks</th><th class="n">CTR</th><th class="n">Conv.</th><th class="n">Spent</th></tr></thead><tbody>
 ${v.bySlot.map((r) => `<tr><td>${esc(r.slot)}</td><td class="n">${fmtInt(r.t.views)}</td><td class="n">${fmtInt(r.t.clicks)}</td><td class="n">${fmtPct(r.t.clicks, r.t.views)}</td><td class="n">${fmtInt(r.t.convs)}</td><td class="n">${fmtMoney(r.t.spendMicros, c.currency)}</td></tr>`).join("")}
 </tbody></table></div>`;
+  const qrRows = v.qrLinks ?? [];
+  const qrSection = qrRows.length
+    ? `<div class="tw" style="margin-top:12px"><h4 style="margin:0 0 6px;font-size:.92rem">Print QR codes <span class="muted" style="font-weight:400">(30-day attribution window)</span></h4><table><thead><tr><th>Code</th><th>Placement</th><th>Kind</th><th class="n">Scans</th><th class="n">Requests</th><th class="n">Conv.</th><th>Status</th></tr></thead><tbody>
+${qrRows.map(({ link, stats }) => `<tr><td><code>${esc(link.code)}</code></td><td>${esc(link.locationLabel || link.slotKey || "—")}</td><td>${esc(link.kind)}</td><td class="n">${fmtInt(stats.scans)}</td><td class="n">${fmtInt(stats.requests)}</td><td class="n">${fmtInt(stats.convs)}</td><td><span class="chip ${link.active ? "c-active" : "c-paused"}">${link.active ? "Active" : "Inactive"}</span></td></tr>`).join("")}
+</tbody></table></div>`
+    : "";
   return `<article class="card" style="margin-top:14px" id="c-${esc(c.id)}">
 <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">${esc(c.brand)}${c.category ? ` <span class="muted" style="font-size:.9rem">· ${esc(c.category)}</span>` : ""}</h3>
 <span><span class="chip c-${esc(st)}">${esc(STATE_LABEL[st] ?? st)}</span>${c.isTest ? ` <span class="chip c-test">Test</span>` : ""}${c.exclusive ? ` <span class="chip c-ahead">Dedicated</span>` : ""}${promoCamp ? ` <span class="chip c-approved">Promo credit · regular rates</span>` : ""}</span></div>
@@ -86,6 +99,7 @@ ${promoCamp ? `<p class="fine" style="margin:6px 0 0">${esc(regularRateSummary()
 <div class="fine">Bought: <b>${esc(placementLabel(c.primaryPlacement))}</b> · ${c.pricing.toUpperCase()}${c.allowSubstitute ? "<br>Can also run on equal-or-lower-rate placements on your hubs, so your credit keeps pacing. Each placement is charged at its own card rate." : ""}${negotiatedLine(c)}${c.rateMultiplierBps !== 10000 && !hasNegotiated(c) ? `<br>Your rate: ${(100 - c.rateMultiplierBps / 100).toFixed(0)}% below card` : ""}</div></div>
 <ol class="steps">${steps.map((s, i) => `<li class="${s.done ? "done" : ""}"><b>${s.done ? "✓" : i + 1}</b><span>${s.text}</span></li>`).join("")}</ol>
 ${delivery}
+${qrSection}
 ${v.creatives.length ? `<div class="fine" style="margin-top:8px">Your creatives: ${v.creatives.slice(0, 6).map((x) => `<span class="chip c-${esc(x.status)}">${esc(x.status)}</span> ${esc(findFormat(x.format)?.label ?? (x.kind === "video" ? "Video" : "Image"))} ${x.width}×${x.height}`).join(" · ")}</div>` : ""}
 ${approved ? "" : `<details class="ed"${pending ? "" : " open"}><summary>Upload a creative</summary><form class="f" data-creative-upload="/account/creative?campaign=${esc(c.id)}" data-variant-base="/account/creative/">
 ${creativeFields()}<button type="submit">Send for review</button></form>
@@ -139,7 +153,7 @@ ${PROMO_SCRIPT_TAG}
 <pre id="px">${esc(pixelTag)}</pre><button class="ghost sm" data-copy="#px" type="button">Copy pixel</button></div>
 <div class="card"><h3>2. Or a server postback</h3><p class="fine">Store the <code>br_click</code> value from the landing URL with the order, then call this URL from your server when it's paid. Keep the key private.</p>
 <pre id="pb">${esc(postback)}</pre><button class="ghost sm" data-copy="#pb" type="button">Copy postback URL</button>
-<p class="fine">Attribution: last click within 7 days. Same-site hub carts can also credit a viewable impression within 1 day. <a href="/ads/docs#pixel">Full setup guide</a></p></div></div></section>
+<p class="fine">Attribution: last click within ${all.some((x) => isPublicationCampaign(x.c) || (x.qrLinks?.length ?? 0) > 0) ? "7 days (30 days for print QR and publication campaigns)" : "7 days"}. Same-site hub carts can also credit a viewable impression within 1 day. <a href="/ads/docs#pixel">Full setup guide</a></p></div></div></section>
 <p style="margin-top:20px"><a class="btn ghost sm" href="/account/report.csv">Download daily report (CSV)</a></p>`;
   return shell({
     title: "Your ads · Birch Reserve",

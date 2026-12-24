@@ -3,7 +3,7 @@
  * in the same database, so preview QA never touches production delivery, ledgers or statements.
  * All DDL is additive (CREATE ... IF NOT EXISTS). Aggregate reporting only: no visitor-level rows leave this module.
  */
-import { AD_DEFAULTS, AD_SLOTS, findSlot, setContractHubs, type ContractHub, type Placement } from "./config";
+import { AD_DEFAULTS, AD_SLOTS, PUBLICATION_CLICK_WINDOW_DAYS, findSlot, isPublicationCampaign, setContractHubs, type ContractHub, type Placement } from "./config";
 import type { Campaign, CampaignStatus, Pricing } from "./engine";
 import { channelOf, dueDate, gatePassed, overrideLabel, ratesAt, splitCharges, splitReferralOrders, type Channel, type ChannelRateRow, type ChargeLine, type Gate, type MonthAgg, type RateRow, type RecipientRow, type Tier } from "./payoutSplit";
 import { listReferralOrders, toLine } from "./referrals";
@@ -186,6 +186,15 @@ const DDL = (s: string) => [
    SELECT 'migration', 'street.qa_flag', 'referral-e2e-2026-11-21', 'flagged ' || count(*) || ' street events as test: ids ' || coalesce(string_agg(id::text, ',' ORDER BY id), 'none')
    FROM upd HAVING NOT EXISTS (SELECT 1 FROM ${s}.ad_audit WHERE action = 'street.qa_flag' AND target = 'referral-e2e-2026-11-21')`,
   `INSERT INTO ${s}.ad_audit (actor, action, target, detail) SELECT 'seed','street.qr','mona/scale-intake-digital','https://scalehealth.ca/intake?code=STREET100&st=mona&qr=scale-intake-digital (Mona digital Scale intake QR registered)' WHERE NOT EXISTS (SELECT 1 FROM ${s}.ad_audit WHERE action = 'street.qr' AND target = 'mona/scale-intake-digital')`,
+  // Permanent print QR redirects + per-code event attribution (additive only; mirrors scripts/sql/2026-12-24-ad-qr-links.sql).
+  `CREATE TABLE IF NOT EXISTS ${s}.ad_qr_links (
+    code text PRIMARY KEY, campaign_id uuid, slot_key text, creative_id uuid, destination_url text NOT NULL,
+    utm_campaign text NOT NULL, kind text NOT NULL, location_label text, active boolean NOT NULL DEFAULT true,
+    is_test boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS ad_qr_links_campaign ON ${s}.ad_qr_links (campaign_id) WHERE campaign_id IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS ad_qr_links_kind ON ${s}.ad_qr_links (kind)`,
+  `ALTER TABLE ${s}.ad_events ADD COLUMN IF NOT EXISTS qr_code text`,
+  `CREATE INDEX IF NOT EXISTS ad_events_qr_code ON ${s}.ad_events (qr_code) WHERE qr_code IS NOT NULL`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -233,7 +242,7 @@ export async function audit(actor: string | null, action: string, target: string
 export type NewCampaign = {
   accountEmail: string; brand: string; category?: string | null; orderRef?: string | null; orderKind?: string | null;
   currency?: "usd" | "cad"; budgetMicros: number; pricing?: Pricing; primaryPlacement?: Placement; hubs?: string[];
-  allowSubstitute?: boolean; rateMultiplierBps?: number; clickUrl?: string | null; exclusive?: boolean; isTest?: boolean; notes?: string | null; actor?: string | null; seller?: "birch" | "scale"; internal?: boolean;
+  allowSubstitute?: boolean; rateMultiplierBps?: number; clickUrl?: string | null; clickWindowDays?: number; exclusive?: boolean; isTest?: boolean; notes?: string | null; actor?: string | null; seller?: "birch" | "scale"; internal?: boolean;
 };
 
 /** Idempotent per order_ref: a repeat (webhook retry) returns the existing campaign and adds no second credit. */
@@ -243,13 +252,17 @@ export async function createCampaign(n: NewCampaign): Promise<{ campaign: Campai
     const { rows } = await p.query(`SELECT * FROM ${S()}.ad_campaigns WHERE order_ref = $1`, [n.orderRef]);
     if (rows[0]) return { campaign: toCampaign(rows[0]), created: false };
   }
+  // Publication campaigns always enforce a 30-day attribution window (never the 7-day default).
+  const clickWindowDays = isPublicationCampaign(n)
+    ? Math.max(PUBLICATION_CLICK_WINDOW_DAYS, n.clickWindowDays ?? PUBLICATION_CLICK_WINDOW_DAYS)
+    : (n.clickWindowDays ?? AD_DEFAULTS.clickWindowDays);
   const { rows } = await p.query(
     `INSERT INTO ${S()}.ad_campaigns (account_email, brand, category, order_ref, order_kind, currency, budget_micros, pricing, primary_placement, hubs,
-      allow_substitute, rate_multiplier_bps, click_url, exclusive, is_test, notes, seller, internal)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) ON CONFLICT DO NOTHING RETURNING *`,
+      allow_substitute, rate_multiplier_bps, click_url, click_window_days, exclusive, is_test, notes, seller, internal)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) ON CONFLICT DO NOTHING RETURNING *`,
     [n.accountEmail.trim().toLowerCase(), n.brand.slice(0, 160), n.category ?? null, n.orderRef ?? null, n.orderKind ?? null, n.currency ?? "usd",
       Math.max(0, Math.round(n.budgetMicros)), n.pricing ?? "cpm", n.primaryPlacement ?? "post_purchase", n.hubs ?? [], n.allowSubstitute ?? true,
-      n.rateMultiplierBps ?? 10_000, n.clickUrl ?? null, n.exclusive ?? false, n.isTest ?? false, n.notes ?? null, n.seller === "scale" ? "scale" : "birch", n.internal === true],
+      n.rateMultiplierBps ?? 10_000, n.clickUrl ?? null, clickWindowDays, n.exclusive ?? false, n.isTest ?? false, n.notes ?? null, n.seller === "scale" ? "scale" : "birch", n.internal === true],
   );
   if (!rows[0]) {
     const again = await p.query(`SELECT * FROM ${S()}.ad_campaigns WHERE order_ref = $1`, [n.orderRef]);
@@ -293,9 +306,22 @@ const COLS: Record<keyof CampaignPatch, string> = {
 };
 export async function updateCampaign(id: string, patch: CampaignPatch, actor: string): Promise<Campaign | null> {
   const p = await db();
+  let nextPatch = patch;
+  if (patch.hubs !== undefined || patch.clickWindowDays !== undefined) {
+    const existing = await getCampaign(id);
+    if (existing) {
+      const hubs = patch.hubs ?? existing.hubs;
+      if (isPublicationCampaign({ hubs, orderKind: existing.orderKind })) {
+        const cw = patch.clickWindowDays ?? existing.clickWindowDays;
+        if (cw < PUBLICATION_CLICK_WINDOW_DAYS) {
+          nextPatch = { ...patch, clickWindowDays: PUBLICATION_CLICK_WINDOW_DAYS };
+        }
+      }
+    }
+  }
   const sets: string[] = [];
   const params: unknown[] = [];
-  for (const [k, v] of Object.entries(patch)) {
+  for (const [k, v] of Object.entries(nextPatch)) {
     if (v === undefined) continue;
     params.push(v instanceof Date ? v.toISOString() : v);
     sets.push(`${COLS[k as keyof CampaignPatch]} = $${params.length}`);
@@ -303,7 +329,7 @@ export async function updateCampaign(id: string, patch: CampaignPatch, actor: st
   if (sets.length === 0) return getCampaign(id);
   params.push(id);
   const { rows } = await p.query(`UPDATE ${S()}.ad_campaigns SET ${sets.join(", ")}, updated_at = now() WHERE id = $${params.length} RETURNING *`, params);
-  await audit(actor, "campaign.update", id, JSON.stringify(patch));
+  await audit(actor, "campaign.update", id, JSON.stringify(nextPatch));
   return rows[0] ? toCampaign(rows[0]) : null;
 }
 
@@ -558,8 +584,8 @@ export async function viewsTodayFor(vidHash: string, campaignIds: string[]): Pro
 }
 
 export type AdEvent = {
-  kind: "serve" | "view" | "click" | "conv"; campaignId: string; creativeId?: string | null; slotKey?: string | null; eligibility?: string | null;
-  vidHash?: string | null; dedupeKey?: string | null; clickId?: string | null; valueMicros?: number | null; currency?: string | null;
+  kind: "serve" | "view" | "click" | "conv" | "qr_scan" | "qr_request"; campaignId?: string | null; creativeId?: string | null; slotKey?: string | null; eligibility?: string | null;
+  vidHash?: string | null; dedupeKey?: string | null; clickId?: string | null; qrCode?: string | null; valueMicros?: number | null; currency?: string | null;
   attributedVia?: string | null; isTest: boolean; at?: Date;
 };
 
@@ -568,10 +594,10 @@ export async function insertEvent(e: AdEvent): Promise<number | null> {
   const p = await db();
   const slot = e.slotKey ? findSlot(e.slotKey) : null;
   const { rows } = await p.query(
-    `INSERT INTO ${S()}.ad_events (at, kind, campaign_id, creative_id, slot_key, hub, placement, eligibility, vid_hash, dedupe_key, click_id, value_micros, currency, attributed_via, is_test)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (dedupe_key) DO NOTHING RETURNING id`,
-    [(e.at ?? new Date()).toISOString(), e.kind, e.campaignId, e.creativeId ?? null, e.slotKey ?? null, slot?.hub ?? null, slot?.placement ?? null, e.eligibility ?? null,
-      e.vidHash ?? null, e.dedupeKey ?? null, e.clickId ?? null, e.valueMicros ?? null, e.currency ?? null, e.attributedVia ?? null, e.isTest],
+    `INSERT INTO ${S()}.ad_events (at, kind, campaign_id, creative_id, slot_key, hub, placement, eligibility, vid_hash, dedupe_key, click_id, qr_code, value_micros, currency, attributed_via, is_test)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT (dedupe_key) DO NOTHING RETURNING id`,
+    [(e.at ?? new Date()).toISOString(), e.kind, e.campaignId ?? null, e.creativeId ?? null, e.slotKey ?? null, slot?.hub ?? null, slot?.placement ?? null, e.eligibility ?? null,
+      e.vidHash ?? null, e.dedupeKey ?? null, e.clickId ?? null, e.qrCode ?? null, e.valueMicros ?? null, e.currency ?? null, e.attributedVia ?? null, e.isTest],
   );
   return rows[0] ? num(rows[0].id) : null;
 }
@@ -606,12 +632,45 @@ export async function chargeEvent(eventId: number, c: Campaign, slotKey: string,
   return true;
 }
 
-export async function findClick(clickId: string): Promise<{ campaignId: string; at: Date; slotKey: string | null; isTest: boolean } | null> {
+export async function findClick(clickId: string): Promise<{ campaignId: string; at: Date; slotKey: string | null; isTest: boolean; kind: "click" | "qr_scan"; qrCode: string | null } | null> {
   if (!/^[A-Za-z0-9_-]{10,40}$/.test(clickId)) return null;
   const p = await db();
-  const { rows } = await p.query(`SELECT campaign_id, at, slot_key, is_test FROM ${S()}.ad_events WHERE click_id = $1 AND kind = 'click' ORDER BY at DESC LIMIT 1`, [clickId]);
+  const { rows } = await p.query(
+    `SELECT campaign_id, at, slot_key, is_test, kind, qr_code FROM ${S()}.ad_events
+      WHERE click_id = $1 AND kind IN ('click', 'qr_scan') AND campaign_id IS NOT NULL ORDER BY at DESC LIMIT 1`,
+    [clickId],
+  );
   const r = rows[0];
-  return r ? { campaignId: String(r.campaign_id), at: new Date(String(r.at)), slotKey: (r.slot_key as string) ?? null, isTest: Boolean(r.is_test) } : null;
+  return r
+    ? {
+        campaignId: String(r.campaign_id),
+        at: new Date(String(r.at)),
+        slotKey: (r.slot_key as string) ?? null,
+        isTest: Boolean(r.is_test),
+        kind: r.kind === "qr_scan" ? "qr_scan" : "click",
+        qrCode: (r.qr_code as string) ?? null,
+      }
+    : null;
+}
+
+export async function findQrScanByClickId(clickId: string): Promise<{ qrCode: string; campaignId: string | null; slotKey: string | null; at: Date; isTest: boolean } | null> {
+  if (!/^[A-Za-z0-9_-]{10,40}$/.test(clickId)) return null;
+  const p = await db();
+  const { rows } = await p.query(
+    `SELECT qr_code, campaign_id, slot_key, at, is_test FROM ${S()}.ad_events
+      WHERE click_id = $1 AND kind = 'qr_scan' AND qr_code IS NOT NULL ORDER BY at DESC LIMIT 1`,
+    [clickId],
+  );
+  const r = rows[0];
+  return r
+    ? {
+        qrCode: String(r.qr_code),
+        campaignId: r.campaign_id ? String(r.campaign_id) : null,
+        slotKey: (r.slot_key as string) ?? null,
+        at: new Date(String(r.at)),
+        isTest: Boolean(r.is_test),
+      }
+    : null;
 }
 
 export async function findViews(dedupeKeys: string[]): Promise<Array<{ campaignId: string; at: Date; slotKey: string | null; isTest: boolean }>> {
@@ -648,7 +707,7 @@ export async function totalsByCampaign(ids: string[] | "all", sinceDays = 400): 
   const since = new Date(Date.now() - sinceDays * 864e5).toISOString();
   const { rows } = await p.query(
     `SELECT campaign_id::text AS c, kind, count(*)::int AS n, COALESCE(sum(cost_micros),0)::bigint AS cost, COALESCE(sum(value_micros),0)::bigint AS v
-       FROM ${S()}.ad_events WHERE at >= $1 ${ids === "all" ? "" : "AND campaign_id = ANY($2::uuid[])"} GROUP BY campaign_id, kind`,
+       FROM ${S()}.ad_events WHERE at >= $1 AND campaign_id IS NOT NULL ${ids === "all" ? "" : "AND campaign_id = ANY($2::uuid[])"} GROUP BY campaign_id, kind`,
     ids === "all" ? [since] : [since, ids],
   );
   return fold(rows, (r) => String(r.c));
@@ -854,7 +913,7 @@ export async function royalties(months = 6, opts: { testOnly?: boolean } = {}): 
 export async function partnerShares(): Promise<Map<string, number | null>> {
   const now = Date.now();
   const rates = (await rateHistory());
-  const parts = new Set(AD_SLOTS.map((s) => s.partner));
+  const parts = new Set(AD_SLOTS.filter((s) => s.partner).map((s) => s.partner));
   return new Map([...parts].map((p) => [p, ratesAt(rates, p, now)?.hubBps ?? null]));
 }
 export async function setPartnerShare(partner: string, bps: number | null, actor: string): Promise<void> {
@@ -918,6 +977,7 @@ export async function purgeTestCampaign(id: string, actor: string): Promise<bool
   const c = await getCampaign(id);
   if (!c || !c.isTest) return false;
   const p = await db();
+  await p.query(`DELETE FROM ${S()}.ad_qr_links WHERE campaign_id = $1 AND is_test = true`, [id]);
   await p.query(`DELETE FROM ${S()}.ad_events WHERE campaign_id = $1 AND is_test = true`, [id]);
   await p.query(`DELETE FROM ${S()}.ad_ledger WHERE campaign_id = $1 AND is_test = true`, [id]);
   await p.query(`DELETE FROM ${S()}.ad_creative_variants WHERE creative_id IN (SELECT id FROM ${S()}.ad_creatives WHERE campaign_id = $1)`, [id]);
@@ -925,6 +985,165 @@ export async function purgeTestCampaign(id: string, actor: string): Promise<bool
   await p.query(`DELETE FROM ${S()}.ad_campaigns WHERE id = $1 AND is_test = true`, [id]);
   await audit(actor, "campaign.purge_test", id, c.brand);
   return true;
+}
+
+/* --------------------------------------------------------------------------------------------- permanent print QR links */
+export const QR_LINK_KINDS = ["reader", "sponsor", "house", "survey", "founding25", "tablecard"] as const;
+export type QrLinkKind = (typeof QR_LINK_KINDS)[number];
+
+export type QrLink = {
+  code: string;
+  campaignId: string | null;
+  slotKey: string | null;
+  creativeId: string | null;
+  destinationUrl: string;
+  utmCampaign: string;
+  kind: QrLinkKind;
+  locationLabel: string | null;
+  active: boolean;
+  isTest: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+const toQrLink = (r: Record<string, unknown>): QrLink => ({
+  code: String(r.code),
+  campaignId: r.campaign_id ? String(r.campaign_id) : null,
+  slotKey: (r.slot_key as string) ?? null,
+  creativeId: r.creative_id ? String(r.creative_id) : null,
+  destinationUrl: String(r.destination_url),
+  utmCampaign: String(r.utm_campaign),
+  kind: (QR_LINK_KINDS as readonly string[]).includes(String(r.kind)) ? (String(r.kind) as QrLinkKind) : "reader",
+  locationLabel: (r.location_label as string) ?? null,
+  active: Boolean(r.active),
+  isTest: Boolean(r.is_test),
+  createdAt: new Date(String(r.created_at)),
+  updatedAt: new Date(String(r.updated_at)),
+});
+
+export type NewQrLink = {
+  code: string;
+  campaignId?: string | null;
+  slotKey?: string | null;
+  creativeId?: string | null;
+  destinationUrl: string;
+  utmCampaign: string;
+  kind: QrLinkKind;
+  locationLabel?: string | null;
+  active?: boolean;
+  isTest?: boolean;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Upsert a permanent print QR link. Changing a destination is a row update, never a reprint. */
+export async function upsertQrLink(input: NewQrLink, actor: string): Promise<QrLink> {
+  const code = input.code.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(code)) throw new Error("Invalid QR code slug.");
+  if (!(QR_LINK_KINDS as readonly string[]).includes(input.kind)) throw new Error("Invalid QR link kind.");
+  const campaignId = input.campaignId && UUID_RE.test(input.campaignId) ? input.campaignId : null;
+  const creativeId = input.creativeId && UUID_RE.test(input.creativeId) ? input.creativeId : null;
+  const p = await db();
+  const { rows } = await p.query(
+    `INSERT INTO ${S()}.ad_qr_links (code, campaign_id, slot_key, creative_id, destination_url, utm_campaign, kind, location_label, active, is_test)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     ON CONFLICT (code) DO UPDATE SET
+       campaign_id = EXCLUDED.campaign_id, slot_key = EXCLUDED.slot_key, creative_id = EXCLUDED.creative_id,
+       destination_url = EXCLUDED.destination_url, utm_campaign = EXCLUDED.utm_campaign, kind = EXCLUDED.kind,
+       location_label = EXCLUDED.location_label, active = EXCLUDED.active, is_test = EXCLUDED.is_test, updated_at = now()
+     RETURNING *`,
+    [code, campaignId, input.slotKey ?? null, creativeId, input.destinationUrl.trim(), input.utmCampaign.trim(), input.kind, input.locationLabel ?? null, input.active !== false, input.isTest === true],
+  );
+  // Any campaign attached to a print QR gets the 30-day publication attribution window.
+  if (campaignId) {
+    await p.query(
+      `UPDATE ${S()}.ad_campaigns SET click_window_days = $2, updated_at = now() WHERE id = $1 AND click_window_days < $2`,
+      [campaignId, PUBLICATION_CLICK_WINDOW_DAYS],
+    );
+  }
+  await audit(actor, "qr.upsert", code, `${input.kind} → ${input.destinationUrl.slice(0, 200)}`);
+  return toQrLink(rows[0]!);
+}
+
+export async function getQrLink(code: string): Promise<QrLink | null> {
+  const clean = code.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(clean)) return null;
+  const p = await db();
+  const { rows } = await p.query(`SELECT * FROM ${S()}.ad_qr_links WHERE code = $1`, [clean]);
+  return rows[0] ? toQrLink(rows[0]) : null;
+}
+
+export async function listQrLinks(opts: { campaignId?: string; campaignIds?: string[]; activeOnly?: boolean; kind?: QrLinkKind } = {}): Promise<QrLink[]> {
+  const p = await db();
+  const where: string[] = [];
+  const params: unknown[] = [];
+  if (opts.campaignId) {
+    params.push(opts.campaignId);
+    where.push(`campaign_id = $${params.length}::uuid`);
+  }
+  if (opts.campaignIds) {
+    if (opts.campaignIds.length === 0) return [];
+    params.push(opts.campaignIds);
+    where.push(`campaign_id = ANY($${params.length}::uuid[])`);
+  }
+  if (opts.activeOnly) where.push("active = true");
+  if (opts.kind) {
+    params.push(opts.kind);
+    where.push(`kind = $${params.length}`);
+  }
+  const { rows } = await p.query(
+    `SELECT * FROM ${S()}.ad_qr_links ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT 500`,
+    params,
+  );
+  return rows.map(toQrLink);
+}
+
+export async function setQrLinkActive(code: string, active: boolean, actor: string): Promise<boolean> {
+  const clean = code.trim().toLowerCase();
+  const p = await db();
+  const { rows } = await p.query(`UPDATE ${S()}.ad_qr_links SET active = $2, updated_at = now() WHERE code = $1 RETURNING code`, [clean, active]);
+  if (rows.length) await audit(actor, active ? "qr.enable" : "qr.disable", clean);
+  return rows.length > 0;
+}
+
+export type QrCodeStats = { scans: number; requests: number; convs: number; convValueMicros: number };
+
+/** Aggregate scan, attributed request, and conversion counts per permanent QR code. */
+export async function qrStatsByCode(opts: { codes?: string[]; campaignIds?: string[]; includeTest?: boolean; sinceDays?: number } = {}): Promise<Map<string, QrCodeStats>> {
+  const out = new Map<string, QrCodeStats>();
+  if (opts.codes && opts.codes.length === 0) return out;
+  if (opts.campaignIds && opts.campaignIds.length === 0) return out;
+  const p = await db();
+  const since = new Date(Date.now() - (opts.sinceDays ?? 400) * 864e5).toISOString();
+  const where = [`at >= $1`, `qr_code IS NOT NULL`, `kind IN ('qr_scan', 'qr_request', 'conv')`];
+  const params: unknown[] = [since];
+  if (opts.codes) {
+    params.push(opts.codes);
+    where.push(`qr_code = ANY($${params.length}::text[])`);
+  }
+  if (opts.campaignIds) {
+    params.push(opts.campaignIds);
+    where.push(`campaign_id = ANY($${params.length}::uuid[])`);
+  }
+  if (opts.includeTest === false) where.push("is_test = false");
+  const { rows } = await p.query(
+    `SELECT qr_code, kind, count(*)::int AS n, COALESCE(sum(value_micros),0)::bigint AS v
+       FROM ${S()}.ad_events WHERE ${where.join(" AND ")} GROUP BY qr_code, kind`,
+    params,
+  );
+  for (const r of rows) {
+    const code = String(r.qr_code);
+    const s = out.get(code) ?? { scans: 0, requests: 0, convs: 0, convValueMicros: 0 };
+    const n = num(r.n);
+    if (r.kind === "qr_scan") s.scans += n;
+    else if (r.kind === "qr_request") s.requests += n;
+    else if (r.kind === "conv") {
+      s.convs += n;
+      s.convValueMicros += num(r.v);
+    }
+    out.set(code, s);
+  }
+  return out;
 }
 
 export const SLOT_KEYS = AD_SLOTS.map((s) => s.key);

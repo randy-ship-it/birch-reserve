@@ -3,7 +3,11 @@
  * Every count shown anywhere comes from rows these functions write. Nothing is modelled or padded here.
  */
 import type Stripe from "stripe";
-import { AD_DEFAULTS, EXCLUSIVE_RATE_BPS, MICROS, adsServingEnabled, findSlot, isBotUa, type AdSlot } from "./config";
+import {
+  AD_DEFAULTS, EXCLUSIVE_RATE_BPS, MICROS, PUBLICATION_CLICK_WINDOW_DAYS,
+  adsServingEnabled, findSlot, isBotUa, isNonHubSlot, isPublicationCampaign, isPublicationSlotKey,
+  type AdSlot,
+} from "./config";
 import { canSpend, eventCostMicros, landingUrl, pickAd, type Campaign } from "./engine";
 import { hashRef, pixelId, randomId, sign, verify, visitorHash } from "./auth";
 import * as store from "./store";
@@ -46,8 +50,9 @@ export async function serve(input: ServeInput): Promise<ServeResult> {
   if (!slot) return { fill: false, reason: "unknown_slot" };
   if (!slot.live) return { fill: false, reason: "slot_not_live" };
   if (isBotUa(input.ua)) return { fill: false, reason: "filtered" };
-  // Hub guard (Randy Nov 21 2026 3:42/3:43 PM): no ads on a hub unless Randy or Jon enabled that hub (default OFF). QA test hubs carry test campaigns only.
-  if (slot.kind !== "marketing" && !slot.test && !(await store.hubServingEnabled(slot.hub))) return { fill: false, reason: "hub_not_enabled" };
+  // Hub guard (Randy Nov 21 2026 3:42/3:43 PM): no ads on a hub unless Randy or Jon enabled that hub (default OFF).
+  // Non-hub slots (marketing and explicit opt-in publication slots) bypass the hub switch; QA test hubs carry test campaigns only.
+  if (!isNonHubSlot(slot) && !slot.test && !(await store.hubServingEnabled(slot.hub))) return { fill: false, reason: "hub_not_enabled" };
   const vidHash = !input.dnt && input.vid ? visitorHash(input.vid, now) : null;
   const rows = await candidates(now);
   const ids = rows.map((r) => r.campaign.id);
@@ -129,6 +134,138 @@ export async function recordClick(token: unknown, ua: string | undefined, now = 
   return { location, counted: true, billed: await bill(id, c, slot, "click", now) };
 }
 
+export type QrScanResult = {
+  location: string;
+  counted: boolean;
+  clickId?: string;
+  reason?: "unknown_or_inactive" | "filtered" | "bad_destination";
+};
+
+/** Fallback reader edition URL when a print QR code is unknown or inactive (never 404). */
+export function fallbackReaderEditionUrl(origin: string): string {
+  const configured = (process.env.EDITIONS_FALLBACK_URL ?? "").trim();
+  const base = origin.replace(/\/+$/, "");
+  if (configured) {
+    try {
+      const u = new URL(configured, `${base}/`);
+      if (u.protocol === "https:" || u.protocol === "http:") return u.toString();
+    } catch { /* fall through to default edition path */ }
+  }
+  const slug = (process.env.EDITIONS_DEFAULT_SLUG ?? "rosedale").trim().toLowerCase().replace(/[^a-z0-9-]/g, "") || "rosedale";
+  const issue = (process.env.EDITIONS_DEFAULT_ISSUE ?? "01").trim().toLowerCase().replace(/[^a-z0-9-]/g, "") || "01";
+  return `${base}/editions/${encodeURIComponent(slug)}/${encodeURIComponent(issue)}`;
+}
+
+/**
+ * Append print QR attribution parameters to a destination URL while preserving any existing query
+ * parameters and fragment. Accepts absolute http(s) URLs or site-relative paths.
+ */
+export function buildQrDestinationUrl(
+  destinationUrl: string,
+  opts: { origin: string; clickId?: string | null; utmCampaign: string; qrCode?: string | null },
+): string | null {
+  try {
+    const base = opts.origin.replace(/\/+$/, "") || "https://birchreserve.net";
+    const u = new URL(destinationUrl, `${base}/`);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+    if (opts.clickId) u.searchParams.set("br_click", opts.clickId);
+    u.searchParams.set("utm_source", "local_paper");
+    u.searchParams.set("utm_medium", "print_qr");
+    if (opts.utmCampaign) u.searchParams.set("utm_campaign", opts.utmCampaign);
+    // Preserve code for internal edition request pages so the form can pre-populate hidden qr_code when not already present.
+    if (opts.qrCode && u.origin === new URL(`${base}/`).origin && u.pathname.startsWith("/editions/") && !u.searchParams.has("qr")) {
+      u.searchParams.set("qr", opts.qrCode);
+    }
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Permanent print QR redirect.
+ * - Never expires (no 1-hour token TTL) and has no 400ms minClickMs gate.
+ * - Bots still receive a 302 redirect, without writing an ad_events row.
+ * - Unknown or inactive codes 302 to the reader edition (never 404).
+ */
+export async function recordQrScan(code: string, ua: string | undefined, origin: string, now = Date.now()): Promise<QrScanResult> {
+  const link = await store.getQrLink(code);
+  if (!link || !link.active) {
+    return { location: fallbackReaderEditionUrl(origin), counted: false, reason: "unknown_or_inactive" };
+  }
+  const bot = isBotUa(ua);
+  const clickId = bot ? null : randomId(16);
+  const location = buildQrDestinationUrl(link.destinationUrl, {
+    origin,
+    clickId,
+    utmCampaign: link.utmCampaign,
+    qrCode: link.code,
+  });
+  if (!location) {
+    return { location: fallbackReaderEditionUrl(origin), counted: false, reason: "bad_destination" };
+  }
+  if (bot || !clickId) {
+    return { location, counted: false, reason: "filtered" };
+  }
+  const campaign = link.campaignId ? await store.getCampaign(link.campaignId) : null;
+  await store.insertEvent({
+    kind: "qr_scan",
+    campaignId: campaign?.id ?? link.campaignId,
+    creativeId: link.creativeId,
+    slotKey: link.slotKey,
+    dedupeKey: `qr:${clickId}`,
+    clickId,
+    qrCode: link.code,
+    attributedVia: link.kind,
+    isTest: link.isTest || Boolean(campaign?.isTest),
+    at: new Date(now),
+  });
+  return { location, counted: true, clickId };
+}
+
+/** Attribute a submitted local-paper request / edition signup back to its QR code and/or br_click scan. */
+export async function recordQrRequestAttribution(input: {
+  qrCode?: string | null;
+  clickId?: string | null;
+  dedupeRef?: string | null;
+  isTest?: boolean;
+  now?: number;
+}): Promise<{ recorded: boolean; qrCode?: string | null; campaignId?: string | null }> {
+  const now = input.now ?? Date.now();
+  const rawClick = (input.clickId ?? "").trim();
+  const rawCode = (input.qrCode ?? "").trim().toLowerCase();
+  if (!rawClick && !rawCode) return { recorded: false };
+
+  let scan = rawClick ? await store.findQrScanByClickId(rawClick) : null;
+  // Enforce the 30-day publication attribution window on br_click lookups.
+  if (scan && now - scan.at.getTime() > PUBLICATION_CLICK_WINDOW_DAYS * 864e5) scan = null;
+
+  const code = scan?.qrCode ?? (rawCode || null);
+  const link = code ? await store.getQrLink(code) : null;
+  if (!scan && !link) return { recorded: false };
+
+  const campaignId = scan?.campaignId ?? link?.campaignId ?? null;
+  const slotKey = scan?.slotKey ?? link?.slotKey ?? null;
+  const creativeId = link?.creativeId ?? null;
+  const dedupeKey = input.dedupeRef
+    ? `qreq:${code ?? "none"}:${hashRef(input.dedupeRef)}`
+    : `qreq:${code ?? "none"}:${rawClick || randomId(10)}:${Math.floor(now / 60_000)}`;
+
+  const id = await store.insertEvent({
+    kind: "qr_request",
+    campaignId,
+    creativeId,
+    slotKey,
+    dedupeKey,
+    clickId: scan ? rawClick : null,
+    qrCode: code,
+    attributedVia: scan ? "qr_click" : "qr_code",
+    isTest: Boolean(input.isTest || scan?.isTest || link?.isTest),
+    at: new Date(now),
+  });
+  return { recorded: id !== null, qrCode: code, campaignId };
+}
+
 export type ConversionInput = {
   source: "pixel" | "postback";
   pixel?: string | null; // pixel tag id (pixel source)
@@ -141,16 +278,22 @@ export type ConversionInput = {
   now?: number;
 };
 
-/** Attribute a conversion to the last click (click window) or, on same-origin hub carts, the last viewable impression (view window). */
+/** Attribute a conversion to the last click or print QR scan (click window) or, on same-origin hub carts, the last viewable impression (view window). */
 export async function recordConversion(input: ConversionInput): Promise<{ attributed: boolean; via?: "click" | "view"; duplicate?: boolean; reason?: string }> {
   const now = input.now ?? Date.now();
   const owns = (c: Campaign) => (input.source === "pixel" ? input.pixel === pixelId(c.accountEmail) : input.accountEmail === c.accountEmail);
-  let hit: { campaign: Campaign; via: "click" | "view"; slotKey: string | null } | null = null;
+  let hit: { campaign: Campaign; via: "click" | "view"; slotKey: string | null; qrCode: string | null; clickId: string | null } | null = null;
   if (input.clickId) {
     const click = await store.findClick(input.clickId);
     if (click) {
       const c = await store.getCampaign(click.campaignId);
-      if (c && owns(c) && now - click.at.getTime() <= c.clickWindowDays * 864e5) hit = { campaign: c, via: "click", slotKey: click.slotKey };
+      if (c && owns(c)) {
+        const isPub = click.kind === "qr_scan" || isPublicationCampaign(c) || isPublicationSlotKey(click.slotKey);
+        const windowDays = isPub ? Math.max(c.clickWindowDays, PUBLICATION_CLICK_WINDOW_DAYS) : c.clickWindowDays;
+        if (now - click.at.getTime() <= windowDays * 864e5) {
+          hit = { campaign: c, via: "click", slotKey: click.slotKey, qrCode: click.qrCode, clickId: input.clickId };
+        }
+      }
     }
   }
   if (!hit && input.viewIds?.length) {
@@ -158,7 +301,7 @@ export async function recordConversion(input: ConversionInput): Promise<{ attrib
     for (const v of await store.findViews(keys)) {
       const c = await store.getCampaign(v.campaignId);
       if (c && owns(c) && now - v.at.getTime() <= c.viewWindowDays * 864e5) {
-        hit = { campaign: c, via: "view", slotKey: v.slotKey };
+        hit = { campaign: c, via: "view", slotKey: v.slotKey, qrCode: null, clickId: null };
         break;
       }
     }
@@ -168,7 +311,7 @@ export async function recordConversion(input: ConversionInput): Promise<{ attrib
   const order = input.orderId ? hashRef(String(input.orderId).slice(0, 200)) : null;
   const dedupe = order ? `conv:${hit.campaign.id}:${order}` : `conv:${hit.campaign.id}:${input.clickId ?? input.viewIds?.[0]}:${Math.floor(now / 60_000)}`;
   const id = await store.insertEvent({
-    kind: "conv", campaignId: hit.campaign.id, slotKey: hit.slotKey, dedupeKey: dedupe, valueMicros: value,
+    kind: "conv", campaignId: hit.campaign.id, slotKey: hit.slotKey, dedupeKey: dedupe, clickId: hit.clickId, qrCode: hit.qrCode, valueMicros: value,
     currency: input.currency && /^[a-z]{3}$/i.test(input.currency) ? input.currency.toLowerCase() : null, attributedVia: hit.via, isTest: hit.campaign.isTest, at: new Date(now),
   });
   return id === null ? { attributed: true, via: hit.via, duplicate: true } : { attributed: true, via: hit.via };

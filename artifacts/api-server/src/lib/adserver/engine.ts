@@ -110,6 +110,8 @@ export function eligibility(c: Campaign, slot: AdSlot): Eligibility {
   if (slot.test && !c.isTest) return null; // QA hubs never carry real buyers
   // Marketing/intake pages: only campaigns that name the page explicitly, never by auto-move.
   if (slot.kind === "marketing") return c.hubs.includes(slot.hub) ? "primary" : null;
+  // Publication edition slots: explicit opt-in only — never auto-filled from hub inventory, never auto-moved.
+  if (slot.kind === "publication") return c.hubs.includes(slot.key) || c.hubs.includes(slot.hub) ? "primary" : null;
   if (c.hubs.length > 0 && !c.hubs.includes(slot.hub)) return null;
   if (slot.placement === c.primaryPlacement) return "primary";
   if (!c.allowSubstitute) return null;

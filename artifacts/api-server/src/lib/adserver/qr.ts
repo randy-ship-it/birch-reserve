@@ -60,3 +60,25 @@ export function qrPng(text: string, scale = 12): Buffer {
   ihdr[9] = 0;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
+
+/** Permanent print QR slug pattern: lowercase letters, digits, hyphens (e.g. `lp-rosedale-01-reader-p12`). */
+export const QR_CODE_RE = /^[a-z0-9][a-z0-9-]{1,79}$/;
+
+/**
+ * Build the permanent QR redirect URL for print pieces.
+ * Strictly encodes `/v1/ads/qr/:code` or `/q/:code` (never expiring `/v1/ads/c` click tokens).
+ */
+export function qrRedirectUrl(origin: string, code: string, opts: { short?: boolean } = {}): string {
+  const clean = code.trim().toLowerCase();
+  if (!QR_CODE_RE.test(clean)) throw new Error("Invalid QR code slug.");
+  const base = origin.replace(/\/+$/, "");
+  return `${base}/${opts.short ? "q" : "v1/ads/qr"}/${encodeURIComponent(clean)}`;
+}
+
+export function qrLinkSvg(origin: string, code: string, opts: { px?: number; short?: boolean } = {}): string {
+  return qrSvg(qrRedirectUrl(origin, code, opts), opts.px);
+}
+
+export function qrLinkPng(origin: string, code: string, opts: { scale?: number; short?: boolean } = {}): Buffer {
+  return qrPng(qrRedirectUrl(origin, code, opts), opts.scale);
+}
