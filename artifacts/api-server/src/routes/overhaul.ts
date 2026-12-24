@@ -26,6 +26,7 @@ import { MEDIA_KIT_CATEGORIES } from "../lib/overhaul/mediaKit";
 import { PARTNERS_KIND, PARTNER_LIMITS, PARTNER_TRACK_KEYS, partnerTrackName, partnerTrackKey } from "../lib/overhaul/partners";
 import { upsertLeadSafe } from "../lib/leads";
 import { queueFridayPush } from "../lib/fridayPush";
+import { recordQrRequestAttribution } from "../lib/adserver/service";
 import { ACT_OPENNESS, ACT_ROLES, activationMeta, activationSummary, parseActivation } from "../lib/overhaul/adActivation";
 import { createHash } from "node:crypto";
 import { buildBrandsAccessPayload, codeMatches, signBrandsAccessToken, verifyBrandsAccessToken } from "../lib/overhaul/brandsAccess";
@@ -45,7 +46,9 @@ function limited(req: Request, max: number, windowMs = 60_000): boolean {
 
 const str = (v: unknown, max = 500) => String(v ?? "").trim().slice(0, max);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const LEAD_KINDS: IntakeKind[] = ["hub_access", "cobranded_hub_inquiry", "display_cpc_inquiry", "publisher_studio", "area_lock_interest", "agency_inquiry", "deposit_interest", "premium_inquiry", "gtm_setup_inquiry", "street_team_inquiry", PARTNERS_KIND];
+const LOCAL_PAPER_REQUEST_KIND: IntakeKind = "local_paper_request";
+const LOCAL_PAPER_FORMATS = new Set(["print", "digital", "both"]);
+const LEAD_KINDS: IntakeKind[] = ["hub_access", "cobranded_hub_inquiry", "display_cpc_inquiry", "publisher_studio", "area_lock_interest", "agency_inquiry", "deposit_interest", "premium_inquiry", "gtm_setup_inquiry", "street_team_inquiry", PARTNERS_KIND, LOCAL_PAPER_REQUEST_KIND];
 
 function originOf(req: Request): string {
   const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "birchreserve.net");
@@ -228,6 +231,47 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
       }
       for (const k of Object.keys(meta)) if (!["partner_track", "region", "reach", "offer"].includes(k)) delete meta[k];
     }
+    // Local paper request-only edition intake: strict server-side validation, consent required, QR code + br_click preserved.
+    let localPaperMeta: { category: string; preferredFormat: string; qrCode: string; brClick: string; pubSlug: string; pubIssue: string } | null = null;
+    if (kind === LOCAL_PAPER_REQUEST_KIND) {
+      if (str(body.company_url, 200) || str(fields["company_url"], 200) || str(body.hp, 200)) {
+        res.json({ ok: true, stored: "skipped", alert: "skipped" });
+        return;
+      }
+      const businessName = str(body.company, 160);
+      const contactName = str(body.name, 120);
+      const category = str(fields["category"] ?? body.category, 120);
+      const preferredFormat = str(fields["preferred_format"] ?? body.preferred_format, 40).toLowerCase();
+      const rawConsent = fields["consent"] ?? body.consent;
+      const consent = rawConsent === true || rawConsent === "true" || rawConsent === "on" || rawConsent === "1";
+      const qrCode = str(fields["qr_code"] ?? fields["qr"] ?? body.qr_code ?? body.qr, 80).toLowerCase().replace(/[^a-z0-9-]/g, "");
+      const brClick = str(fields["br_click"] ?? body.br_click, 60).replace(/[^A-Za-z0-9_-]/g, "");
+      const pubSlug = str(fields["pub_slug"] ?? body.pub_slug, 60).toLowerCase().replace(/[^a-z0-9-]/g, "");
+      const pubIssue = str(fields["pub_issue"] ?? body.pub_issue, 30).toLowerCase().replace(/[^a-z0-9-]/g, "");
+      if (!businessName || !contactName || !category || !LOCAL_PAPER_FORMATS.has(preferredFormat)) {
+        res.status(400).json({ error: "Provide your business name, contact name, email, category, and preferred format (print, digital, or both)." });
+        return;
+      }
+      if (!consent) {
+        res.status(400).json({ error: "Please confirm permission for Birch Reserve to contact you about placement." });
+        return;
+      }
+      // eslint-disable-next-line no-control-regex
+      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(`${businessName}${contactName}${category}${body.message ?? ""}`)) {
+        res.status(400).json({ error: "Check your details and try again." });
+        return;
+      }
+      localPaperMeta = { category, preferredFormat, qrCode, brClick, pubSlug, pubIssue };
+      for (const k of Object.keys(meta)) delete meta[k];
+      meta["source"] = "local_paper_request";
+      meta["category"] = category;
+      meta["preferred_format"] = preferredFormat;
+      meta["consent"] = "yes";
+      if (qrCode) meta["qr_code"] = qrCode;
+      if (brClick) meta["br_click"] = brClick;
+      if (pubSlug) meta["pub_slug"] = pubSlug;
+      if (pubIssue) meta["pub_issue"] = pubIssue;
+    }
     const leadTest = isTestLead({ email, name: str(body.name, 120), company: str(body.company, 160), test: body.test });
     const intake = {
       kind,
@@ -241,8 +285,8 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
       meta,
       utm: utmOf(body),
     };
-    // Partnerships: also store one row in the local leads store (source partners + track). Never throws.
-    let partnerLeadId: string | undefined;
+    // Partnerships and local paper requests: store one row in the local leads store. Never throws.
+    let storedLeadId: string | undefined;
     if (kind === PARTNERS_KIND) {
       const id = `partners:${createHash("sha256").update(`${email.toLowerCase()}|${partnerTrack}|${intake.message ?? ""}|${Date.now()}`).digest("hex").slice(0, 20)}`;
       const lead = await upsertLeadSafe({
@@ -252,7 +296,49 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
         size: meta["reach"], pagePath: intake.path, isTest: leadTest,
         meta: { partner_track: partnerTrack, category: partnerTrack },
       } as Parameters<typeof upsertLeadSafe>[0]);
-      partnerLeadId = lead?.id;
+      storedLeadId = lead?.id;
+    } else if (kind === LOCAL_PAPER_REQUEST_KIND && localPaperMeta) {
+      const lp = localPaperMeta;
+      const utm = intake.utm;
+      const id = `local_paper:${createHash("sha256").update(`${email.toLowerCase()}|${lp.pubSlug}|${lp.preferredFormat}|${lp.qrCode}|${Date.now()}`).digest("hex").slice(0, 20)}`;
+      const lead = await upsertLeadSafe({
+        id,
+        source: "local_paper_request",
+        sourceRef: lp.qrCode || lp.pubSlug || id,
+        name: intake.name,
+        company: intake.company,
+        email: email.toLowerCase(),
+        need: [
+          `Format: ${lp.preferredFormat}`,
+          `Category: ${lp.category}`,
+          lp.pubSlug && `Edition: ${lp.pubSlug}${lp.pubIssue ? ` / ${lp.pubIssue}` : ""}`,
+          lp.qrCode && `QR: ${lp.qrCode}`,
+          intake.message && `Note: ${intake.message}`,
+        ].filter(Boolean).join("\n").slice(0, 1000),
+        pagePath: intake.path,
+        utmSource: utm.utm_source,
+        utmMedium: utm.utm_medium,
+        utmCampaign: utm.utm_campaign,
+        isTest: leadTest,
+        meta: {
+          category: lp.category,
+          preferred_format: lp.preferredFormat,
+          ...(lp.qrCode ? { qr: lp.qrCode } : {}),
+          ...(lp.brClick ? { br_click: lp.brClick } : {}),
+          ...(lp.pubSlug ? { pub_slug: lp.pubSlug } : {}),
+          ...(lp.pubIssue ? { pub_issue: lp.pubIssue } : {}),
+          consent_at: new Date().toISOString(),
+        },
+      } as Parameters<typeof upsertLeadSafe>[0]);
+      storedLeadId = lead?.id;
+      if (lp.qrCode || lp.brClick) {
+        await recordQrRequestAttribution({
+          qrCode: lp.qrCode || null,
+          clickId: lp.brClick || null,
+          dedupeRef: id,
+          isTest: leadTest,
+        }).catch(() => undefined);
+      }
     }
     // Test submissions keep the [TEST] alert but never reach the CRM.
     const friday = leadTest ? { status: "skipped" as const, externalId: intakeExternalId(intake) } : await sendIntake(intake);
@@ -277,7 +363,7 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
       replyTo: email,
       isTest: leadTest,
     });
-    res.json({ ok: true, stored: friday.status, alert: alert.status, ...(leadTest ? { alertId: alert.id ?? null, ...(partnerLeadId ? { leadId: partnerLeadId } : {}) } : {}) });
+    res.json({ ok: true, stored: friday.status, alert: alert.status, ...(storedLeadId ? { leadId: storedLeadId } : {}), ...(leadTest ? { alertId: alert.id ?? null } : {}) });
   });
 
   /**

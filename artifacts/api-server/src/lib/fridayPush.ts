@@ -84,6 +84,7 @@ const SOURCE_LABEL: Record<Lead["source"], string> = {
   brand_intake: "Birch Monetization Kit intake",
   partners: "Birch partnership inquiry",
   activation: "Birch ad activation (inventory estimate + ad openness)",
+  local_paper_request: "Birch local paper placement request",
 };
 
 /** meta.source buckets Emma asked for. */
@@ -100,6 +101,7 @@ const META_SOURCE: Record<Lead["source"], "chat" | "voice" | "form" | "email_cap
   brand_intake: "form",
   partners: "form",
   activation: "form",
+  local_paper_request: "form",
 };
 
 /** Public SKUs only: $190 hold, $490 seat. */
@@ -123,6 +125,9 @@ export function buildFridayMeta(lead: Lead): Record<string, string | number | bo
   put("currency", lead.meta.currency?.toUpperCase());
   put("utm_source", lead.utmSource);
   put("utm_campaign", lead.utmCampaign);
+  put("qr", lead.meta.qr);
+  put("pub_slug", lead.meta.pub_slug);
+  put("preferred_format", lead.meta.preferred_format);
   if (lead.source === "inventory_signup") {
     put("need", lead.need?.split("\n")[0] ?? null, 500);
   } else {
@@ -320,7 +325,7 @@ export async function pushLeadToFriday(leadId: string, now: Date = new Date()): 
   try {
     const current = await store.get(leadId);
     if (!current || !leadIsActionable(current)) return undefined;
-    if (current.source === "brand_intake" || current.source === "partners") {
+    if (current.source === "brand_intake" || current.source === "partners" || current.source === "local_paper_request") {
       // Monetization Kit intakes already live in Friday via brand-intake v1: never re-push (no duplicate CRM lead).
       const result: FridayResult = { status: "sent", contactId: current.meta.friday_intake_id ?? null, dealId: null };
       if (current.fridayStatus !== "sent") await store.markFriday(leadId, result, now, false);

@@ -106,6 +106,9 @@ const API_PATHS = [
   "/buy/?",
   "/hub-proof/?",
   "/intake/hub-proof/?",
+  // Permanent print QR alias and isolated draft-gated editions.
+  "/q(?:/.*)?",
+  "/editions(?:/.*)?",
   // Blog (server-rendered).
   "/blog(?:/[a-z0-9-]+)?/?",
 ];
