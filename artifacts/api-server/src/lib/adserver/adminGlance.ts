@@ -11,6 +11,7 @@ const SOURCES: Array<[LeadSource, string]> = [
   ["partners", "Hub intake (publisher)"],
   ["activation", "Hub ad-activation answers"],
   ["inventory_signup", "Hub signups"],
+  ["local_paper_request", "Local paper requests"],
   ["checkout", "Paid checkouts"],
 ];
 

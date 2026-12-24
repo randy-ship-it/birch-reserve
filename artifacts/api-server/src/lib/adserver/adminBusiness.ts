@@ -121,7 +121,7 @@ export function commissionsHtml(rows: ReserveRow[] | null, rates: CommissionRate
 export const leadSiteOf = (l: Lead): "birch" | "scale" =>
   /scale/i.test(l.utmSource ?? "") || /scalehealth\.ca|\/intake\/_m/i.test(`${l.landingPage ?? ""} ${l.referrer ?? ""} ${l.pagePath ?? ""}`) ? "scale" : "birch";
 
-const KIND: Array<[Lead["source"], string]> = [["brand_intake", "Brand"], ["advertiser_intake", "Advertiser"], ["partners", "Hub / partner"], ["activation", "Hub ad-activation"], ["inventory_signup", "Hub signup"]];
+const KIND: Array<[Lead["source"], string]> = [["brand_intake", "Brand"], ["advertiser_intake", "Advertiser"], ["partners", "Hub / partner"], ["activation", "Hub ad-activation"], ["inventory_signup", "Hub signup"], ["local_paper_request", "Local paper request"]];
 const crm = (l: Lead) => (l.fridayStatus === "sent" ? ["in CRM", "c-active"] : l.fridayStatus === "failed" ? ["CRM push failed", "c-paused"] : l.fridayStatus === "skipped" ? ["not sent to CRM", "c-paused"] : ["queued for CRM", "c-pending"]);
 
 export function leadsHtml(leads: Partial<Record<Lead["source"], Lead[]>>, site: SiteFilter): string {

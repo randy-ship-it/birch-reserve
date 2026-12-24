@@ -23,6 +23,7 @@ import { aiBotLog } from "./middlewares/aiBotLog";
 import buyRouter, { buyStaffRouter } from "./routes/buy";
 import exclusiveReserveRouter from "./routes/exclusiveReserve";
 import adserverRouter from "./routes/adserver";
+import editionsRouter from "./routes/editions";
 import siteAnalyticsRouter from "./routes/siteAnalytics";
 import promoRouter from "./routes/promo";
 import hubProofRouter from "./routes/hubProof";
@@ -149,6 +150,7 @@ app.use(hubProofRouter);
 // Live site analytics dashboard + Friday read-only link (Nov 23 2026).
 app.use(siteAnalyticsRouter);
 app.use(adserverRouter);
+app.use(editionsRouter);
 app.use(publicPagesRouter);
 app.use(advertiserGuidesRouter);
 app.use(seoLandingRouter);

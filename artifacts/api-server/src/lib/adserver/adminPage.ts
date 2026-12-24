@@ -2,7 +2,7 @@
 import { CREATIVE_UPLOAD_JS, creativeFields } from "./creativeUploadJs";
 import { findFormat } from "./creativeSpec";
 import type { CreativeVariant } from "./store";
-import { AD_SLOTS, PLACEMENTS, placementLabel } from "./config";
+import { AD_SLOTS, PLACEMENTS, isNonHubSlot, placementLabel } from "./config";
 import { commissionEarnedMicros, flightProgress, pacingState, type Campaign } from "./engine";
 import type { RateLogLine, Creative, LedgerLine, MonthSummary, PayoutSettings, RoyaltyRow, Totals } from "./store";
 import { CHANNEL_DEFAULT_BPS, CHANNEL_LABEL, gatePassed, overrideFor, ratesAt, recipientsAt, workedExample, type ChannelRateRow, type Gate, type RateRow, type RecipientRow } from "./payoutSplit";
@@ -158,7 +158,7 @@ ${c ? `<label>Status${sel("status", [["draft", "Draft"], ["active", "Active (ser
 /** Where ads may run (Randy Nov 21 2026 3:42/3:43 PM). Hubs default OFF; only Randy or Jon turn one on. */
 function hubServingHtml(v: AdminView): string {
   const hubs = new Map<string, string>();
-  for (const s of AD_SLOTS) if (s.kind !== "marketing" && !s.test) hubs.set(s.hub, s.hubName);
+  for (const s of AD_SLOTS) if (!isNonHubSlot(s) && !s.test) hubs.set(s.hub, s.hubName);
   const rows = [...hubs].map(([k, name]) => {
     const st = v.hubServing?.get(k);
     return `<tr><td>${esc(name)} <span class="fine"><code>${esc(k)}</code></span></td><td><span class="chip ${st?.enabled ? "c-active" : "c-pending"}">${st?.enabled ? "ADS ON" : "OFF"}</span>${st ? `<div class="fine">${st.enabled ? "approved by" : "turned off by"} ${esc(st.approvedBy)} (${esc(st.actor)}) · ${fmtDateTime(st.at)}${st.note ? ` · ${esc(st.note)}` : ""}</div>` : ""}</td>

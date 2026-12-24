@@ -26,8 +26,8 @@ export type AdSlot = {
   live: boolean; // live hubs serve; queued hubs are listed but never fill
   test?: boolean; // QA hub: serves test campaigns on test requests only, never real buyers
   contractRef?: string | null; // set when the hub was onboarded on contract in /ads/admin
-  /** "marketing" = a Birch/Scale page that sells ads (no hub, no royalty). Default "hub". */
-  kind?: "hub" | "marketing";
+  /** "marketing" = a Birch/Scale page that sells ads (no hub, no royalty). "publication" = digital print edition slot (explicit opt-in only, no auto-move, zero hub royalty unless explicitly set). Default "hub". */
+  kind?: "hub" | "marketing" | "publication";
 };
 
 /*
@@ -43,6 +43,59 @@ export const MARKETING_SLOTS: readonly AdSlot[] = [
   { key: "mkt-scale.intake", hub: "mkt-scale", hubName: "Scale Health (intake)", hubCategory: "Marketing", hubUrl: "https://www.scalehealth.ca/intake", partner: "", placement: "landing", label: "Scale Health · Advertiser intake", cpmUsd: 4, cpcUsd: 0.4, live: true, kind: "marketing" },
 ];
 export const isMarketingSlot = (s: Pick<AdSlot, "kind">): boolean => s.kind === "marketing";
+export const isPublicationSlot = (s: Pick<AdSlot, "kind">): boolean => s.kind === "publication";
+export const isNonHubSlot = (s: Pick<AdSlot, "kind">): boolean => s.kind === "marketing" || s.kind === "publication";
+
+/** Print/digital publication attribution window (30-day last-click for print QRs and publication campaigns). */
+export const PUBLICATION_CLICK_WINDOW_DAYS = 30;
+
+/** Publication slot key pattern: `pub-<pub-slug>-<issue>.<page>` (e.g. `pub-rosedale-01.p08`). */
+export const PUBLICATION_SLOT_RE = /^pub-([a-z0-9]+(?:-[a-z0-9]+)*)-([a-z0-9]{1,12})\.([a-z0-9][a-z0-9_-]{0,31})$/;
+/** Publication edition hub key pattern: `pub-<pub-slug>-<issue>` (e.g. `pub-rosedale-01`). */
+export const PUBLICATION_HUB_RE = /^pub-([a-z0-9]+(?:-[a-z0-9]+)*)-([a-z0-9]{1,12})$/;
+
+export function parsePublicationSlotKey(key: string): { pubSlug: string; issue: string; page: string; hub: string } | null {
+  const m = PUBLICATION_SLOT_RE.exec(key);
+  if (!m) return null;
+  const pubSlug = m[1]!;
+  const issue = m[2]!;
+  const page = m[3]!;
+  return { pubSlug, issue, page, hub: `pub-${pubSlug}-${issue}` };
+}
+
+export const isPublicationSlotKey = (key: unknown): key is string => typeof key === "string" && PUBLICATION_SLOT_RE.test(key);
+export const isPublicationHub = (hub: unknown): hub is string => typeof hub === "string" && PUBLICATION_HUB_RE.test(hub);
+export const isPublicationCampaign = (c: { hubs?: readonly string[] | null; orderKind?: string | null }): boolean =>
+  Boolean(
+    c.hubs?.some((h) => isPublicationHub(h) || isPublicationSlotKey(h)) ||
+      /^(publication|local[_ ]paper)\b/i.test((c.orderKind ?? "").trim()),
+  );
+
+/**
+ * Construct an explicit opt-in publication slot from a `pub-<pub-slug>-<issue>.<page>` key.
+ * Zero hub royalty by default (`partner: ""`) unless a partner is explicitly set.
+ */
+export function makePublicationSlot(
+  key: string,
+  opts: { partner?: string; label?: string; hubUrl?: string; cpmUsd?: number; cpcUsd?: number } = {},
+): AdSlot | null {
+  const parsed = parsePublicationSlotKey(key);
+  if (!parsed) return null;
+  return {
+    key,
+    hub: parsed.hub,
+    hubName: `Edition ${parsed.pubSlug} · ${parsed.issue}`,
+    hubCategory: "Publication",
+    hubUrl: opts.hubUrl ?? `https://birchreserve.net/editions/${parsed.pubSlug}/${parsed.issue}`,
+    partner: opts.partner ?? "",
+    placement: "landing",
+    label: opts.label ?? `Edition ${parsed.pubSlug} #${parsed.issue} · ${parsed.page}`,
+    cpmUsd: opts.cpmUsd ?? 4,
+    cpcUsd: opts.cpcUsd ?? 0.4,
+    live: true,
+    kind: "publication",
+  };
+}
 
 const SURFACE = new Map(RATE_SURFACES.map((s) => [s.key, s] as const));
 
@@ -83,7 +136,12 @@ export function setContractHubs(hubs: readonly ContractHub[]): void {
   AD_SLOTS.splice(0, AD_SLOTS.length, ...next, ...MARKETING_SLOTS);
 }
 
-export const findSlot = (key: unknown): AdSlot | null => (typeof key === "string" ? AD_SLOTS.find((s) => s.key === key) ?? null : null);
+export const findSlot = (key: unknown): AdSlot | null => {
+  if (typeof key !== "string") return null;
+  const hit = AD_SLOTS.find((s) => s.key === key);
+  if (hit) return hit;
+  return isPublicationSlotKey(key) ? makePublicationSlot(key) : null;
+};
 export const placementRate = (p: Placement): { cpmUsd: number; cpcUsd: number } => {
   const s = SURFACE.get(p)!;
   return { cpmUsd: s.cpmStarter[0], cpcUsd: s.cpcStarter[0] };

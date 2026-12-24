@@ -70,6 +70,12 @@ Set these in the Vercel project (Preview and Production). Do not commit values.
 | `FRIDAY_WORKSPACE` | Defaults to `birchreserve`. |
 | `FRIDAY_STAGE` | Defaults to `Birch inbound`. |
 | `FRIDAY_PUSH_DISABLED` | Push stays on when URL and key exist. Set to `true` to stop it. |
+| `EDITIONS_PREVIEW_TOKEN` | Draft-preview gate secret for `/editions/:pubSlug/*` (accepted via `?preview=`, `X-Editions-Preview` header, or `br_ed_preview` cookie). When unset and `EDITIONS_PUBLIC_ENABLED` is not `true`, edition routes fail closed with 404. |
+| `EDITIONS_PUBLIC_ENABLED` | Edition routes stay gated behind `EDITIONS_PREVIEW_TOKEN`. Set to `true` only when launch is approved. |
+| `EDITIONS_INDEX_ENABLED` | Edition routes always send `X-Robots-Tag: noindex, nofollow`. Only indexable if both `EDITIONS_PUBLIC_ENABLED=true` and `EDITIONS_INDEX_ENABLED=true`. |
+| `EDITIONS_DEFAULT_SLUG` | Fallback edition slug for unknown/inactive QR redirects (`rosedale` when unset). |
+| `EDITIONS_DEFAULT_ISSUE` | Fallback edition issue for unknown/inactive QR redirects and request form thanks (`01` when unset). |
+| `EDITIONS_FALLBACK_URL` | Optional explicit fallback URL for unknown/inactive print QR redirects (defaults to `/editions/<EDITIONS_DEFAULT_SLUG>/<EDITIONS_DEFAULT_ISSUE>`). |
 
 ## Build settings (not server `process.env`)
 

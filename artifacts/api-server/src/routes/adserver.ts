@@ -26,7 +26,7 @@ import { renderEmailCaptureEmail } from "../lib/emailCapture";
 import { renderTranscriptEmail } from "../lib/randyChatTranscripts";
 import { renderKitEmail, renderNudgeEmail } from "../lib/kitEmails";
 import { buildHoldConfirmationEmail, buildPrepayConfirmationEmail } from "../lib/prepayConfirmationEmail";
-import { AD_SLOTS, ALERT_CATEGORIES, AD_DEFAULTS, PROMO_RATE_BPS, isPromoCampaign, MICROS, PLACEMENTS, adminEmails, adsLoginEmailEnabled, findSlot, placementLabel, type Placement } from "../lib/adserver/config";
+import { AD_SLOTS, ALERT_CATEGORIES, AD_DEFAULTS, PROMO_RATE_BPS, isNonHubSlot, isPromoCampaign, isPublicationHub, isPublicationSlotKey, MICROS, PLACEMENTS, adminEmails, adsLoginEmailEnabled, findSlot, placementLabel, type Placement } from "../lib/adserver/config";
 import { pixelId, postbackKey, safeEqual, sign, verify } from "../lib/adserver/auth";
 import * as store from "../lib/adserver/store";
 import { commissionEarnedMicros } from "../lib/adserver/engine";
@@ -37,7 +37,8 @@ import { referralAdminHtml } from "../lib/adserver/referralAdmin";
 import { partnersAdminHtml } from "../lib/adserver/partnersAdmin";
 import { activationAdminHtml } from "../lib/adserver/activationAdmin";
 import { getLeadStore } from "../lib/leads";
-import { draftCampaignFromCheckoutSafe, recordClick, recordConversion, recordView, serve } from "../lib/adserver/service";
+import { draftCampaignFromCheckoutSafe, recordClick, recordConversion, recordQrScan, recordView, serve } from "../lib/adserver/service";
+import { qrLinkPng, qrLinkSvg, qrRedirectUrl } from "../lib/adserver/qr";
 import { EMBED_JS, PIXEL_JS } from "../lib/adserver/embed";
 import { dashboardPage, loginPage } from "../lib/adserver/accountPage";
 import { adminGlanceHtml } from "../lib/adserver/adminGlance";
@@ -197,6 +198,16 @@ router.get("/v1/ads/c", (req, res) =>
   }),
 );
 
+/* Permanent print QR redirects — never expire, no minClickMs gate, unknown/inactive 302 to reader edition (never 404). */
+const qrRedirectHandler = (req: Request, res: Response) =>
+  safe(res, async () => {
+    noStore(res);
+    const r = await recordQrScan(String(req.params.code ?? ""), ua(req), origin(req));
+    res.set("Referrer-Policy", "no-referrer-when-downgrade").redirect(302, r.location);
+  });
+router.get("/v1/ads/qr/:code", qrRedirectHandler);
+router.get("/q/:code", qrRedirectHandler);
+
 const pxHandler = (req: Request, res: Response) =>
   safe(res, async () => {
     cors(res);
@@ -300,16 +311,25 @@ router.get("/v1/ads/crv/:id", (req, res) =>
 async function accountView(email: string, o: string) {
   const campaigns = await store.listCampaigns({ email });
   const ids = campaigns.map((c) => c.id);
-  const [totals, alerts] = await Promise.all([store.totalsByCampaign(ids), store.getAlertPrefs(email)]);
+  const [totals, alerts, allQrLinks] = await Promise.all([
+    store.totalsByCampaign(ids),
+    store.getAlertPrefs(email),
+    store.listQrLinks({ campaignIds: ids }),
+  ]);
+  const qrStats = await store.qrStatsByCode({ codes: allQrLinks.map((q) => q.code) });
   const out = [];
   for (const c of campaigns) {
     const [days, slots, creatives] = await Promise.all([store.dailyFor([c.id], 30), store.bySlotFor([c.id], 400), store.listCreatives({ campaignId: c.id })]);
+    const qrLinks = allQrLinks
+      .filter((q) => q.campaignId === c.id)
+      .map((link) => ({ link, stats: qrStats.get(link.code) ?? { scans: 0, requests: 0, convs: 0, convValueMicros: 0 } }));
     out.push({
       c,
       t: totals.get(c.id) ?? { serves: 0, views: 0, clicks: 0, convs: 0, convValueMicros: 0, spendMicros: 0 },
       days: days.map((d) => ({ day: d.day, views: d.views, clicks: d.clicks })),
       bySlot: [...slots.entries()].filter(([, t]) => t.views + t.clicks + t.convs > 0).map(([k, t]) => ({ slot: findSlot(k)?.label ?? k, t })),
       creatives,
+      qrLinks,
     });
   }
   return { email, campaigns: out, alerts, pixel: pixelId(email), postback: postbackKey(email), origin: o };
@@ -531,7 +551,7 @@ router.get(["/ads/admin", "/ads/admin/"], (req, res) =>
     const dayT = { serves: 0, views: 0, clicks: 0, convs: 0, convValueMicros: 0, spendMicros: 0 };
     for (const [id, t] of day) if (!campaigns.find((c) => c.id === id)?.isTest) for (const k of Object.keys(dayT) as Array<keyof typeof dayT>) dayT[k] += t[k];
     const leadStore = getLeadStore();
-    const glanceSources = ["brand_intake", "advertiser_intake", "partners", "activation", "inventory_signup", "checkout"] as const;
+    const glanceSources = ["brand_intake", "advertiser_intake", "partners", "activation", "inventory_signup", "local_paper_request", "checkout"] as const;
     const glanceLeads = Object.fromEntries(await Promise.all(glanceSources.map(async (s) => [s, await leadStore.listBySource(s, 500).catch(() => [])] as const)));
     const glanceFiltered = Object.fromEntries(Object.entries(glanceLeads).map(([k, v]) => [k, v.filter((l) => siteSel === "all" || leadSiteOf(l) === siteSel)]));
     const glanceHtml = adminGlanceHtml({ leads: glanceFiltered, orders: orders.map((o) => ({ at: o.createdAt })), campaigns: campaigns.map((c) => ({ c, t: totals.get(c.id) ?? { serves: 0, views: 0, clicks: 0, convs: 0, convValueMicros: 0, spendMicros: 0 } })), week: await store.totalsByCampaign("all", 7), royalties: roy });
@@ -678,7 +698,11 @@ function patchFrom(b: Record<string, unknown>): { patch: CampaignPatch; error?: 
   if (b.category !== undefined) p.category = str(b.category, 80) || null;
   if (b.pricing !== undefined) p.pricing = b.pricing === "cpc" ? "cpc" : "cpm";
   if (b.primaryPlacement !== undefined && (PLACEMENTS as readonly string[]).includes(String(b.primaryPlacement))) p.primaryPlacement = String(b.primaryPlacement) as Placement;
-  if (b.hubs !== undefined || b.allowSubstitute !== undefined) p.hubs = (Array.isArray(b.hubs) ? b.hubs : []).map(String).filter((h) => AD_SLOTS.some((s) => s.hub === h)); // hub keys and marketing keys (mkt-birch, mkt-scale)
+  if (b.hubs !== undefined || b.allowSubstitute !== undefined) {
+    p.hubs = (Array.isArray(b.hubs) ? b.hubs : [])
+      .map(String)
+      .filter((h) => AD_SLOTS.some((s) => s.hub === h) || isPublicationHub(h) || isPublicationSlotKey(h));
+  }
   if (b.allowSubstitute !== undefined) p.allowSubstitute = b.allowSubstitute === true;
   if (b.exclusive !== undefined) p.exclusive = b.exclusive === true;
   if (b.seller === "birch" || b.seller === "scale") p.seller = b.seller;
@@ -725,7 +749,7 @@ router.post("/ads/admin/campaigns", json, (req, res) =>
     const { campaign } = await store.createCampaign({
       accountEmail: email, brand: str(b.brand, 160), category: patch.category ?? null, currency: b.currency === "cad" ? "cad" : "usd", budgetMicros: Math.round(budget * MICROS),
       pricing: patch.pricing, primaryPlacement: patch.primaryPlacement, hubs: patch.hubs, allowSubstitute: patch.allowSubstitute ?? true, rateMultiplierBps: patch.rateMultiplierBps,
-      clickUrl: patch.clickUrl ?? null, exclusive: patch.exclusive, isTest: b.isTest === true, notes: patch.notes ?? null, orderKind: "manual (admin)", seller: b.seller === "scale" ? "scale" : "birch", internal: b.internal === true || b.internal === "on", actor: who,
+      clickUrl: patch.clickUrl ?? null, clickWindowDays: patch.clickWindowDays, exclusive: patch.exclusive, isTest: b.isTest === true, notes: patch.notes ?? null, orderKind: "manual (admin)", seller: b.seller === "scale" ? "scale" : "birch", internal: b.internal === true || b.internal === "on", actor: who,
     });
     const { status: _s, ...rest } = patch;
     await store.updateCampaign(campaign.id, rest, who);
@@ -985,7 +1009,7 @@ router.post("/ads/admin/hubs/:key/serving", json, (req, res) =>
     const who = guard(req, res);
     if (!who) return;
     const hub = String(req.params.key);
-    if (!AD_SLOTS.some((s) => s.hub === hub && s.kind !== "marketing")) return void res.status(404).json({ message: "Unknown hub." });
+    if (!AD_SLOTS.some((s) => s.hub === hub && !isNonHubSlot(s))) return void res.status(404).json({ message: "Unknown hub." });
     const b = (req.body ?? {}) as Record<string, unknown>;
     const enabled = b.enabled === true || b.enabled === "on";
     const approver = HUB_APPROVERS[who.toLowerCase()];
@@ -1404,6 +1428,104 @@ router.get("/ads/admin/email-preview", (req, res) => {
 <p>Login links send: <b>${adsLoginEmailEnabled() ? "ON" : "OFF"}</b> (ADS_LOGIN_EMAIL_ENABLED). Hub alerts send: <b>${process.env.ADS_HUB_ALERT_EMAIL_ENABLED === "true" ? "ON" : "OFF"}</b> (ADS_HUB_ALERT_EMAIL_ENABLED). From: ${ADS_FROM().replace(/</g, "&lt;")}</p>
 <h2>Subject: ${a.subject}</h2><div style="background:#fff;padding:16px;border-radius:12px">${a.html}</div><h2>Subject: ${b.subject}</h2><div style="background:#fff;padding:16px;border-radius:12px">${b.html}</div></body>`);
 });
+
+/* ------------------------------------------------------------------------------------------ permanent print QR admin */
+const qrDestUrl = (v: unknown): string | undefined => {
+  const s = str(v, 500);
+  if (!s) return undefined;
+  if (s.startsWith("/") && !s.startsWith("//")) return s;
+  try {
+    const u = new URL(s);
+    return u.protocol === "https:" ? u.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+router.get("/ads/admin/qr", (req, res) =>
+  safe(res, async () => {
+    if (!admin(req)) return void res.status(401).json({ message: "Sign in first." });
+    noStore(res);
+    const links = await store.listQrLinks();
+    const stats = await store.qrStatsByCode({ codes: links.map((l) => l.code) });
+    const o = origin(req);
+    res.json({
+      links: links.map((l) => ({
+        ...l,
+        qrUrl: qrRedirectUrl(o, l.code),
+        shortUrl: qrRedirectUrl(o, l.code, { short: true }),
+        stats: stats.get(l.code) ?? { scans: 0, requests: 0, convs: 0, convValueMicros: 0 },
+      })),
+    });
+  }),
+);
+
+router.post("/ads/admin/qr", json, (req, res) =>
+  safe(res, async () => {
+    const who = guard(req, res);
+    if (!who) return;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const code = str(b.code, 80).toLowerCase();
+    const destinationUrl = qrDestUrl(b.destinationUrl ?? b.destination_url);
+    const utmCampaign = str(b.utmCampaign ?? b.utm_campaign, 120);
+    const kind = str(b.kind, 40) as store.QrLinkKind;
+    if (!/^[a-z0-9][a-z0-9-]{1,79}$/.test(code) || !destinationUrl || !utmCampaign || !(store.QR_LINK_KINDS as readonly string[]).includes(kind)) {
+      res.status(400).json({ message: "Provide a valid code slug, https:// or / destination URL, utm_campaign, and kind." });
+      return;
+    }
+    const slotKey = str(b.slotKey ?? b.slot_key, 80) || null;
+    const link = await store.upsertQrLink(
+      {
+        code,
+        campaignId: str(b.campaignId ?? b.campaign_id, 40) || null,
+        slotKey,
+        creativeId: str(b.creativeId ?? b.creative_id, 40) || null,
+        destinationUrl,
+        utmCampaign,
+        kind,
+        locationLabel: str(b.locationLabel ?? b.location_label, 160) || null,
+        active: b.active !== false && b.active !== "false",
+        isTest: b.isTest === true || b.is_test === true,
+      },
+      who,
+    );
+    const o = origin(req);
+    res.json({ ok: true, link, qrUrl: qrRedirectUrl(o, link.code), shortUrl: qrRedirectUrl(o, link.code, { short: true }) });
+  }),
+);
+
+router.post("/ads/admin/qr/:code/active", json, (req, res) =>
+  safe(res, async () => {
+    const who = guard(req, res);
+    if (!who) return;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const active = b.active === true || b.active === "true" || b.active === "on";
+    const ok = await store.setQrLinkActive(String(req.params.code ?? ""), active, who);
+    res.status(ok ? 200 : 404).json({ ok, message: ok ? (active ? "QR active." : "QR deactivated.") : "Unknown QR code." });
+  }),
+);
+
+router.get("/ads/admin/qr/:code.svg", (req, res) =>
+  safe(res, async () => {
+    if (!admin(req)) return void res.status(401).type("text").send("Sign in first.");
+    const link = await store.getQrLink(String(req.params.code ?? ""));
+    if (!link) return void res.status(404).type("text").send("Unknown QR code.");
+    const svg = await qrLinkSvg(origin(req), link.code, { short: req.query.short === "1" });
+    noStore(res);
+    res.set("Content-Disposition", `inline; filename="qr-${link.code}.svg"`).type("image/svg+xml").send(svg);
+  }),
+);
+
+router.get("/ads/admin/qr/:code.png", (req, res) =>
+  safe(res, async () => {
+    if (!admin(req)) return void res.status(401).type("text").send("Sign in first.");
+    const link = await store.getQrLink(String(req.params.code ?? ""));
+    if (!link) return void res.status(404).type("text").send("Unknown QR code.");
+    const png = await qrLinkPng(origin(req), link.code, { short: req.query.short === "1" });
+    noStore(res);
+    res.set("Content-Disposition", `inline; filename="qr-${link.code}.png"`).type("image/png").send(png);
+  }),
+);
 
 /* ------------------------------------------------------------------------------------------ cron */
 router.get("/api/cron/ads-friday", (req, res) =>
