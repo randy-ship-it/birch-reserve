@@ -1566,7 +1566,8 @@ export type EditionAnalyticsEventName =
   | "survey_submit"
   | "survey_unlock"
   | "share_click"
-  | "expert_link_click";
+  | "expert_link_click"
+  | "sponsor_click";
 
 export interface EditionAnalyticsWontSay {
   minResponses: number;
@@ -1582,6 +1583,7 @@ export interface EditionAnalyticsSummary {
   byPage: Array<{ pageSlug: string; count: number }>;
   byChapter: Array<{ chapter: number; count: number }>;
   byExpertLink: Array<{ targetKey: string; count: number }>;
+  bySponsorLink: Array<{ targetKey: string; count: number }>;
   byRefSource: Array<{ refSource: string; count: number }>;
   wontSay: EditionAnalyticsWontSay;
 }
@@ -1629,7 +1631,7 @@ export async function getEditionAnalyticsSummary(
   const baseWhere = `WHERE pub_slug = $1 AND issue = $2 AND created_day >= CURRENT_DATE - ($3::int - 1) ${testClause}`;
   const params = [pubSlug, issue, days];
 
-  const [byEventRes, byDayRes, byPageRes, byChapterRes, byExpertRes, byRefRes, bySkipRes] = await Promise.all([
+  const [byEventRes, byDayRes, byPageRes, byChapterRes, byExpertRes, bySponsorRes, byRefRes, bySkipRes] = await Promise.all([
     p.query(
       `SELECT event_name, count(*)::int AS n
        FROM ${S()}.edition_analytics_events
@@ -1667,6 +1669,15 @@ export async function getEditionAnalyticsSummary(
       `SELECT target_key, count(*)::int AS n
        FROM ${S()}.edition_analytics_events
        ${baseWhere} AND event_name = 'expert_link_click' AND target_key IS NOT NULL
+       GROUP BY target_key
+       ORDER BY n DESC, target_key ASC
+       LIMIT 50`,
+      params,
+    ),
+    p.query(
+      `SELECT target_key, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere} AND event_name = 'sponsor_click' AND target_key IS NOT NULL
        GROUP BY target_key
        ORDER BY n DESC, target_key ASC
        LIMIT 50`,
@@ -1749,6 +1760,7 @@ export async function getEditionAnalyticsSummary(
     byPage: byPageRes.rows.map((r) => ({ pageSlug: String(r.page_slug), count: num(r.n) })),
     byChapter,
     byExpertLink: byExpertRes.rows.map((r) => ({ targetKey: String(r.target_key), count: num(r.n) })),
+    bySponsorLink: bySponsorRes.rows.map((r) => ({ targetKey: String(r.target_key), count: num(r.n) })),
     byRefSource: byRefRes.rows.map((r) => ({ refSource: String(r.ref_source), count: num(r.n) })),
     wontSay,
   };

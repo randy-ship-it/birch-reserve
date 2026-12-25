@@ -407,6 +407,7 @@ const EDITION_ANALYTICS_EVENTS = new Set<EditionAnalyticsEventName>([
   "survey_unlock",
   "share_click",
   "expert_link_click",
+  "sponsor_click",
 ]);
 
 function sanitizeAnalyticsToken(raw: unknown, re: RegExp, max = 64): string | null {
@@ -490,6 +491,16 @@ router.post(
       }
       questionId = rawQ;
       chapter = n;
+    } else if (rawEvent === "sponsor_click") {
+      const rawCh = body.chapter_num ?? body.chapter;
+      if (rawCh !== undefined && rawCh !== null && rawCh !== "") {
+        const n = typeof rawCh === "number" ? rawCh : Number.parseInt(String(rawCh), 10);
+        if (!Number.isInteger(n) || n < 1 || n > 7) {
+          res.status(400).json({ ok: false, error: "Chapter must be an integer between 1 and 7." });
+          return;
+        }
+        chapter = n;
+      }
     }
 
     const pageSlug = sanitizeAnalyticsToken(body.page_slug ?? body.pageSlug, /[^a-z0-9._/-]/g, 64);
