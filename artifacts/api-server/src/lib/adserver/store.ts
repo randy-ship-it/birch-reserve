@@ -199,6 +199,15 @@ const DDL = (s: string) => [
   `CREATE INDEX IF NOT EXISTS ad_qr_links_kind ON ${s}.ad_qr_links (kind)`,
   `ALTER TABLE ${s}.ad_events ADD COLUMN IF NOT EXISTS qr_code text`,
   `CREATE INDEX IF NOT EXISTS ad_events_qr_code ON ${s}.ad_events (qr_code) WHERE qr_code IS NOT NULL`,
+  // Idempotent permanent Issue 01 QR code seeds (mirrors scripts/sql/2026-12-25-rosedale-01-qr-seeds.sql).
+  `INSERT INTO ${s}.ad_qr_links (code, slot_key, destination_url, utm_campaign, kind, location_label, active, is_test)
+   VALUES
+     ('birch-rs01-cj-escapes', 'pub-rosedale-01.p06', 'https://calmjoints.org/?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p06-escapes', 'rosedale-01', 'sponsor', 'The Birch Rosedale 01 · Page 06 Escapes (Calm Joints)', true, false),
+     ('birch-rs01-cj-home', 'pub-rosedale-01.p09', 'https://calmjoints.org/?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p09-home', 'rosedale-01', 'sponsor', 'The Birch Rosedale 01 · Page 09 Directory (Calm Joints)', true, false),
+     ('birch-rs01-club-back', 'pub-rosedale-01.p12', 'https://birchreserve.net/thebirch/rosedale?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p12-back', 'rosedale-01', 'reader', 'The Birch Rosedale 01 · Page 12 Back Cover (The Birch Club)', true, false),
+     ('birch-rs01-survey', 'pub-rosedale-01.p04', 'https://birchreserve.net/thebirch/rosedale/survey?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p04-survey', 'rosedale-01', 'survey', 'The Birch Rosedale 01 · Page 04 The Rosedale Survey', true, false),
+     ('birch-rs01-blind-table', 'pub-rosedale-01.p10', 'https://birchreserve.net/editions/rosedale/01/the-table.html?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p10-blind-table#blind-table', 'rosedale-01', 'reader', 'The Birch Rosedale 01 · Page 10 Blind Table Ballot', true, false)
+   ON CONFLICT (code) DO NOTHING`,
   // Edition reader subscribers (additive only; mirrors scripts/sql/2026-12-24-edition-subscribers.sql).
   `CREATE TABLE IF NOT EXISTS ${s}.edition_subscribers (
     id bigserial PRIMARY KEY,
@@ -1158,7 +1167,7 @@ export async function getQrLink(code: string): Promise<QrLink | null> {
   return rows[0] ? toQrLink(rows[0]) : null;
 }
 
-export async function listQrLinks(opts: { campaignId?: string; campaignIds?: string[]; activeOnly?: boolean; kind?: QrLinkKind } = {}): Promise<QrLink[]> {
+export async function listQrLinks(opts: { campaignId?: string; campaignIds?: string[]; activeOnly?: boolean; kind?: QrLinkKind; includeTest?: boolean } = {}): Promise<QrLink[]> {
   const p = await db();
   const where: string[] = [];
   const params: unknown[] = [];
@@ -1172,6 +1181,7 @@ export async function listQrLinks(opts: { campaignId?: string; campaignIds?: str
     where.push(`campaign_id = ANY($${params.length}::uuid[])`);
   }
   if (opts.activeOnly) where.push("active = true");
+  if (opts.includeTest === false) where.push("is_test = false");
   if (opts.kind) {
     params.push(opts.kind);
     where.push(`kind = $${params.length}`);
@@ -1229,6 +1239,18 @@ export async function qrStatsByCode(opts: { codes?: string[]; campaignIds?: stri
     out.set(code, s);
   }
   return out;
+}
+
+/** Look up an optional campaign_id associated with an active QR link for a given publication slot. */
+export async function findCampaignIdForSlot(slotKey: string): Promise<string | null> {
+  const p = await db();
+  const { rows } = await p.query(
+    `SELECT campaign_id FROM ${S()}.ad_qr_links
+     WHERE slot_key = $1 AND active = true AND campaign_id IS NOT NULL
+     ORDER BY updated_at DESC LIMIT 1`,
+    [slotKey],
+  );
+  return rows[0]?.campaign_id ? String(rows[0].campaign_id) : null;
 }
 
 export const SLOT_KEYS = AD_SLOTS.map((s) => s.key);
@@ -1764,5 +1786,141 @@ export async function getEditionAnalyticsSummary(
     byRefSource: byRefRes.rows.map((r) => ({ refSource: String(r.ref_source), count: num(r.n) })),
     wontSay,
   };
+}
+
+export interface EditionAggregateSummary {
+  pubSlug: string;
+  issue: string;
+  subscribersTotal: number;
+  subscribersIssueTotal: number;
+  surveyResponsesTotal: number;
+  surveyUnlocksTotal: number;
+  analyticsEvents30d: number;
+  pageViews30d: number;
+  surveyStarts30d: number;
+  surveySubmits30d: number;
+  sponsorClicks30d: number;
+  expertLinkClicks30d: number;
+  shareClicks30d: number;
+  digitalAdViews30d: number;
+  digitalAdClicks30d: number;
+  qrScans30d: number;
+  qrScansTotal: number;
+}
+
+/** Zero-PII aggregate summaries across all active editions (for Friday CRM sync). Never returns names, emails, IPs, or write-ins. */
+export async function listEditionAggregateSummaries(
+  opts: { includeTest?: boolean; days?: number } = {},
+): Promise<EditionAggregateSummary[]> {
+  const p = await db();
+  const days = Math.max(1, Math.min(365, Math.floor(opts.days ?? 30)));
+  const sinceIso = new Date(Date.now() - days * 864e5).toISOString();
+  const testClause = opts.includeTest ? "" : "AND is_test = false";
+  const testWhere = opts.includeTest ? "" : "WHERE is_test = false";
+
+  const [edSub, edAna, edSurv, edQr] = await Promise.all([
+    p.query(`SELECT DISTINCT pub_slug, issue FROM ${S()}.edition_subscribers ${testWhere}`),
+    p.query(`SELECT DISTINCT pub_slug, issue FROM ${S()}.edition_analytics_events ${testWhere}`),
+    p.query(`SELECT DISTINCT survey_id FROM ${S()}.edition_survey_responses ${testWhere}`),
+    p.query(
+      `SELECT DISTINCT slot_key FROM ${S()}.ad_qr_links
+       WHERE slot_key LIKE 'pub-%' ${testClause}`,
+    ),
+  ]);
+
+  const editionKeys = new Map<string, { pubSlug: string; issue: string }>();
+  const addKey = (pubSlug: string, issue: string) => {
+    const slug = pubSlug.trim().toLowerCase();
+    const iss = issue.trim().toLowerCase();
+    if (!slug || !iss) return;
+    editionKeys.set(`${slug}/${iss}`, { pubSlug: slug, issue: iss });
+  };
+  for (const r of edSub.rows) addKey(String(r.pub_slug), String(r.issue));
+  for (const r of edAna.rows) addKey(String(r.pub_slug), String(r.issue));
+  for (const r of edSurv.rows) {
+    const m = /^([a-z0-9]+(?:-[a-z0-9]+)*)-([a-z0-9]{1,12})$/.exec(String(r.survey_id));
+    if (m) addKey(m[1]!, m[2]!);
+  }
+  for (const r of edQr.rows) {
+    const m = /^pub-([a-z0-9]+(?:-[a-z0-9]+)*)-([a-z0-9]{1,12})\./.exec(String(r.slot_key));
+    if (m) addKey(m[1]!, m[2]!);
+  }
+
+  const out: EditionAggregateSummary[] = [];
+  for (const { pubSlug, issue } of [...editionKeys.values()].sort((a, b) =>
+    a.pubSlug.localeCompare(b.pubSlug) || a.issue.localeCompare(b.issue),
+  )) {
+    const surveyId = `${pubSlug}-${issue}`;
+    const slotPrefix = `pub-${pubSlug}-${issue}.%`;
+    const qrPrefix = `lp-${pubSlug}-${issue}-%`;
+    const [subRes, survRes, unlockRes, anaRes, adRes, qrRes] = await Promise.all([
+      p.query(
+        `SELECT count(*)::int AS total, count(*) FILTER (WHERE issue = $2)::int AS issue_total
+         FROM ${S()}.edition_subscribers WHERE pub_slug = $1 ${testClause}`,
+        [pubSlug, issue],
+      ),
+      p.query(
+        `SELECT count(*)::int AS n FROM ${S()}.edition_survey_responses WHERE survey_id = $1 ${testClause}`,
+        [surveyId],
+      ),
+      p.query(
+        `SELECT count(*)::int AS n FROM ${S()}.edition_survey_unlocks WHERE survey_id = $1 ${testClause}`,
+        [surveyId],
+      ),
+      p.query(
+        `SELECT event_name, count(*)::int AS n
+         FROM ${S()}.edition_analytics_events
+         WHERE pub_slug = $1 AND issue = $2 AND created_day >= CURRENT_DATE - ($3::int - 1) ${testClause}
+         GROUP BY event_name`,
+        [pubSlug, issue, days],
+      ),
+      p.query(
+        `SELECT kind, count(*)::int AS n
+         FROM ${S()}.ad_events
+         WHERE slot_key LIKE $1 AND kind IN ('view', 'click') AND at >= $2 ${testClause}
+         GROUP BY kind`,
+        [slotPrefix, sinceIso],
+      ),
+      p.query(
+        `SELECT
+           count(*)::int AS total,
+           count(*) FILTER (WHERE at >= $3)::int AS recent
+         FROM ${S()}.ad_events
+         WHERE kind = 'qr_scan' AND (slot_key LIKE $1 OR qr_code LIKE $2) ${testClause}`,
+        [slotPrefix, qrPrefix, sinceIso],
+      ),
+    ]);
+
+    const ev = new Map<string, number>();
+    let analyticsEvents30d = 0;
+    for (const r of anaRes.rows) {
+      const n = num(r.n);
+      ev.set(String(r.event_name), n);
+      analyticsEvents30d += n;
+    }
+    const ads = new Map<string, number>();
+    for (const r of adRes.rows) ads.set(String(r.kind), num(r.n));
+
+    out.push({
+      pubSlug,
+      issue,
+      subscribersTotal: num(subRes.rows[0]?.total),
+      subscribersIssueTotal: num(subRes.rows[0]?.issue_total),
+      surveyResponsesTotal: num(survRes.rows[0]?.n),
+      surveyUnlocksTotal: num(unlockRes.rows[0]?.n),
+      analyticsEvents30d,
+      pageViews30d: ev.get("page_view") ?? 0,
+      surveyStarts30d: ev.get("survey_start") ?? 0,
+      surveySubmits30d: ev.get("survey_submit") ?? 0,
+      sponsorClicks30d: ev.get("sponsor_click") ?? 0,
+      expertLinkClicks30d: ev.get("expert_link_click") ?? 0,
+      shareClicks30d: ev.get("share_click") ?? 0,
+      digitalAdViews30d: ads.get("view") ?? 0,
+      digitalAdClicks30d: ads.get("click") ?? 0,
+      qrScans30d: num(qrRes.rows[0]?.recent),
+      qrScansTotal: num(qrRes.rows[0]?.total),
+    });
+  }
+  return out;
 }
 

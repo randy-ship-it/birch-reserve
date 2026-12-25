@@ -233,13 +233,14 @@ function renderExpert(spec){
 }
 function renderSponsor(variant){
   var cls='sv-spon '+(variant==='results'?'sv-spon-res':'sv-spon-ch');
-  return el('aside',{class:cls,'aria-label':'Calm Joints, sponsored'},
+  var slot=variant==='results'?'pub-rosedale-01.p04-survey-results':'pub-rosedale-01.p04-survey-ch3';
+  return el('aside',{class:cls,'aria-label':'Calm Joints, sponsored','data-br-slot':slot,'data-br-pub-track':'calm_joints'},
     el('div',{class:'sv-spon-brand'},
       el('div',{class:'sv-spon-k'},el('span',{class:'dot em'}),'Sponsored \u00b7 Health & Fitness'),
       el('img',{class:'sv-spon-logo',src:SPONSOR_LOGO,alt:'Calm Joints',width:'1600',height:'437'})),
     el('p',{class:'sv-spon-copy',text:'Registered physios across Canada, by video or in clinic. No referral needed.'}),
     el('div',{class:'sv-spon-act'},
-      el('a',{class:'sv-spon-link',href:SPONSOR_URL,target:'_blank',rel:'noopener noreferrer','data-sponsor-link':'calm_joints','data-sponsor-chapter':'3'},'Visit calmjoints.org ',arrow())));
+      el('a',{class:'sv-spon-link',href:SPONSOR_URL,target:'_blank',rel:'noopener noreferrer','data-sponsor-link':'calm_joints','data-br-pub-click':'calm_joints','data-sponsor-chapter':'3'},'Visit calmjoints.org ',arrow())));
 }
 
 /* views */

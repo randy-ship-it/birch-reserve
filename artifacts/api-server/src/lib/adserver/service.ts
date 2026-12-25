@@ -169,17 +169,70 @@ export function buildQrDestinationUrl(
     const u = new URL(destinationUrl, `${base}/`);
     if (u.protocol !== "https:" && u.protocol !== "http:") return null;
     if (opts.clickId) u.searchParams.set("br_click", opts.clickId);
-    u.searchParams.set("utm_source", "local_paper");
-    u.searchParams.set("utm_medium", "print_qr");
-    if (opts.utmCampaign) u.searchParams.set("utm_campaign", opts.utmCampaign);
-    // Preserve code for internal edition request pages so the form can pre-populate hidden qr_code when not already present.
-    if (opts.qrCode && u.origin === new URL(`${base}/`).origin && u.pathname.startsWith("/editions/") && !u.searchParams.has("qr")) {
+    if (!u.searchParams.has("utm_source")) u.searchParams.set("utm_source", "local_paper");
+    if (!u.searchParams.has("utm_medium")) u.searchParams.set("utm_medium", "print_qr");
+    if (opts.utmCampaign && !u.searchParams.has("utm_campaign")) u.searchParams.set("utm_campaign", opts.utmCampaign);
+    // Preserve code for internal edition / thebirch pages so forms and analytics can read ?qr= when not already present.
+    const isBirchOrigin =
+      u.origin === new URL(`${base}/`).origin ||
+      u.hostname === "birchreserve.net" ||
+      u.hostname === "www.birchreserve.net";
+    if (
+      opts.qrCode &&
+      isBirchOrigin &&
+      (u.pathname.startsWith("/editions/") || u.pathname.startsWith("/thebirch")) &&
+      !u.searchParams.has("qr")
+    ) {
       u.searchParams.set("qr", opts.qrCode);
     }
     return u.toString();
   } catch {
     return null;
   }
+}
+
+export type PublicationEventInput = {
+  slot: string;
+  kind: "view" | "click";
+  nonce: string;
+  brand?: string | null;
+  vid?: string | null;
+  dnt?: boolean;
+  test?: boolean;
+  ua?: string;
+  now?: number;
+};
+
+/**
+ * Record a digital viewable impression or outbound click on an opt-in editorial publication slot
+ * (e.g. `pub-rosedale-01.p06`). Strictly restricted to `pub-*` slot keys — never touches Scale hubs.
+ * Distinct from print QR scans (`kind = 'qr_scan'`, `qr_code IS NOT NULL`) via `kind IN ('view','click')`,
+ * `qr_code = NULL`, and `attributed_via = 'pub_digital'`. Never bills automatically.
+ */
+export async function recordPublicationEvent(input: PublicationEventInput): Promise<BeaconResult> {
+  const now = input.now ?? Date.now();
+  if (!adsServingEnabled()) return { counted: false, billed: false, reason: "paused" };
+  if (!isPublicationSlotKey(input.slot)) return { counted: false, billed: false, reason: "invalid_slot" };
+  if (input.kind !== "view" && input.kind !== "click") return { counted: false, billed: false, reason: "invalid_kind" };
+  if (!/^[A-Za-z0-9_-]{8,48}$/.test(input.nonce)) return { counted: false, billed: false, reason: "invalid_nonce" };
+  if (isBotUa(input.ua)) return { counted: false, billed: false, reason: "filtered" };
+  const vidHash = !input.dnt && input.vid ? visitorHash(input.vid, now) : null;
+  const campaignId = await store.findCampaignIdForSlot(input.slot);
+  const dedupeKey = `pub${input.kind === "view" ? "v" : "c"}:${input.slot}:${input.nonce}`;
+  const id = await store.insertEvent({
+    kind: input.kind,
+    campaignId,
+    slotKey: input.slot,
+    vidHash,
+    dedupeKey,
+    clickId: input.kind === "click" ? input.nonce : null,
+    qrCode: null,
+    attributedVia: "pub_digital",
+    isTest: Boolean(input.test),
+    at: new Date(now),
+  });
+  if (id === null) return { counted: false, billed: false, reason: "duplicate" };
+  return { counted: true, billed: false };
 }
 
 /**

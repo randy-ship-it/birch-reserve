@@ -229,6 +229,11 @@
   }
 
   document.addEventListener('click', function(ev){
+    var sp = ev.target && ev.target.closest ? ev.target.closest('a[data-sponsor-link]') : null;
+    if (sp) {
+      var sk = sp.getAttribute('data-sponsor-link') || '';
+      if (sk) trackEditionEvent('sponsor_click', { target_key: sk });
+    }
     var exp = ev.target && ev.target.closest ? ev.target.closest('a[data-expert-link]') : null;
     if (exp) {
       var ek = exp.getAttribute('data-expert-link') || '';

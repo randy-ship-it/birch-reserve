@@ -2,7 +2,7 @@
 import { CREATIVE_UPLOAD_JS, creativeFields } from "./creativeUploadJs";
 import { findFormat } from "./creativeSpec";
 import type { CreativeVariant } from "./store";
-import { AD_SLOTS, PLACEMENTS, isNonHubSlot, placementLabel } from "./config";
+import { AD_SLOTS, PLACEMENTS, findSlot, isNonHubSlot, placementLabel } from "./config";
 import { commissionEarnedMicros, flightProgress, pacingState, type Campaign } from "./engine";
 import type { RateLogLine, Creative, LedgerLine, MonthSummary, PayoutSettings, RoyaltyRow, Totals } from "./store";
 import { CHANNEL_DEFAULT_BPS, CHANNEL_LABEL, gatePassed, overrideFor, ratesAt, recipientsAt, workedExample, type ChannelRateRow, type Gate, type RateRow, type RecipientRow } from "./payoutSplit";
@@ -262,7 +262,11 @@ ${x.kind === "video" && !poster ? `<form class="f" data-post="/ads/admin/creativ
 <form class="f" data-post="/ads/admin/creatives/${esc(x.id)}/alt" data-reload style="display:flex;gap:6px;margin:6px 0"><input name="alt" maxlength="200" value="${esc(x.alt ?? "")}" aria-label="Alt text"><button class="ghost sm" type="submit">Save alt</button></form>
 <div style="display:flex;gap:8px"><form data-post="/ads/admin/creatives/${esc(x.id)}/status?to=approved" data-reload><button class="sm" type="submit">Approve</button></form><form data-post="/ads/admin/creatives/${esc(x.id)}/status?to=rejected" data-reload style="display:flex;gap:6px"><input name="reason" required maxlength="300" placeholder="Reason (the buyer sees this)"><button class="ghost sm" type="submit">Reject</button></form></div></div>`;
   });
-  const slotRows = [...AD_SLOTS].sort((a, b) => Number(b.live) - Number(a.live)).map((s) => {
+  const pubSlots = [...v.slotTotals.keys()]
+    .filter((k) => !AD_SLOTS.some((s) => s.key === k))
+    .map((k) => findSlot(k))
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+  const slotRows = [...AD_SLOTS, ...pubSlots].sort((a, b) => Number(b.live) - Number(a.live)).map((s) => {
     const t = v.slotTotals.get(s.key);
     return `<tr><td>${esc(s.hubName)}</td><td>${esc(placementLabel(s.placement))}<div class="fine"><code>${esc(s.key)}</code></div></td><td><span class="chip ${s.live ? "c-active" : "c-pending"}">${s.live ? "live" : "not live"}</span></td><td class="n">$${s.cpmUsd.toFixed(2)}</td><td class="n">$${s.cpcUsd.toFixed(2)}</td><td class="n">${fmtInt(t?.serves ?? 0)}</td><td class="n">${fmtInt(t?.views ?? 0)}</td><td class="n">${fmtInt(t?.clicks ?? 0)}</td><td class="n">${fmtPct(t?.clicks ?? 0, t?.views ?? 0)}</td></tr>`;
   });

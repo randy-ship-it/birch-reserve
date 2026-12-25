@@ -2,20 +2,24 @@
 import { deflateSync } from "node:zlib";
 import qrcode from "qrcode-generator";
 
-function matrix(text: string): boolean[][] {
-  const q = qrcode(0, "M");
+export type QrEcc = "L" | "M" | "Q" | "H";
+
+function matrix(text: string, ecc: QrEcc = "M"): boolean[][] {
+  const q = qrcode(0, ecc);
   q.addData(text);
   q.make();
   const n = q.getModuleCount();
   return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => q.isDark(r, c)));
 }
 
-export function qrSvg(text: string, px = 320): string {
-  const m = matrix(text);
+export function qrSvg(text: string, px = 320, opts: { ecc?: QrEcc; fill?: string; bg?: string } = {}): string {
+  const m = matrix(text, opts.ecc ?? "M");
   const n = m.length + 8;
+  const bg = opts.bg ?? "#fff";
+  const fill = opts.fill ?? "#071A39";
   let d = "";
   m.forEach((row, r) => row.forEach((on, c) => on && (d += `M${c + 4} ${r + 4}h1v1h-1z`)));
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#071A39"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="${bg}"/><path d="${d}" fill="${fill}"/></svg>`;
 }
 
 const CRC = (() => {
@@ -75,8 +79,8 @@ export function qrRedirectUrl(origin: string, code: string, opts: { short?: bool
   return `${base}/${opts.short ? "q" : "v1/ads/qr"}/${encodeURIComponent(clean)}`;
 }
 
-export function qrLinkSvg(origin: string, code: string, opts: { px?: number; short?: boolean } = {}): string {
-  return qrSvg(qrRedirectUrl(origin, code, opts), opts.px);
+export function qrLinkSvg(origin: string, code: string, opts: { px?: number; short?: boolean; ecc?: QrEcc; fill?: string; bg?: string } = {}): string {
+  return qrSvg(qrRedirectUrl(origin, code, opts), opts.px, { ecc: opts.ecc, fill: opts.fill, bg: opts.bg });
 }
 
 export function qrLinkPng(origin: string, code: string, opts: { scale?: number; short?: boolean } = {}): Buffer {

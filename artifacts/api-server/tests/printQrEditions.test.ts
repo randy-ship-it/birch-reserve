@@ -13,9 +13,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { AD_DEFAULTS, PUBLICATION_CLICK_WINDOW_DAYS, findSlot } from "../src/lib/adserver/config";
 import { eligibility } from "../src/lib/adserver/engine";
 import * as store from "../src/lib/adserver/store";
-import { recordConversion, recordQrScan, recordView, resetServeCacheForTests, serve } from "../src/lib/adserver/service";
+import { recordConversion, recordPublicationEvent, recordQrScan, recordView, resetServeCacheForTests, serve } from "../src/lib/adserver/service";
 import { pixelId } from "../src/lib/adserver/auth";
 import { qrLinkPng, qrLinkSvg, qrRedirectUrl } from "../src/lib/adserver/qr";
+import { setAdsFridayFetchForTests, syncToFriday } from "../src/lib/adserver/friday";
+import { insertSurveyResponse } from "../src/lib/editionSurvey";
 import { FORMATS } from "../src/lib/adserver/creativeSpec";
 import { dashboardPage } from "../src/lib/adserver/accountPage";
 import { EDITION_SIGNUP_PURPOSE, normalizeCanadianPostalCode } from "../src/lib/editions";
@@ -133,7 +135,10 @@ function assertMountedEditionHygiene(html: string, label: string): void {
     `${label}: must include styled .finq Work With Us footer band`,
   );
 
-  // Allowed links: /editions/*, #anchors, colophon Birch Reserve / agencies links, Calm Joints sponsored link, and explicit editorial local studio URLs (never /buy)
+  // Allowed links: /editions/*, /v1/ads/qr/*, #anchors, colophon Birch Reserve / agencies links, Calm Joints sponsored link, and explicit editorial local studio URLs (never /buy, /v1/ads/c, or /ads/admin/)
+  assert.doesNotMatch(html, /\/ads\/admin\//i, `${label}: must never reference admin-authenticated /ads/admin/ URLs`);
+  assert.doesNotMatch(html, /<svg\b[^>]*\bclass="qr"/i, `${label}: must not contain placeholder <svg class="qr"> markup`);
+  assert.ok(html.includes('<script async src="/ads/px.js"></script>'), `${label}: must load /ads/px.js`);
   const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
   assert.ok(hrefs.includes("https://birchreserve.net"), `${label}: must include https://birchreserve.net footer link`);
   assert.ok(hrefs.includes("https://birchreserve.net/agencies"), `${label}: must keep agencies link intact`);
@@ -142,6 +147,7 @@ function assertMountedEditionHygiene(html: string, label: string): void {
     assert.notEqual(href, "/", `${label}: must not link to relative root /`);
     assert.ok(
       href.startsWith("/editions/") ||
+        href.startsWith("/v1/ads/qr/birch-rs01-") ||
         href.startsWith("#") ||
         href === "/agencies" ||
         href === "https://birchreserve.net" ||
@@ -702,7 +708,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 48 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 53 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -712,7 +718,16 @@ test("mounted Rosedale 01 bundle: 48 active files, gated 404/noindex, 200 with p
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 48, "mounted Rosedale 01 bundle must contain 48 active files");
+  assert.equal(allFiles.length, 53, "mounted Rosedale 01 bundle must contain 53 active files (48 + 5 permanent QR SVGs)");
+  for (const code of [
+    "birch-rs01-cj-escapes",
+    "birch-rs01-cj-home",
+    "birch-rs01-club-back",
+    "birch-rs01-survey",
+    "birch-rs01-blind-table",
+  ]) {
+    assert.equal(allFiles.includes(`assets/qr/${code}.svg`), true, `missing static QR asset assets/qr/${code}.svg`);
+  }
   assert.equal(allFiles.includes("robots.txt"), false);
   assert.equal(allFiles.includes("vercel.json"), false);
   assert.equal(allFiles.includes("assets/img/trusted-stretchwell-rosedale.jpg"), false);
@@ -1182,5 +1197,471 @@ test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/
     else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
     if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
     else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+  }
+});
+
+/** Independent ISO 18004 byte-mode QR decoder from an SVG <path d="M<x> <y>h1v1h-1z"/> matrix. */
+function decodeByteModeQrSvg(svg: string): string {
+  const vb = /viewBox="0 0 (\d+) (\d+)"/.exec(svg);
+  assert.ok(vb, "SVG must have integer viewBox");
+  const total = Number(vb[1]);
+  assert.equal(total, Number(vb[2]), "QR viewBox must be square");
+  const quiet = 4;
+  const n = total - quiet * 2;
+  assert.ok(n >= 21 && (n - 17) % 4 === 0, `unexpected QR dimension ${n}`);
+  const ver = (n - 17) / 4;
+  const pathMatch = /<path\b[^>]*\bd="([^"]+)"/.exec(svg);
+  assert.ok(pathMatch, "QR SVG must contain module <path>");
+  const dark: boolean[][] = Array.from({ length: n }, () => Array(n).fill(false));
+  for (const m of pathMatch[1]!.matchAll(/M(\d+)\s+(\d+)h1v1h-1z/g)) {
+    const x = Number(m[1]) - quiet;
+    const y = Number(m[2]) - quiet;
+    assert.ok(x >= 0 && x < n && y >= 0 && y < n, `module (${x},${y}) outside quiet zone`);
+    dark[y]![x] = true;
+  }
+
+  // Read 15-bit format info around top-left finder, XOR with 101010000010010 (0x5412)
+  const fmtCoords: Array<[number, number]> = [
+    [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+    [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8],
+  ];
+  let rawFmt = 0;
+  for (const [r, c] of fmtCoords) rawFmt = (rawFmt << 1) | (dark[r]![c] ? 1 : 0);
+  const fmt = rawFmt ^ 0x5412;
+  const maskId = (fmt >> 10) & 0x7;
+
+  // Mark function-pattern cells (finders + separators + timing + alignment + format + version)
+  const fn: boolean[][] = Array.from({ length: n }, () => Array(n).fill(false));
+  const markRect = (r0: number, c0: number, h: number, w: number) => {
+    for (let r = Math.max(0, r0); r < Math.min(n, r0 + h); r++) {
+      for (let c = Math.max(0, c0); c < Math.min(n, c0 + w); c++) fn[r]![c] = true;
+    }
+  };
+  markRect(0, 0, 9, 9); // top-left finder + separator + format
+  markRect(0, n - 8, 9, 8); // top-right finder + separator + format
+  markRect(n - 8, 0, 8, 9); // bottom-left finder + separator + format + dark module
+  for (let i = 0; i < n; i++) { fn[6]![i] = true; fn[i]![6] = true; } // timing patterns
+  const ALIGN_POS: Record<number, number[]> = {
+    2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34],
+    7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50],
+  };
+  const centers = ALIGN_POS[ver] ?? [];
+  for (const r of centers) {
+    for (const c of centers) {
+      if ((r === 6 && c === 6) || (r === 6 && c === n - 7) || (r === n - 7 && c === 6)) continue;
+      markRect(r - 2, c - 2, 5, 5);
+    }
+  }
+  if (ver >= 7) {
+    markRect(0, n - 11, 6, 3);
+    markRect(n - 11, 0, 3, 6);
+  }
+
+  const maskBit = (r: number, c: number): boolean => {
+    switch (maskId) {
+      case 0: return (r + c) % 2 === 0;
+      case 1: return r % 2 === 0;
+      case 2: return c % 3 === 0;
+      case 3: return (r + c) % 3 === 0;
+      case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+      case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+      case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+      case 7: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+      default: throw new Error(`bad mask ${maskId}`);
+    }
+  };
+
+  // Traverse data bits in standard 2-column zigzag from bottom-right
+  const bits: number[] = [];
+  let upward = true;
+  for (let col = n - 1; col > 0; col -= 2) {
+    if (col === 6) col -= 1;
+    for (let step = 0; step < n; step++) {
+      const r = upward ? n - 1 - step : step;
+      for (const c of [col, col - 1]) {
+        if (!fn[r]![c]) bits.push((dark[r]![c] !== maskBit(r, c)) ? 1 : 0);
+      }
+    }
+    upward = !upward;
+  }
+
+  // Read raw interleaved codewords from the 2-column zigzag bitstream
+  const rawBytes: number[] = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) {
+    let b = 0;
+    for (let k = 0; k < 8; k++) b = (b << 1) | bits[i + k]!;
+    rawBytes.push(b);
+  }
+
+  // De-interleave ISO 18004 RS data blocks for ECC-H (format bits 14..13 === 0b10 for H)
+  const eccBits = (fmt >> 13) & 0x3;
+  assert.equal(eccBits, 0b10, `expected ECC level H (10), got ${eccBits.toString(2)}`);
+  const H_DATA_BLOCKS: Record<number, number[]> = {
+    1: [9],
+    2: [16],
+    3: [13, 13],
+    4: [9, 9, 9, 9],
+    5: [11, 11, 12, 12],
+    6: [15, 15, 15, 15],
+    7: [13, 13, 13, 13, 14],
+    8: [14, 14, 14, 14, 15, 15],
+    9: [12, 12, 12, 12, 13, 13, 13, 13],
+    10: [15, 15, 15, 15, 15, 15, 16, 16],
+  };
+  const blockLens = H_DATA_BLOCKS[ver];
+  assert.ok(blockLens, `unsupported QR version ${ver}`);
+  const blocks: number[][] = blockLens.map(() => []);
+  const maxLen = Math.max(...blockLens);
+  let idx = 0;
+  for (let c = 0; c < maxLen; c++) {
+    for (let b = 0; b < blockLens.length; b++) {
+      if (c < blockLens[b]!) blocks[b]!.push(rawBytes[idx++]!);
+    }
+  }
+  const dataBits: number[] = [];
+  for (const byte of blocks.flat()) {
+    for (let k = 7; k >= 0; k--) dataBits.push((byte >> k) & 1);
+  }
+
+  let cursor = 0;
+  const readBits = (k: number) => {
+    let v = 0;
+    for (let i = 0; i < k; i++) v = (v << 1) | (dataBits[cursor++] ?? 0);
+    return v;
+  };
+  const mode = readBits(4);
+  assert.equal(mode, 0b0100, "expected ISO 18004 byte mode (0100)");
+  const charCountBits = ver <= 9 ? 8 : 16;
+  const len = readBits(charCountBits);
+  const bytes = Buffer.alloc(len);
+  for (let i = 0; i < len; i++) bytes[i] = readBits(8);
+  return bytes.toString("utf8");
+}
+
+test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero placeholder SVGs", async () => {
+  await freshDb();
+
+  const expectedSeeds = [
+    {
+      code: "birch-rs01-cj-escapes",
+      slotKey: "pub-rosedale-01.p06",
+      kind: "sponsor",
+      host: "calmjoints.org",
+      utmContent: "p06-escapes",
+      internalQrParam: false,
+    },
+    {
+      code: "birch-rs01-cj-home",
+      slotKey: "pub-rosedale-01.p09",
+      kind: "sponsor",
+      host: "calmjoints.org",
+      utmContent: "p09-home",
+      internalQrParam: false,
+    },
+    {
+      code: "birch-rs01-club-back",
+      slotKey: "pub-rosedale-01.p12",
+      kind: "reader",
+      host: "birchreserve.net",
+      utmContent: "p12-back",
+      internalQrParam: true,
+    },
+    {
+      code: "birch-rs01-survey",
+      slotKey: "pub-rosedale-01.p04",
+      kind: "survey",
+      host: "birchreserve.net",
+      utmContent: "p04-survey",
+      internalQrParam: true,
+    },
+    {
+      code: "birch-rs01-blind-table",
+      slotKey: "pub-rosedale-01.p10",
+      kind: "reader",
+      host: "birchreserve.net",
+      utmContent: "p10-blind-table",
+      internalQrParam: true,
+    },
+  ] as const;
+
+  // 1) Verify every static SVG asset on disk decodes independently to https://birchreserve.net/v1/ads/qr/:code
+  const qrDir = path.resolve(process.cwd(), "src/editions/rosedale/01/assets/qr");
+  for (const s of expectedSeeds) {
+    const svgPath = path.join(qrDir, `${s.code}.svg`);
+    assert.equal(fs.existsSync(svgPath), true, `missing SVG ${svgPath}`);
+    const svg = fs.readFileSync(svgPath, "utf8");
+    assert.match(svg, /^<svg\b[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+    assert.ok(svg.includes('fill="#FFFFFF"'), `${s.code}.svg must have white quiet zone`);
+    assert.ok(svg.includes('fill="#0F172A"'), `${s.code}.svg must use #0F172A ink`);
+    const decoded = decodeByteModeQrSvg(svg);
+    assert.equal(decoded, `https://birchreserve.net/v1/ads/qr/${s.code}`, `${s.code}.svg decoded URL mismatch`);
+    assert.doesNotMatch(decoded, /\/v1\/ads\/c/);
+  }
+
+  // 2) Verify all 5 seeded codes resolve via /v1/ads/qr/:code and /q/:code with preserved UTMs + br_click, bot filtering, no TTL
+  await withServer(async (baseUrl) => {
+    for (const s of expectedSeeds) {
+      const link = await store.getQrLink(s.code);
+      assert.ok(link, `seeded QR ${s.code} must exist automatically on boot`);
+      assert.equal(link.active, true);
+      assert.equal(link.slotKey, s.slotKey);
+      assert.equal(link.kind, s.kind);
+
+      const r1 = await fetch(`${baseUrl}/v1/ads/qr/${s.code}`, { redirect: "manual", headers: { "user-agent": UA } });
+      assert.equal(r1.status, 302, `/v1/ads/qr/${s.code} must 302`);
+      const loc1 = new URL(r1.headers.get("location")!);
+      assert.equal(loc1.hostname, s.host);
+      assert.equal(loc1.searchParams.get("utm_source"), "thebirch");
+      assert.equal(loc1.searchParams.get("utm_medium"), "print_qr");
+      assert.equal(loc1.searchParams.get("utm_campaign"), "rosedale-01");
+      assert.equal(loc1.searchParams.get("utm_content"), s.utmContent);
+      assert.ok((loc1.searchParams.get("br_click") ?? "").length >= 12, `${s.code} must append br_click`);
+      if (s.internalQrParam) {
+        assert.equal(loc1.searchParams.get("qr"), s.code, `${s.code} internal redirect must preserve ?qr=`);
+      }
+
+      const rShort = await fetch(`${baseUrl}/q/${s.code}`, { redirect: "manual", headers: { "user-agent": UA } });
+      assert.equal(rShort.status, 302, `/q/${s.code} must 302`);
+
+      const rBot = await fetch(`${baseUrl}/v1/ads/qr/${s.code}`, { redirect: "manual", headers: { "user-agent": BOT_UA } });
+      assert.equal(rBot.status, 302);
+      assert.equal(new URL(rBot.headers.get("location")!).searchParams.get("br_click"), null);
+    }
+
+    // Unknown code still falls back 302 to reader edition (never 404)
+    const rUnk = await fetch(`${baseUrl}/v1/ads/qr/birch-rs01-does-not-exist`, { redirect: "manual", headers: { "user-agent": UA } });
+    assert.equal(rUnk.status, 302);
+    assert.equal(new URL(rUnk.headers.get("location")!).pathname, "/editions/rosedale/01");
+  });
+
+  // 2 real scans per code (/v1/ads/qr + /q), bot excluded
+  const stats = await store.qrStatsByCode({ codes: expectedSeeds.map((x) => x.code) });
+  for (const s of expectedSeeds) {
+    assert.equal(stats.get(s.code)?.scans, 2, `${s.code} must record exactly 2 human scans`);
+  }
+
+  // /live summary counts the seeded active QR codes & their 10 scans
+  const live = await store.getEditionLiveSummary("rosedale", "01");
+  assert.equal(live.qr.activeCodes, 5);
+  assert.equal(live.qr.totalScans, 10);
+});
+
+test("Issue 01 digital ad counter (/v1/ads/pub/event) separates digital impressions/clicks from print QR scans and stays opt-in", async () => {
+  await freshDb();
+
+  // 1) All 5 Calm Joints Issue 01 pages load /ads/embed.js + /ads/px.js + data-br-slot + data-br-pub-track
+  const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
+  for (const [file, slot] of [
+    ["index.html", "pub-rosedale-01.p01"],
+    ["48-hours-north.html", "pub-rosedale-01.p06"],
+    ["move-and-recover.html", "pub-rosedale-01.p07"],
+    ["birch-reserve-home.html", "pub-rosedale-01.p09"],
+    ["survey.html", "pub-rosedale-01.p04-survey"],
+  ] as const) {
+    const html = fs.readFileSync(path.join(bundleDir, file), "utf8");
+    assert.ok(html.includes('<script async src="/ads/px.js"></script>'), `${file}: missing /ads/px.js`);
+    assert.ok(html.includes('<script async src="/ads/embed.js"></script>'), `${file}: missing /ads/embed.js`);
+    assert.ok(html.includes(`data-br-slot="${slot}"`), `${file}: missing data-br-slot="${slot}"`);
+    assert.ok(html.includes('data-br-pub-track="calm_joints"'), `${file}: missing data-br-pub-track`);
+    assert.ok(html.includes('data-br-pub-click="calm_joints"'), `${file}: missing data-br-pub-click`);
+  }
+
+  // 2) Reject non-publication slots (never touches real Scale hubs or marketing slots)
+  const badHub = await recordPublicationEvent({ slot: "fit.dashboard", kind: "view", nonce: "nonce12345678", ua: UA });
+  assert.equal(badHub.counted, false);
+  assert.equal(badHub.reason, "invalid_slot");
+  const badMkt = await recordPublicationEvent({ slot: "mkt-birch.media_kit", kind: "click", nonce: "nonce12345678", ua: UA });
+  assert.equal(badMkt.counted, false);
+  assert.equal(badMkt.reason, "invalid_slot");
+
+  // 3) Bot filtered and dedupe enforced; digital views/clicks never inflate print QR scan counts
+  const botView = await recordPublicationEvent({ slot: "pub-rosedale-01.p06", kind: "view", nonce: "botnonce12345", ua: BOT_UA });
+  assert.equal(botView.counted, false);
+  assert.equal(botView.reason, "filtered");
+
+  await withServer(async (baseUrl) => {
+    const rV1 = await fetch(`${baseUrl}/v1/ads/pub/event?slot=pub-rosedale-01.p06&k=view&n=viewnonce0001&b=calm_joints`, {
+      method: "POST",
+      headers: { "user-agent": UA },
+    });
+    assert.equal(rV1.status, 204);
+    // Repeat nonce deduped
+    const rV1Dup = await fetch(`${baseUrl}/v1/ads/pub/event?slot=pub-rosedale-01.p06&k=view&n=viewnonce0001&b=calm_joints`, {
+      method: "POST",
+      headers: { "user-agent": UA },
+    });
+    assert.equal(rV1Dup.status, 204);
+    const rC1 = await fetch(`${baseUrl}/v1/ads/pub/event?slot=pub-rosedale-01.p06&k=click&n=clicknonce001&b=calm_joints`, {
+      headers: { "user-agent": UA },
+    });
+    assert.equal(rC1.status, 200);
+    assert.match(rC1.headers.get("content-type") ?? "", /image\/gif/i);
+  });
+
+  const slotTotals = await store.bySlotFor("all", 30, false);
+  const p06 = slotTotals.get("pub-rosedale-01.p06");
+  assert.equal(p06?.views, 1, "digital view must count once");
+  assert.equal(p06?.clicks, 1, "digital click must count once");
+  assert.equal(p06?.spendMicros, 0, "editorial digital counter must never bill automatically");
+
+  // Print QR scan count remains 0 until an actual print QR scan happens
+  const qrBefore = await store.qrStatsByCode({ codes: ["birch-rs01-cj-escapes"] });
+  assert.equal(qrBefore.get("birch-rs01-cj-escapes"), undefined);
+
+  await recordQrScan("birch-rs01-cj-escapes", UA, "https://birchreserve.net");
+  const qrAfter = await store.qrStatsByCode({ codes: ["birch-rs01-cj-escapes"] });
+  assert.equal(qrAfter.get("birch-rs01-cj-escapes")?.scans, 1);
+
+  // Still only 1 digital view and 1 digital click on p06 (print scan stays in qr_scan)
+  const slotTotalsAfter = await store.bySlotFor("all", 30, false);
+  assert.equal(slotTotalsAfter.get("pub-rosedale-01.p06")?.views, 1);
+  assert.equal(slotTotalsAfter.get("pub-rosedale-01.p06")?.clicks, 1);
+
+  // 4) When a campaign is linked to a publication slot's QR, digital impressions/clicks roll up into /account campaign totals separately from print QR scans
+  const { campaign: cjCamp } = await store.createCampaign({
+    accountEmail: "brand@calmjoints.example.com",
+    brand: "Calm Joints",
+    orderRef: "io-rs01-p09",
+    orderKind: "publication_rosedale_01",
+    currency: "usd",
+    budgetMicros: 500 * 1_000_000,
+    hubs: ["pub-rosedale-01"],
+    isTest: false,
+    actor: "admin",
+  });
+  await store.upsertQrLink(
+    {
+      code: "birch-rs01-cj-home",
+      campaignId: cjCamp.id,
+      slotKey: "pub-rosedale-01.p09",
+      destinationUrl: "https://calmjoints.org/?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p09-home",
+      utmCampaign: "rosedale-01",
+      kind: "sponsor",
+      active: true,
+    },
+    "admin",
+  );
+  await recordPublicationEvent({ slot: "pub-rosedale-01.p09", kind: "view", nonce: "acctview0001", ua: UA });
+  await recordPublicationEvent({ slot: "pub-rosedale-01.p09", kind: "click", nonce: "acctclick001", ua: UA });
+  await recordQrScan("birch-rs01-cj-home", UA, "https://birchreserve.net");
+  const campTotals = await store.totalsByCampaign([cjCamp.id]);
+  assert.equal(campTotals.get(cjCamp.id)?.views, 1, "campaign digital views must count in /account");
+  assert.equal(campTotals.get(cjCamp.id)?.clicks, 1, "campaign digital clicks must count in /account");
+  const homeQrStats = await store.qrStatsByCode({ codes: ["birch-rs01-cj-home"] });
+  assert.equal(homeQrStats.get("birch-rs01-cj-home")?.scans, 1, "campaign print QR scans must count separately");
+});
+
+test("Friday CRM sync includes standalone QR scan totals and zero-PII edition/survey aggregates alongside campaigns", async () => {
+  await freshDb();
+
+  // Seed one active campaign, real QR scans, digital ad impressions/clicks, a reader subscriber, an analytics event, and a survey response
+  const { campaign } = await store.createCampaign({
+    accountEmail: "partner@calmjoints.example.com",
+    brand: "Calm Joints",
+    orderRef: "io-rosedale-01-cj",
+    orderKind: "publication_rosedale_01",
+    currency: "usd",
+    budgetMicros: 500 * 1_000_000,
+    hubs: ["pub-rosedale-01"],
+    isTest: false,
+    actor: "admin",
+  });
+  await recordQrScan("birch-rs01-cj-escapes", UA, "https://birchreserve.net");
+  await recordQrScan("birch-rs01-cj-escapes", UA, "https://birchreserve.net");
+  await recordQrScan("birch-rs01-club-back", UA, "https://birchreserve.net");
+  await recordPublicationEvent({ slot: "pub-rosedale-01.p06", kind: "view", nonce: "frview000001", ua: UA });
+  await recordPublicationEvent({ slot: "pub-rosedale-01.p06", kind: "click", nonce: "frclick00001", ua: UA });
+  await store.upsertEditionSubscriber({
+    pubSlug: "rosedale",
+    issue: "01",
+    firstName: "SecretReaderName",
+    email: "secret-reader@rosedale.example.com",
+    postalCode: "M4W 1A8",
+    fsa: "M4W",
+    sourceQr: "birch-rs01-club-back",
+    isTest: false,
+  });
+  await store.recordEditionAnalyticsEvent({
+    pubSlug: "rosedale",
+    issue: "01",
+    eventName: "page_view",
+    pageSlug: "48-hours-north",
+    isTest: false,
+  });
+  await store.recordEditionAnalyticsEvent({
+    pubSlug: "rosedale",
+    issue: "01",
+    eventName: "sponsor_click",
+    pageSlug: "48-hours-north",
+    targetKey: "calm_joints",
+    isTest: false,
+  });
+  await insertSurveyResponse({
+    surveyId: "rosedale-01",
+    version: 2,
+    submissionId: "sub-friday-sync-test-01",
+    postalPrefix: "M4W",
+    profile: "woman",
+    answers: { q1: "10_plus_years" },
+    writeIns: { q22: "CONFIDENTIAL_WRITE_IN_NEVER_SYNC" },
+    isTest: false,
+  });
+
+  const posted: Array<Record<string, unknown>> = [];
+  const prevUrl = process.env.FRIDAY_API_URL;
+  const prevKey = process.env.FRIDAY_API_KEY;
+  const prevDisabled = process.env.FRIDAY_PUSH_DISABLED;
+  process.env.FRIDAY_API_URL = "https://friday.example.test";
+  process.env.FRIDAY_API_KEY = "test-friday-key";
+  delete process.env.FRIDAY_PUSH_DISABLED;
+  setAdsFridayFetchForTests(async (_url, init) => {
+    posted.push(JSON.parse(init.body) as Record<string, unknown>);
+    return { ok: true, status: 200, text: async () => "ok" };
+  });
+
+  try {
+    const res = await syncToFriday();
+    assert.equal(res.failed, 0);
+    assert.ok(res.sent >= 7, `expected campaign + 5 seeded QRs + edition summary, got ${res.sent}`);
+
+    // 1) Existing campaign payload preserved
+    const campRec = posted.find((p) => p.externalId === `birch-ads-campaign-${campaign.id}`);
+    assert.ok(campRec, "campaign record must still be synced");
+
+    // 2) Standalone QR scan payloads included with accurate totals
+    const qrEscapes = posted.find((p) => p.externalId === "birch-ads-qr-birch-rs01-cj-escapes");
+    assert.ok(qrEscapes, "birch-rs01-cj-escapes QR summary must be synced");
+    const qrMeta = qrEscapes.meta as Record<string, unknown>;
+    assert.equal(qrMeta.qr_code, "birch-rs01-cj-escapes");
+    assert.equal(qrMeta.qr_slot_key, "pub-rosedale-01.p06");
+    assert.equal(qrMeta.qr_active, true);
+    assert.equal(qrMeta.qr_total_scans, 2);
+    assert.equal(qrMeta.qr_scans_last_30d, 2);
+    assert.equal(qrMeta.qr_conversions_last_30d, 0);
+    assert.equal(qrEscapes.email, undefined, "QR aggregate payload must not contain reader email");
+
+    // 3) Zero-PII edition + survey + digital ad aggregate payload included
+    const edRec = posted.find((p) => p.externalId === "birch-edition-summary-rosedale-01");
+    assert.ok(edRec, "edition aggregate summary must be synced");
+    const edMeta = edRec.meta as Record<string, unknown>;
+    assert.equal(edMeta.edition_subscribers_total, 1);
+    assert.equal(edMeta.edition_survey_responses_total, 1);
+    assert.equal(edMeta.edition_page_views_30d, 1);
+    assert.equal(edMeta.edition_sponsor_clicks_30d, 1);
+    assert.equal(edMeta.edition_digital_ad_views_30d, 1);
+    assert.equal(edMeta.edition_digital_ad_clicks_30d, 1);
+    assert.equal(edMeta.edition_qr_scans_total, 3);
+
+    // 4) Strict zero-PII verification across every QR + edition record
+    const nonCampJson = JSON.stringify(posted.filter((p) => p.externalId !== `birch-ads-campaign-${campaign.id}`));
+    assert.doesNotMatch(nonCampJson, /SecretReaderName|secret-reader@rosedale|M4W 1A8|CONFIDENTIAL_WRITE_IN/i);
+  } finally {
+    setAdsFridayFetchForTests(null);
+    if (prevUrl === undefined) delete process.env.FRIDAY_API_URL;
+    else process.env.FRIDAY_API_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.FRIDAY_API_KEY;
+    else process.env.FRIDAY_API_KEY = prevKey;
+    if (prevDisabled === undefined) delete process.env.FRIDAY_PUSH_DISABLED;
+    else process.env.FRIDAY_PUSH_DISABLED = prevDisabled;
   }
 });
