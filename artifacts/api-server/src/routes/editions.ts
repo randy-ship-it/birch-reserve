@@ -4,6 +4,8 @@
  *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
  *   GET  /thebirch/rosedale/request          (draft-gated 302 alias -> /editions/rosedale/request)
+ *   GET  /thebirch/rosedale/media-kit        (draft-gated 302 alias -> /thebirch/media-kit)
+ *   GET  /thebirch/media-kit                 (draft-gated hosted Media Kit overview page)
  *   GET  /editions/:pubSlug/request
  *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
  *   GET  /editions/:pubSlug/:issue/thanks
@@ -58,6 +60,7 @@ import {
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
   normalizeCanadianPostalCode,
+  renderBirchMediaKitPage,
   renderEditionNotFoundPage,
   renderEditionRequestPage,
   renderEditionThanksPage,
@@ -223,6 +226,18 @@ router.get(["/thebirch/rosedale/request", "/thebirch/rosedale/request/"], (req: 
   if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/request"));
+});
+
+router.get(["/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  captureEditionQrCookies(req, res);
+  res.redirect(302, buildAliasRedirectTarget(req, "/thebirch/media-kit"));
+});
+
+router.get(["/thebirch/media-kit", "/thebirch/media-kit/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  captureEditionQrCookies(req, res);
+  res.type("html").send(renderBirchMediaKitPage());
 });
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
