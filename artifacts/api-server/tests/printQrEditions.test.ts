@@ -584,19 +584,22 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
 
   try {
     await withServer(async (baseUrl, leads) => {
-      // 1) /editions/rosedale/request is open without login/token (still noindex, nofollow), while issue pages remain preview-gated
+      // 1) /editions/rosedale/request and /editions/rosedale/01 are open without login/token (still noindex, nofollow)
       const rOpenReq = await fetch(`${baseUrl}/editions/rosedale/request`);
       assert.equal(rOpenReq.status, 200);
       assert.match(rOpenReq.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       assertEditionIsolationAndHygiene(await rOpenReq.text(), "open GET /request", { allowTrackBInquiryRate: true });
 
-      const rGateRead = await fetch(`${baseUrl}/editions/rosedale/01`);
-      assert.equal(rGateRead.status, 404);
-      assert.match(rGateRead.headers.get("x-robots-tag") ?? "", /noindex/i);
+      const rOpenRead = await fetch(`${baseUrl}/editions/rosedale/01`);
+      assert.equal(rOpenRead.status, 200);
+      assert.match(rOpenRead.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
 
-      // Wrong token: still 404 on gated issue route
-      const rBadTok = await fetch(`${baseUrl}/editions/rosedale/01?preview=wrong-token`);
-      assert.equal(rBadTok.status, 404);
+      // Unknown/invalid edition, issue, and asset paths still return 404
+      for (const badPath of ["/editions/Rosedale!/01", "/editions/rosedale/bad!issue", "/editions/rosedale/01/does-not-exist.html", "/editions/unknown-pub/01/missing.css"]) {
+        const rNotFound = await fetch(`${baseUrl}${badPath}`);
+        assert.equal(rNotFound.status, 404, `${badPath} must return 404`);
+        assert.match(rNotFound.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      }
 
       // 2) Valid ?preview= token on /request still sets br_ed_preview cookie opportunistically, sends noindex
       const rReq = await fetch(`${baseUrl}/editions/rosedale/request?preview=draft-qa-secret-token&qr=lp-rosedale-01-sponsor-p11&br_click=testClick123456`);
@@ -749,7 +752,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 59 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero login wall, share strip, OG cards, 404 on unknown/traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -808,25 +811,71 @@ test("mounted Rosedale 01 bundle: 59 active files, gated 404/noindex, 200 with p
 
   try {
     await withServer(async (baseUrl) => {
-      // 1) Gate closed -> 404 + noindex on every gated page, non-showcase asset, and /live
-      for (const rel of ["", "one-rosedale.html", "birch-reserve-home.html", "styles.css", "site.js", "assets/img/bark.jpg", "assets/img/og-survey.png", "assets/fonts/BodH-500.ttf", "live"]) {
+      // 1) Open with zero login or preview token -> 200 + X-Robots-Tag: noindex, nofollow on pages, assets, and /live
+      for (const rel of ["", "one-rosedale.html", "birch-reserve-home.html", "survey.html", "styles.css", "site.js", "assets/img/bark.jpg", "assets/img/og-survey.png", "assets/fonts/BodH-500.ttf", "live"]) {
         const url = rel ? `${baseUrl}/editions/rosedale/01/${rel}` : `${baseUrl}/editions/rosedale/01`;
         const r = await fetch(url);
-        assert.equal(r.status, 404, `unauthenticated ${url} must return 404`);
-        assert.match(r.headers.get("x-robots-tag") ?? "", /noindex/i);
-        assert.match(r.headers.get("cache-control") ?? "", /no-store/i);
+        assert.equal(r.status, 200, `open unauthenticated ${url} must return 200`);
+        assert.match(r.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       }
 
-      // 2) Valid token -> all 9 HTML pages serve 200, have unique titles/descriptions, and pass strict copy/link hygiene
+      // 1b) Contributor social-share & recruitment strip in site.js and styles.css (plus hard guardrails)
+      const rSiteJs = await fetch(`${baseUrl}/editions/rosedale/01/site.js`);
+      assert.equal(rSiteJs.status, 200);
+      assert.match(rSiteJs.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const siteJs = await rSiteJs.text();
+      assert.doesNotThrow(() => new vm.Script(siteJs), "site.js must parse cleanly as JavaScript");
+      for (const token of [
+        "SHARE THIS FEATURE",
+        "Copy Link",
+        "Copied",
+        "Share on X",
+        "Share on LinkedIn",
+        "Local specialist or owner?",
+        "Write for The Birch",
+        "/thebirch/rosedale/request?track=specialist_contributor",
+        "one-rosedale",
+        "48-hours-north",
+        "move-and-recover",
+        "the-table",
+        "the-split-after-nine",
+        "the-exchange-data-nuts",
+      ]) {
+        assert.ok(siteJs.includes(token), `site.js must include ${token}`);
+      }
+
+      const rStylesCss = await fetch(`${baseUrl}/editions/rosedale/01/styles.css`);
+      assert.equal(rStylesCss.status, 200);
+      assert.match(rStylesCss.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const stylesCss = await rStylesCss.text();
+      for (const cssToken of [
+        ".article-share-wrap",
+        ".article-share-strip",
+        ".article-share-eyebrow",
+        ".article-share-btn",
+        ".article-share-btn.is-copied",
+        ".article-share-cta",
+        "min-height:44px",
+      ]) {
+        assert.ok(stylesCss.includes(cssToken), `styles.css must style ${cssToken}`);
+      }
+      for (const [label, text] of [["site.js", siteJs], ["styles.css", stylesCss]] as const) {
+        assert.doesNotMatch(text, /\b(Scale Health|CHI|SBG|RDGDH|Mullet Realty|Friday|Randy|Gordon|Founder)\b/i, `${label} must not contain banned names`);
+        assert.doesNotMatch(text, /(?<![a-z-])Align(?![a-z-])/, `${label} must not mention Align`);
+        assert.doesNotMatch(text, /\b(exclusive|mock|Quiet Intel|Hi there)\b/i, `${label} must not contain forbidden copy`);
+        assert.doesNotMatch(text, /[—–]/, `${label} must not contain em or en dashes`);
+      }
+
+      // 2) All 9 HTML pages serve 200 without auth, have unique titles/descriptions, and pass strict copy/link hygiene
       const hdrs = { "x-editions-preview": "rosedale-v31-token" };
       const uniqueTitles = new Set<string>();
       const uniqueDescriptions = new Set<string>();
       for (const page of htmlPages) {
         const url = page ? `${baseUrl}/editions/rosedale/01/${page}` : `${baseUrl}/editions/rosedale/01`;
-        const r = await fetch(url, { headers: hdrs });
-        assert.equal(r.status, 200, `${url} must return 200 with preview token`);
+        const r = await fetch(url);
+        assert.equal(r.status, 200, `${url} must return 200 without preview token`);
         assert.match(r.headers.get("content-type") ?? "", /text\/html/i);
-        assert.match(r.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.match(r.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
         const pageHtml = await r.text();
         assertMountedEditionHygiene(pageHtml, url);
         if (page !== "") {
@@ -1013,9 +1062,13 @@ test("mounted Rosedale 01 bundle: 59 active files, gated 404/noindex, 200 with p
       assert.match(rFont.headers.get("content-type") ?? "", /font\/ttf/i);
       assert.ok((await rFont.arrayBuffer()).byteLength > 10_000);
 
-      // 4) Path traversal rejected even with valid token
-      const rTrav = await fetch(`${baseUrl}/editions/rosedale/01/..%2F..%2Fpackage.json`, { headers: hdrs });
+      // 4) Path traversal and unknown assets/issues return 404
+      const rTrav = await fetch(`${baseUrl}/editions/rosedale/01/..%2F..%2Fpackage.json`);
       assert.equal(rTrav.status, 404);
+      const rMissingAsset = await fetch(`${baseUrl}/editions/rosedale/01/assets/img/does-not-exist.jpg`);
+      assert.equal(rMissingAsset.status, 404);
+      const rBadIssue = await fetch(`${baseUrl}/editions/rosedale/issue-999/one-rosedale.html`);
+      assert.equal(rBadIssue.status, 404);
     });
   } finally {
     if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
@@ -1482,7 +1535,7 @@ test("hosted Media Kit (/thebirch/media-kit, /thebirch/rosedale/media-kit redire
   }
 });
 
-test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale gated; /thebirch/rosedale/request open no-login): noindex + 302 preserving query + UTM params", async () => {
+test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rosedale/survey, /thebirch/rosedale/request open no-login): noindex + 302 preserving query + UTM params", async () => {
   await freshDb();
 
   // Neither alias is ever in the public sitemap
@@ -1503,16 +1556,27 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale gated; /thebirc
 
   try {
     await withServer(async (baseUrl) => {
-      // 1) Issue aliases remain draft-gated (404 + noindex + no-store for unauthenticated & wrong-token requests)
+      // 1) Issue & survey aliases are open with ZERO login/preview token and ALWAYS send noindex, nofollow
       for (const p of ["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"]) {
-        const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
-        assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
-        assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex/i);
-        assert.match(rUnauth.headers.get("cache-control") ?? "", /no-store/i);
+        const rOpen = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rOpen.status, 302, `open ${p} must redirect 302 without login or preview token`);
+        assert.match(rOpen.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+        assert.equal(rOpen.headers.get("location"), "/editions/rosedale/01");
 
-        const rBad = await fetch(`${baseUrl}${p}?preview=wrong-token`, { redirect: "manual" });
-        assert.equal(rBad.status, 404, `wrong-token ${p} must return 404`);
-        assert.match(rBad.headers.get("x-robots-tag") ?? "", /noindex/i);
+        const rFollowed = await fetch(`${baseUrl}${p}`);
+        assert.equal(rFollowed.status, 200, `open ${p} followed must return 200 without auth`);
+        assert.match(rFollowed.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      }
+
+      for (const p of ["/thebirch/rosedale/survey", "/thebirch/rosedale/survey/"]) {
+        const rOpenSurvey = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rOpenSurvey.status, 302, `open ${p} must redirect 302 without login or preview token`);
+        assert.match(rOpenSurvey.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+        assert.equal(rOpenSurvey.headers.get("location"), "/editions/rosedale/01/survey.html");
+
+        const rFollowedSurvey = await fetch(`${baseUrl}${p}`);
+        assert.equal(rFollowedSurvey.status, 200, `open ${p} followed must return 200 without auth`);
+        assert.match(rFollowedSurvey.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       }
 
       // 1b) /thebirch/rosedale/request (and trailing slash) is open with ZERO login/preview token and ALWAYS sends noindex, nofollow

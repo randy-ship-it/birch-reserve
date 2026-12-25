@@ -534,6 +534,126 @@
     });
   });
 
+  // Contributor social-share and recruitment strip on Issue 01 article pages
+  var ARTICLE_SLUGS = {
+    'one-rosedale': true,
+    '48-hours-north': true,
+    'move-and-recover': true,
+    'the-table': true,
+    'the-split-after-nine': true,
+    'the-exchange-data-nuts': true
+  };
+
+  function injectArticleShareStrip() {
+    var slug = currentPageSlug();
+    if (!ARTICLE_SLUGS[slug]) return;
+    if (document.querySelector('[data-article-share-strip="true"]')) return;
+
+    var canonicalEl = document.querySelector('link[rel="canonical"]');
+    var canonicalUrl = (canonicalEl && canonicalEl.getAttribute('href')) || ('https://birchreserve.net/editions/rosedale/01/' + slug + '.html');
+    var h1 = document.querySelector('h1');
+    var headline = (h1 && h1.textContent ? h1.textContent : document.title || 'The Birch, Rosedale').replace(/\s+/g, ' ').trim();
+    var shareText = headline + ' | The Birch, Rosedale';
+
+    var section = document.createElement('section');
+    section.className = 'wrap article-share-wrap';
+    section.setAttribute('data-article-share-strip', 'true');
+    section.setAttribute('aria-label', 'Share this feature');
+
+    var strip = document.createElement('div');
+    strip.className = 'article-share-strip';
+
+    var left = document.createElement('div');
+    left.className = 'article-share-left';
+
+    var eyebrow = document.createElement('div');
+    eyebrow.className = 'article-share-eyebrow';
+    var dot = document.createElement('span');
+    dot.className = 'dot em';
+    dot.setAttribute('aria-hidden', 'true');
+    eyebrow.appendChild(dot);
+    eyebrow.appendChild(document.createTextNode('SHARE THIS FEATURE'));
+
+    var actions = document.createElement('div');
+    actions.className = 'article-share-actions';
+
+    var copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'article-share-btn';
+    copyBtn.setAttribute('data-article-copy-link', 'true');
+    copyBtn.textContent = 'Copy Link';
+    copyBtn.addEventListener('click', function(){
+      trackEditionEvent('share_click', { target_key: 'article_copy:' + slug });
+      copyText(canonicalUrl, function(ok){
+        copyBtn.classList.add('is-copied');
+        copyBtn.textContent = ok ? 'Copied' : canonicalUrl;
+        clearTimeout(copyBtn._copyTimer);
+        copyBtn._copyTimer = setTimeout(function(){
+          copyBtn.classList.remove('is-copied');
+          copyBtn.textContent = 'Copy Link';
+        }, 2400);
+      });
+    });
+
+    var xLink = document.createElement('a');
+    xLink.className = 'article-share-btn';
+    xLink.setAttribute('data-article-share-network', 'x');
+    xLink.href = 'https://x.com/intent/tweet?url=' + encodeURIComponent(canonicalUrl) + '&text=' + encodeURIComponent(shareText);
+    xLink.target = '_blank';
+    xLink.rel = 'noopener noreferrer';
+    xLink.textContent = 'Share on X';
+    xLink.addEventListener('click', function(){
+      trackEditionEvent('share_click', { target_key: 'article_x:' + slug });
+    });
+
+    var liLink = document.createElement('a');
+    liLink.className = 'article-share-btn';
+    liLink.setAttribute('data-article-share-network', 'linkedin');
+    liLink.href = 'https://www.linkedin.com/sharing/share-offsite/?url=' + encodeURIComponent(canonicalUrl);
+    liLink.target = '_blank';
+    liLink.rel = 'noopener noreferrer';
+    liLink.textContent = 'Share on LinkedIn';
+    liLink.addEventListener('click', function(){
+      trackEditionEvent('share_click', { target_key: 'article_linkedin:' + slug });
+    });
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(xLink);
+    actions.appendChild(liLink);
+    left.appendChild(eyebrow);
+    left.appendChild(actions);
+
+    var right = document.createElement('div');
+    right.className = 'article-share-right';
+
+    var note = document.createElement('span');
+    note.className = 'article-share-note';
+    note.textContent = 'Local specialist or owner?';
+
+    var cta = document.createElement('a');
+    cta.className = 'article-share-cta';
+    cta.setAttribute('data-article-contributor-cta', 'true');
+    cta.href = '/thebirch/rosedale/request?track=specialist_contributor';
+    cta.textContent = 'Write for The Birch';
+
+    right.appendChild(note);
+    right.appendChild(cta);
+    strip.appendChild(left);
+    strip.appendChild(right);
+    section.appendChild(strip);
+
+    var pager = document.querySelector('.pager');
+    var anchor = (pager && pager.parentNode && pager.parentNode.classList && pager.parentNode.classList.contains('wrap'))
+      ? pager.parentNode
+      : document.querySelector('footer.site');
+    if (anchor && anchor.parentNode) {
+      anchor.parentNode.insertBefore(section, anchor);
+    } else if (document.body) {
+      document.body.appendChild(section);
+    }
+  }
+
+  injectArticleShareStrip();
   initVercelAnalytics();
   trackEditionEvent('page_view');
   refreshLiveNodes();
