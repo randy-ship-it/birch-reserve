@@ -1269,7 +1269,7 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
       const html = await rKit.text();
       const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
 
-      // Required content checks
+      // Required content checks (aligned digit-for-digit with Media Kit PDF Page 04)
       for (const expected of [
         "Issue 01 · February 2027 · M4W &amp; M4T",
         "5,000",
@@ -1289,14 +1289,67 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
         "3.4%",
         "26",
         "Separate Toronto door-drop pilot, Dec 2026; not Issue 01 Rosedale results",
+        // Page 04 headline KPIs + full 2021 Census comparison table (M4W | M4T | Rosedale-Moore Park)
+        "Who lives here, and who trades here",
+        "$292K",
+        "$290K",
         "$334K",
+        "$104K",
+        "$114K",
+        "$122K",
+        "56.0%",
+        "49.2%",
+        "57.6%",
+        "44.0%",
+        "50.7%",
+        "42.4%",
+        "$2.55M",
+        "$2.27M",
         "$2.66M",
+        "2,005",
+        "1,720",
         "3,490",
+        "6,070",
+        "3,375",
+        "6,365",
+        "15,296",
+        "10,332",
+        "20,080",
+        "25,628",
+        "8,071",
+        "5,099",
         "9,879",
-        "City of Toronto Neighbourhood Profile",
-        "Statistics Canada",
-        "Approximate commercial density",
-        "300+ approximate local storefronts",
+        "44.8",
+        "46.8",
+        "50.0",
+        "68.3%",
+        "66.3%",
+        "66.9%",
+        "1.9",
+        "2.0",
+        "Statistics Canada, 2021 Census of Population, FSA profiles for M4W and M4T",
+        "City of Toronto Neighbourhood Profiles 2021, Rosedale-Moore Park (98)",
+        // Page 04 verified OpenStreetMap mapped venues (25 December 2026, deduplicated)
+        "Approximate local businesses, M4W and M4T",
+        "167",
+        "78",
+        "Restaurants, cafes and bakeries",
+        "21",
+        "Dental, optometry and medical",
+        "20",
+        "Boutiques, home and design",
+        "16",
+        "Salons, spas and beauty",
+        "Grocery and specialty food",
+        "10",
+        "Fitness, pilates and studios",
+        "6",
+        "Veterinary and pet",
+        "OpenStreetMap via Overpass API, 25 December 2026, deduplicated",
+        // Page 04 real-boundary map legend items
+        "Rosedale-Moore Park (City neighbourhood 98)",
+        "Business strips",
+        "Cemetery",
         "M4W",
         "M4T",
         'href="/thebirch/rosedale/request"',
@@ -1305,14 +1358,24 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
       ]) {
         assert.ok(html.includes(expected), `/thebirch/media-kit missing expected content: ${expected}`);
       }
-      assert.match(html, /<svg class="mk-map-svg" viewBox="0 0 760 440"/, "/thebirch/media-kit must render coverage SVG map");
+      assert.match(
+        html,
+        /<svg class="mk-map-svg"[^>]*viewBox="0 0 560 470"/,
+        "/thebirch/media-kit must render real-boundary Statistics Canada / City of Toronto vector SVG map",
+      );
+      assert.doesNotMatch(html, /font-family="KPx|font-family="KFr/, "/thebirch/media-kit map SVG must not use broken PDF font aliases");
+      assert.doesNotMatch(
+        html,
+        /300\+\s*approximate|180 to 240|40 to 60|60 to 90/i,
+        "/thebirch/media-kit must not include rough unverified corridor estimates",
+      );
 
-      // Strict hygiene: ONLY verified demographic dollar figures ($334K and $2.66M) allowed; zero ad pricing or rate cards
+      // Strict hygiene: ONLY verified 2021 Census dollar figures allowed; zero ad pricing or rate cards
       const dollarMatches = [...visible.matchAll(/\$[0-9][0-9.,A-Za-z]*/g)].map((m) => m[0]);
       assert.deepEqual(
         dollarMatches,
-        ["$334K", "$2.66M"],
-        `/thebirch/media-kit must contain only verified demographic $ figures, found: ${dollarMatches.join(", ")}`,
+        ["$334K", "$2.66M", "$292K", "$290K", "$334K", "$104K", "$114K", "$122K", "$2.55M", "$2.27M", "$2.66M"],
+        `/thebirch/media-kit must contain only verified 2021 Census $ figures, found: ${dollarMatches.join(", ")}`,
       );
       assert.doesNotMatch(html, /\$190|\$490|\$133|\$344|\$1,?900|\$10k|test pilot|rate card|starting at|add to cart|\/buy\b/i, "/thebirch/media-kit must contain zero ad pricing or checkout copy");
       assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, "/thebirch/media-kit must contain zero /v1/ads/c links");

@@ -8,7 +8,7 @@
  *   zero personal names/titles, and zero `/v1/ads/c` links.
  * - `:pubSlug` is always parameterized; no final publication brand name is hardcoded.
  */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { TOKENS_CSS } from "./brandTokens";
@@ -744,28 +744,45 @@ a{color:var(--mk-ink)}
 .mk-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mk-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .mk-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.mk-map-layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.95fr);gap:20px;align-items:start}
+.mk-map-layout{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1.08fr);gap:24px;align-items:start}
 .mk-card{background:#fff;border:1px solid rgba(148,163,184,.45);border-radius:10px;padding:22px}
 .mk-card-ink{background:var(--mk-ink);color:#FAF9F6;border-color:var(--mk-ink)}
 .mk-card-ink .mk-h2,.mk-card-ink .mk-h3{color:#FAF9F6}
 .mk-card-ink .mk-muted{color:#CBD5E1}
 .mk-muted{font-size:13.5px;color:var(--mk-ag);margin:0;line-height:1.55}
-.mk-fine{font-size:12px;color:var(--mk-ag);margin:12px 0 0;line-height:1.5}
+.mk-fine{font-size:12px;color:var(--mk-ag);margin:12px 0 0;line-height:1.55}
 .mk-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border:1px solid rgba(148,163,184,.5);background:#FAF9F6;color:var(--mk-ink)}
 .mk-pill-em{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
 .mk-pill-bl{background:#F0F9FF;border-color:#BAE6FD;color:#075985}
 .mk-pill-warn{background:#FFFBEB;border-color:#FDE68A;color:#92400E}
-.mk-map-frame{background:#fff;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:16px}
-.mk-map-svg{display:block;width:100%;height:auto;border-radius:6px;background:#FAF9F6}
-.mk-legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:12px;color:var(--mk-ag)}
+.mk-map-frame{background:#fff;border:1px solid rgba(148,163,184,.5);border-radius:10px;padding:14px}
+.mk-map-svg{display:block;width:100%;max-width:100%;height:auto;border-radius:6px;background:#FAF9F6;border:1px solid #E2E8F0}
+.mk-legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;padding-top:12px;border-top:1px solid #E2E8F0;font-size:12px;color:var(--mk-ag)}
 .mk-legend-item{display:inline-flex;align-items:center;gap:6px}
-.mk-swatch{width:12px;height:12px;border-radius:3px;display:inline-block;flex:0 0 auto}
-.mk-list{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:10px}
-.mk-list li{padding:12px 14px;border:1px solid #E2E8F0;border-radius:8px;background:#FAF9F6}
-.mk-list-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.mk-list-title{font-size:14px;font-weight:600;color:var(--mk-ink)}
-.mk-list-count{font-size:12px;font-weight:600;color:var(--mk-bl)}
-.mk-list-desc{font-size:12.5px;color:var(--mk-ag);margin:4px 0 0;line-height:1.45}
+.mk-swatch{width:14px;height:10px;border-radius:2px;display:inline-block;flex:0 0 auto}
+.mk-swatch-dash{width:18px;height:0;border-top:2px dashed #0091DA;display:inline-block;flex:0 0 auto}
+.mk-swatch-dot{width:11px;height:11px;border-radius:999px;background:#0091DA;border:2px solid #FAF9F6;box-shadow:0 0 0 1.5px #0091DA;display:inline-block;flex:0 0 auto}
+.mk-kpi-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.mk-kpi{border-top:2.5px solid var(--mk-em);padding-top:10px}
+.mk-kpi-v{font-family:var(--br-serif);font-size:clamp(24px,2.8vw,32px);line-height:1.08;color:var(--mk-ink);font-weight:500}
+.mk-kpi-l{font-size:12px;color:var(--mk-ag);margin-top:5px;line-height:1.35}
+.mk-table-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mk-census{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.mk-census thead th{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mk-ag);text-align:right;padding:0 0 8px 8px;border-bottom:1.5px solid var(--mk-ink);vertical-align:bottom}
+.mk-census thead th:first-child{text-align:left;padding-left:0}
+.mk-census tbody th{font-weight:400;text-align:left;color:var(--mk-ink);padding:5.5px 8px 5.5px 0;border-bottom:1px solid #E2E8F0}
+.mk-census tbody td{text-align:right;color:var(--mk-ink);padding:5.5px 0 5.5px 8px;border-bottom:1px solid #E2E8F0;white-space:nowrap}
+.mk-census tbody tr.mk-census-em td,.mk-census tbody tr.mk-census-em th{font-weight:600}
+.mk-census tbody tr.mk-census-grp th{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--mk-ag);padding:12px 0 5px;border-bottom:1px solid #CBD5E1;background:transparent}
+.mk-biz-band{margin-top:24px;background:#fff;border:1px solid rgba(148,163,184,.45);border-radius:10px;padding:22px}
+.mk-biz-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px;padding-bottom:12px;border-bottom:1.5px solid var(--mk-ink)}
+.mk-biz-title{font-family:var(--br-serif);font-size:clamp(19px,2.2vw,23px);font-weight:500;color:var(--mk-ink);margin:0}
+.mk-biz-sub{font-size:12.5px;color:var(--mk-ag);margin:0}
+.mk-biz-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0;margin-top:14px}
+.mk-biz-cell{padding:4px 12px 4px 12px;border-left:1px solid #E2E8F0}
+.mk-biz-cell:first-child{padding-left:0;border-left:0}
+.mk-biz-v{font-family:var(--br-serif);font-size:clamp(24px,2.4vw,30px);line-height:1.05;color:var(--mk-ink);font-weight:500}
+.mk-biz-l{font-size:12px;color:var(--mk-ag);margin-top:6px;line-height:1.35}
 .mk-flatbar{display:flex;height:12px;border-radius:999px;overflow:hidden;background:#E2E8F0;margin:16px 0 10px}
 .mk-flatbar-ed{width:70%;background:var(--mk-ink)}
 .mk-flatbar-sp{width:30%;background:var(--mk-em)}
@@ -788,8 +805,24 @@ a{color:var(--mk-ink)}
 .mk-foot-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px}
 .mk-foot-links{display:flex;flex-wrap:wrap;gap:10px 18px}
 .mk-foot-links a{color:var(--mk-ink);text-decoration:underline;text-underline-offset:3px}
-@media(max-width:860px){.mk-stats,.mk-grid-4,.mk-pilot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-map-layout,.mk-grid-3,.mk-flatrows{grid-template-columns:1fr}}
-@media(max-width:600px){.mk-wrap{padding:24px 16px 56px}.mk-grid-2,.mk-stats,.mk-grid-4,.mk-pilot-grid{grid-template-columns:1fr}.mk-head-in{padding:10px 16px}.mk-cta-band{padding:24px 20px}.mk-btn{width:100%}}`;
+@media(max-width:920px){.mk-map-layout{grid-template-columns:1fr}.mk-biz-grid{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:16px}.mk-biz-cell:nth-child(4n+1){padding-left:0;border-left:0}}
+@media(max-width:860px){.mk-stats,.mk-grid-4,.mk-pilot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-grid-3,.mk-flatrows{grid-template-columns:1fr}}
+@media(max-width:600px){.mk-head{position:static}.mk-wrap{padding:24px 16px 56px}.mk-grid-2,.mk-stats,.mk-grid-4,.mk-pilot-grid,.mk-kpi-strip{grid-template-columns:1fr}.mk-biz-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}.mk-biz-cell,.mk-biz-cell:nth-child(4n+1){padding:10px 0 0;border-left:0;border-top:1px solid #E2E8F0}.mk-biz-cell:nth-child(1),.mk-biz-cell:nth-child(2){border-top:0;padding-top:0}.mk-census{font-size:12px}.mk-census thead th{font-size:10px;padding:0 0 6px 6px}.mk-census tbody th{padding:5px 6px 5px 0}.mk-census tbody td{padding:5px 0 5px 6px}.mk-head-in{padding:10px 16px}.mk-cta-band{padding:24px 20px}.mk-btn{width:100%}}`;
+
+let cachedRosedaleMapSvg: string | null = null;
+function loadRosedaleCoverageMapSvg(): string {
+  if (cachedRosedaleMapSvg !== null) return cachedRosedaleMapSvg;
+  const root = findEditionsRoot();
+  if (!root) {
+    throw new Error("Editions root not found while loading m4w-m4t-map.svg");
+  }
+  const raw = readFileSync(path.join(root, "rosedale", "media-kit", "m4w-m4t-map.svg"), "utf8").trim();
+  cachedRosedaleMapSvg = raw.replace(
+    /^<svg\b/,
+    `<svg class="mk-map-svg" role="img" aria-label="Statistics Canada 2021 FSA boundaries for M4W Rosedale and M4T Moore Park and Summerhill with City of Toronto Rosedale-Moore Park neighbourhood 98 boundary, streets, green space, Mount Pleasant Cemetery, and local business strips"`,
+  );
+  return cachedRosedaleMapSvg;
+}
 
 /** GET /thebirch/media-kit : draft-gated editorial media kit overview for The Birch, Rosedale. */
 export function renderBirchMediaKitPage(): string {
@@ -883,175 +916,115 @@ export function renderBirchMediaKitPage(): string {
   <section class="mk-sec" id="coverage-map" aria-labelledby="mk-map-title">
     <div class="mk-sechead">
       <div>
-        <span class="mk-eyebrow"><span class="mk-dot mk-dot-bl" aria-hidden="true"></span>Distribution Footprint · M4W &amp; M4T</span>
-        <h2 class="mk-h2" id="mk-map-title">Mapped coverage area &amp; local business corridors</h2>
+        <span class="mk-eyebrow"><span class="mk-dot mk-dot-bl" aria-hidden="true"></span>Distribution &amp; Demographics · M4W &amp; M4T</span>
+        <h2 class="mk-h2" id="mk-map-title">Who lives here, and who trades here</h2>
       </div>
-      <p class="mk-secdeck">One contiguous midtown Toronto footprint spanning South and North Rosedale (M4W) and Moore Park / Summerhill (M4T), anchored by three walkable retail strips.</p>
+      <p class="mk-secdeck">The pilot postal areas, M4W and M4T, cover Rosedale, Moore Park and Summerhill. Census figures sit beside the City neighbourhood, Rosedale-Moore Park.</p>
     </div>
 
     <div class="mk-map-layout">
       <figure class="mk-map-frame" style="margin:0">
-        <svg class="mk-map-svg" viewBox="0 0 760 440" role="img" aria-label="Coverage diagram of M4W Rosedale and M4T Moore Park and Summerhill in Toronto showing Yonge Street, Mount Pleasant Road, St. Clair Avenue East, Bloor Street East, Bayview Avenue, and local commercial strip corridors">
-          <rect width="760" height="440" fill="#FAF9F6"/>
-          <!-- Subtle greenbelt / ravine backdrop -->
-          <path d="M520 20 L740 20 L740 420 L480 420 C520 355 565 300 570 230 C575 160 540 90 520 20 Z" fill="#ECFDF5" opacity="0.8"/>
-          <path d="M165 335 C270 322 395 328 535 292 L550 322 C410 358 275 352 165 362 Z" fill="#D1FAE5" opacity="0.7"/>
-          <path d="M210 105 C320 98 445 104 548 118 L545 138 C442 124 322 118 210 124 Z" fill="#D1FAE5" opacity="0.65"/>
-
-          <!-- M4T Moore Park & Summerhill North polygon -->
-          <path d="M165 56 L516 56 L546 184 L165 206 Z" fill="#0091DA" fill-opacity="0.11" stroke="#0091DA" stroke-width="2.2" stroke-linejoin="round"/>
-          <!-- M4W North & South Rosedale polygon -->
-          <path d="M165 206 L546 184 L570 264 L520 364 L165 376 Z" fill="#00B863" fill-opacity="0.12" stroke="#00B863" stroke-width="2.2" stroke-linejoin="round"/>
-
-          <!-- Major streets -->
-          <!-- St. Clair Ave E -->
-          <line x1="65" y1="68" x2="660" y2="68" stroke="#64748B" stroke-width="2.5"/>
-          <!-- CPR Rail Line / Summerhill corridor -->
-          <line x1="65" y1="208" x2="620" y2="182" stroke="#94A3B8" stroke-width="2" stroke-dasharray="6 5"/>
-          <!-- Bloor St E -->
-          <line x1="65" y1="376" x2="660" y2="376" stroke="#64748B" stroke-width="2.5"/>
-          <!-- Yonge St -->
-          <line x1="165" y1="26" x2="165" y2="414" stroke="#0F172A" stroke-width="3.2"/>
-          <!-- Mt. Pleasant Rd -->
-          <line x1="364" y1="26" x2="352" y2="395" stroke="#64748B" stroke-width="2.2"/>
-          <!-- Bayview Ave -->
-          <path d="M535 28 C552 135 588 228 532 396" fill="none" stroke="#64748B" stroke-width="2.2"/>
-
-          <!-- Commercial strip highlights (strip copy placement corridors) -->
-          <line x1="165" y1="74" x2="165" y2="368" stroke="#00B863" stroke-width="8" stroke-linecap="round" opacity="0.32"/>
-          <line x1="165" y1="196" x2="300" y2="190" stroke="#0091DA" stroke-width="7" stroke-linecap="round" opacity="0.32"/>
-          <line x1="364" y1="68" x2="358" y2="178" stroke="#0091DA" stroke-width="6" stroke-linecap="round" opacity="0.28"/>
-
-          <!-- TTC Stations -->
-          <circle cx="165" cy="68" r="5.5" fill="#0F172A" stroke="#FAF9F6" stroke-width="2"/>
-          <circle cx="165" cy="196" r="5.5" fill="#0F172A" stroke="#FAF9F6" stroke-width="2"/>
-          <circle cx="165" cy="306" r="5.5" fill="#0F172A" stroke="#FAF9F6" stroke-width="2"/>
-          <circle cx="165" cy="376" r="5.5" fill="#0F172A" stroke="#FAF9F6" stroke-width="2"/>
-
-          <!-- FSA & Neighbourhood Labels -->
-          <rect x="218" y="102" width="126" height="46" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#0091DA" stroke-width="1.2"/>
-          <text x="281" y="122" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="14" font-weight="600" fill="#0F172A">M4T</text>
-          <text x="281" y="139" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="11" fill="#64748B">Moore Park &amp; Summerhill</text>
-
-          <rect x="220" y="252" width="136" height="48" rx="6" fill="#FFFFFF" fill-opacity="0.92" stroke="#00B863" stroke-width="1.2"/>
-          <text x="288" y="272" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="14" font-weight="600" fill="#0F172A">M4W</text>
-          <text x="288" y="289" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="11" fill="#64748B">North &amp; South Rosedale</text>
-
-          <!-- Street & Landmark Labels -->
-          <text x="72" y="61" font-family="IBM Plex Sans,sans-serif" font-size="11" font-weight="600" fill="#475569">St. Clair Ave E</text>
-          <text x="72" y="395" font-family="IBM Plex Sans,sans-serif" font-size="11" font-weight="600" fill="#475569">Bloor St E</text>
-          <text x="153" y="256" text-anchor="end" font-family="IBM Plex Sans,sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">Yonge St</text>
-          <text x="153" y="270" text-anchor="end" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#64748B">Commercial strip</text>
-          <text x="372" y="128" font-family="IBM Plex Sans,sans-serif" font-size="10.5" font-weight="600" fill="#475569">Mt. Pleasant Rd</text>
-          <text x="582" y="198" font-family="IBM Plex Sans,sans-serif" font-size="10.5" font-weight="600" fill="#475569">Bayview Ave</text>
-          <text x="585" y="213" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#64748B">&amp; Don Valley</text>
-          <text x="415" y="328" font-family="IBM Plex Sans,sans-serif" font-size="10" font-style="italic" fill="#065F46">Rosedale Valley</text>
-          <text x="415" y="182" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#64748B">CPR Tracks / Summerhill</text>
-
-          <!-- Station labels -->
-          <text x="154" y="72" text-anchor="end" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#0F172A">St. Clair</text>
-          <text x="154" y="200" text-anchor="end" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#0F172A">Summerhill</text>
-          <text x="154" y="310" text-anchor="end" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#0F172A">Rosedale</text>
-          <text x="154" y="372" text-anchor="end" font-family="IBM Plex Sans,sans-serif" font-size="10" fill="#0F172A">Bloor-Yonge</text>
-
-          <!-- Compass N -->
-          <g transform="translate(706,52)">
-            <circle cx="0" cy="0" r="18" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
-            <path d="M0 -10 L4 4 L0 1 L-4 4 Z" fill="#0F172A"/>
-            <text x="0" y="14" text-anchor="middle" font-family="IBM Plex Sans,sans-serif" font-size="9" font-weight="600" fill="#64748B">N</text>
-          </g>
-        </svg>
+        ${loadRosedaleCoverageMapSvg()}
         <div class="mk-legend" aria-label="Map legend">
-          <span class="mk-legend-item"><span class="mk-swatch" style="background:rgba(0,184,99,.25);border:1.5px solid #00B863"></span>M4W · Rosedale residential</span>
-          <span class="mk-legend-item"><span class="mk-swatch" style="background:rgba(0,145,218,.2);border:1.5px solid #0091DA"></span>M4T · Moore Park &amp; Summerhill</span>
-          <span class="mk-legend-item"><span class="mk-swatch" style="background:rgba(0,184,99,.45)"></span>Strip copy retail corridors</span>
-          <span class="mk-legend-item"><span class="mk-swatch" style="background:#D1FAE5"></span>Ravines &amp; parkland</span>
+          <span class="mk-legend-item"><span class="mk-swatch" style="background:rgba(0,184,99,.22);border:1.5px solid #0F172A"></span>M4W</span>
+          <span class="mk-legend-item"><span class="mk-swatch" style="background:rgba(0,184,99,.38);border:1.5px solid #0F172A"></span>M4T</span>
+          <span class="mk-legend-item"><span class="mk-swatch-dash" aria-hidden="true"></span>Rosedale-Moore Park (City neighbourhood 98)</span>
+          <span class="mk-legend-item"><span class="mk-swatch-dot" aria-hidden="true"></span>Business strips</span>
+          <span class="mk-legend-item"><span class="mk-swatch" style="background:rgba(0,145,218,.18);border:1px solid rgba(59,110,143,.45)"></span>Cemetery</span>
         </div>
-        <figcaption class="mk-fine">Schematic FSA coverage diagram for M4W &amp; M4T (City of Toronto Rosedale-Moore Park approximation). Door routes target ground-level residential homes and selected lobbies; strip copies target walkable local retail.</figcaption>
+        <figcaption class="mk-fine">Map: Statistics Canada FSA boundaries, 2021; City of Toronto neighbourhoods, centreline and green space.</figcaption>
       </figure>
 
-      <div class="mk-card">
-        <span class="mk-pill mk-pill-bl">Approximate commercial density</span>
-        <h3 class="mk-h3" style="margin-top:12px">Businesses across M4W &amp; M4T</h3>
-        <p class="mk-muted">Beyond residential doors, M4W and M4T are bordered by three high-foot-traffic neighbourhood strips with roughly <strong>300+ approximate local storefronts and practices</strong> (wellness, dining, specialty retail, clinics, and professional services).</p>
-        <ul class="mk-list">
-          <li>
-            <div class="mk-list-head">
-              <span class="mk-list-title">Yonge St (Bloor to St. Clair)</span>
-              <span class="mk-list-count">Approx. 180 to 240 businesses</span>
-            </div>
-            <p class="mk-list-desc">Primary commercial spine linking Rosedale, Summerhill, and Yonge &amp; St. Clair: studios, physio and dental clinics, cafes, specialty food, boutiques, and restaurants.</p>
-          </li>
-          <li>
-            <div class="mk-list-head">
-              <span class="mk-list-title">Summerhill &amp; Shaftesbury Pocket</span>
-              <span class="mk-list-count">Approx. 40 to 60 businesses</span>
-            </div>
-            <p class="mk-list-desc">High-frequency neighbourhood errands around Summerhill Station: specialty grocers, bakeries, optometry, vet care, wine, and personal wellness.</p>
-          </li>
-          <li>
-            <div class="mk-list-head">
-              <span class="mk-list-title">Mt. Pleasant &amp; St. Clair E Edge</span>
-              <span class="mk-list-count">Approx. 60 to 90 businesses</span>
-            </div>
-            <p class="mk-list-desc">Neighbourhood hospitality, fitness, home design, and local service providers serving Moore Park and North Rosedale households.</p>
-          </li>
-        </ul>
-        <p class="mk-fine"><strong>Transparency note:</strong> Business counts above are approximate street-level corridor estimates for M4W and M4T commercial strips, not a registry of advertisers or Birch Reserve partners. Strip copies (1,000 per issue) are placed selectively across participating local counters and waiting areas.</p>
-      </div>
-    </div>
-  </section>
+      <div class="mk-card" id="demographics">
+        <div class="mk-kpi-strip" aria-label="Headline 2021 Census metrics">
+          <div class="mk-kpi">
+            <div class="mk-kpi-v">$334K</div>
+            <div class="mk-kpi-l">average household income, Rosedale-Moore Park</div>
+          </div>
+          <div class="mk-kpi">
+            <div class="mk-kpi-v">$2.66M</div>
+            <div class="mk-kpi-l">average dwelling value, Rosedale-Moore Park</div>
+          </div>
+          <div class="mk-kpi">
+            <div class="mk-kpi-v">25,628</div>
+            <div class="mk-kpi-l">residents across M4W and M4T</div>
+          </div>
+        </div>
 
-  <section class="mk-sec" id="demographics" aria-labelledby="mk-demo-title">
-    <div class="mk-sechead">
-      <div>
-        <span class="mk-eyebrow"><span class="mk-dot" aria-hidden="true"></span>Verified Audience Profile · Rosedale-Moore Park</span>
-        <h2 class="mk-h2" id="mk-demo-title">Postal-code demographics &amp; local household signals</h2>
-      </div>
-      <p class="mk-secdeck">Every benchmark below is sourced from public City of Toronto Neighbourhood Profile (2021 Census / Statistics Canada) and City of Toronto Open Data records.</p>
-    </div>
-
-    <div class="mk-grid mk-grid-4">
-      <div class="mk-stat">
-        <div class="mk-stat-v">$334K</div>
-        <div class="mk-stat-l">Avg household income</div>
-        <div class="mk-stat-s">Rosedale-Moore Park, before tax (2021 Census / StatCan)</div>
-      </div>
-      <div class="mk-stat">
-        <div class="mk-stat-v">$2.66M</div>
-        <div class="mk-stat-l">Avg dwelling value</div>
-        <div class="mk-stat-s">Owner-estimated residential average (2021 Census / StatCan)</div>
-      </div>
-      <div class="mk-stat">
-        <div class="mk-stat-v">3,490</div>
-        <div class="mk-stat-l">Ground-level homes</div>
-        <div class="mk-stat-s">Detached, semi-detached &amp; row houses suited for door drops</div>
-      </div>
-      <div class="mk-stat">
-        <div class="mk-stat-v">9,879</div>
-        <div class="mk-stat-l">Occupied dwellings</div>
-        <div class="mk-stat-s">Total private residential households in neighbourhood profile</div>
+        <div class="mk-table-wrap">
+          <table class="mk-census" aria-label="2021 Census comparison for M4W, M4T, and Rosedale-Moore Park">
+            <thead>
+              <tr>
+                <th scope="col">2021 Census</th>
+                <th scope="col">M4W</th>
+                <th scope="col">M4T</th>
+                <th scope="col">Rosedale-Moore Park</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="mk-census-grp"><th colspan="4" scope="colgroup">Household income, 2020</th></tr>
+              <tr class="mk-census-em"><th scope="row">Average household income</th><td>$292K</td><td>$290K</td><td>$334K</td></tr>
+              <tr><th scope="row">Median household income</th><td>$104K</td><td>$114K</td><td>$122K</td></tr>
+              <tr class="mk-census-grp"><th colspan="4" scope="colgroup">Homes and tenure</th></tr>
+              <tr><th scope="row">Owner households</th><td>56.0%</td><td>49.2%</td><td>57.6%</td></tr>
+              <tr><th scope="row">Renter households</th><td>44.0%</td><td>50.7%</td><td>42.4%</td></tr>
+              <tr class="mk-census-em"><th scope="row">Average dwelling value</th><td>$2.55M</td><td>$2.27M</td><td>$2.66M</td></tr>
+              <tr><th scope="row">Ground-level homes</th><td>2,005</td><td>1,720</td><td>3,490</td></tr>
+              <tr><th scope="row">Apartments</th><td>6,070</td><td>3,375</td><td>6,365</td></tr>
+              <tr class="mk-census-grp"><th colspan="4" scope="colgroup">People</th></tr>
+              <tr><th scope="row">Population</th><td>15,296</td><td>10,332</td><td>20,080</td></tr>
+              <tr><th scope="row">Occupied dwellings</th><td>8,071</td><td>5,099</td><td>9,879</td></tr>
+              <tr><th scope="row">Median age</th><td>44.8</td><td>46.8</td><td>50.0</td></tr>
+              <tr><th scope="row">Bachelor's degree or higher, age 15+</th><td>68.3%</td><td>66.3%</td><td>66.9%</td></tr>
+              <tr><th scope="row">Average household size</th><td>1.9</td><td>2.0</td><td>2.0</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
-    <div class="mk-grid mk-grid-3" style="margin-top:16px">
-      <div class="mk-card">
-        <span class="mk-pill">Household composition</span>
-        <h3 class="mk-h3" style="margin-top:10px">Established homeowners &amp; families</h3>
-        <p class="mk-muted">M4W and M4T combine long-tenure detached-home households in North and South Rosedale and Moore Park with walkable condo and townhome households along Yonge Street and St. Clair.</p>
+    <div class="mk-biz-band" aria-labelledby="mk-biz-title">
+      <div class="mk-biz-head">
+        <h3 class="mk-biz-title" id="mk-biz-title">Approximate local businesses, M4W and M4T</h3>
+        <p class="mk-biz-sub">Mapped venues inside the two postal areas</p>
       </div>
-      <div class="mk-card">
-        <span class="mk-pill mk-pill-em">Active home investment</span>
-        <h3 class="mk-h3" style="margin-top:10px">309 permits filed in 2026</h3>
-        <p class="mk-muted">City of Toronto Open Data (Dec 2026) shows 309 active building permits filed in M4W &amp; M4T in 2026 (199 in M4W) and 1,765 active projects on file, including 30 mentioning elevators and 14 pools.</p>
+      <div class="mk-biz-grid" role="list" aria-label="Approximate mapped venues inside M4W and M4T">
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">167</div>
+          <div class="mk-biz-l">venues across these seven categories</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">78</div>
+          <div class="mk-biz-l">Restaurants, cafes and bakeries</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">21</div>
+          <div class="mk-biz-l">Dental, optometry and medical</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">20</div>
+          <div class="mk-biz-l">Boutiques, home and design</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">16</div>
+          <div class="mk-biz-l">Salons, spas and beauty</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">16</div>
+          <div class="mk-biz-l">Grocery and specialty food</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">10</div>
+          <div class="mk-biz-l">Fitness, pilates and studios</div>
+        </div>
+        <div class="mk-biz-cell" role="listitem">
+          <div class="mk-biz-v">6</div>
+          <div class="mk-biz-l">Veterinary and pet</div>
+        </div>
       </div>
-      <div class="mk-card">
-        <span class="mk-pill mk-pill-bl">Category fit</span>
-        <h3 class="mk-h3" style="margin-top:10px">Wellness, dining, home &amp; travel</h3>
-        <p class="mk-muted">Editorial coverage is built around everyday neighbourhood spend: movement and recovery, preventative health, specialty food and restaurants, architecture and home services, and nonstop winter escapes from YYZ.</p>
-      </div>
+      <p class="mk-fine"><strong>Transparency note:</strong> Approximate count of mapped venues inside M4W and M4T from OpenStreetMap via Overpass API, 25 December 2026, deduplicated; categories do not overlap. These figures are approximate mapped neighbourhood counts, not advertiser or Birch Reserve partner counts.</p>
+      <p class="mk-fine">Income, tenure, dwelling value, age and education: Statistics Canada, 2021 Census of Population, FSA profiles for M4W and M4T, and City of Toronto Neighbourhood Profiles 2021, Rosedale-Moore Park (98). Dwelling value is the average value estimated by owners. Ground-level homes are single-detached, semi-detached, row, duplex and other single-attached. Map: Statistics Canada FSA boundaries, 2021; City of Toronto neighbourhoods, centreline and green space. Area-level benchmarks are not audience or campaign guarantees.</p>
     </div>
-    <p class="mk-fine">Sources: City of Toronto Neighbourhood Profile (Rosedale-Moore Park, 2021 Census of Population / Statistics Canada) for income, dwelling value, and household counts; City of Toronto Open Data (counted December 2026) for M4W &amp; M4T building permits. Area-level benchmarks are not audience or campaign guarantees.</p>
   </section>
 
   <section class="mk-sec" id="flatplan" aria-labelledby="mk-flat-title">
