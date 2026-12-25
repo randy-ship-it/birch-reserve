@@ -183,10 +183,11 @@ function assertMountedEditionHygiene(html: string, label: string): void {
 }
 
 function assertEditionIsolationAndHygiene(html: string, label: string): void {
-  // Check raw HTML for links, prices, and /v1/ads/c
-  assert.doesNotMatch(html, /\$|190|490|133|344/i, `${label}: must contain zero prices`);
-  assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b/i, `${label}: must contain zero checkout/rate-card copy`);
+  // Check raw HTML for links, prices, em/en dashes, and /v1/ads/c
+  assert.doesNotMatch(html, /\$|190|490|133|344|1,?900/i, `${label}: must contain zero prices`);
+  assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b|\bCAD\b|\bUSD\b/i, `${label}: must contain zero checkout/rate-card/currency pricing copy`);
   assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
+  assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, `${label}: must contain zero em/en dashes`);
 
   // Strip <style> and <script> before checking visible copy for CSS keywords like align-items
   const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
@@ -195,11 +196,12 @@ function assertEditionIsolationAndHygiene(html: string, label: string): void {
   assert.doesNotMatch(visible, /\bexclusive\b/i, `${label}: must contain zero "exclusive"`);
   assert.doesNotMatch(visible, /\balign\b/i, `${label}: must contain zero "Align"`);
   assert.doesNotMatch(visible, /\bchi\b/i, `${label}: must contain zero "CHI"`);
-  assert.doesNotMatch(visible, /mullet\s*realty/i, `${label}: must contain zero "Mullet Realty"`);
+  assert.doesNotMatch(visible, /scale\s*health|scalehealth/i, `${label}: must contain zero Scale Health mentions`);
+  assert.doesNotMatch(visible, /mullet\s*realty|\bmullet\b/i, `${label}: must contain zero "Mullet Realty"`);
   assert.doesNotMatch(visible, /\brdgdh\b/i, `${label}: must contain zero "RDGDH"`);
   assert.doesNotMatch(visible, /\bsbg\b|silver\s*birch/i, `${label}: must contain zero SBG / Silver Birch`);
   assert.doesNotMatch(visible, /\bclairvoyant\b|\bmedvibe\b|\bfriday\b/i, `${label}: must contain zero forbidden internal names`);
-  assert.doesNotMatch(visible, /\brandy\b/i, `${label}: must contain zero personal names`);
+  assert.doesNotMatch(visible, /\brandy\b|\bfounder\b/i, `${label}: must contain zero personal names or Founder title`);
 
   // Every <a href="..."> must stay strictly inside /editions/* or page anchors (#...)
   const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
@@ -728,7 +730,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 57 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 59 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -738,7 +740,7 @@ test("mounted Rosedale 01 bundle: 57 active files, gated 404/noindex, 200 with p
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 57, "mounted Rosedale 01 bundle must contain 57 active files (48 + 5 permanent QR SVGs + 4 escape photos)");
+  assert.equal(allFiles.length, 59, "mounted Rosedale 01 bundle must contain 59 active files (48 + 7 permanent QR SVGs + 4 escape photos)");
   for (const img of [
     "escape-parrot-cay.jpg",
     "escape-faena-miami.jpg",
@@ -753,6 +755,8 @@ test("mounted Rosedale 01 bundle: 57 active files, gated 404/noindex, 200 with p
     "birch-rs01-club-back",
     "birch-rs01-survey",
     "birch-rs01-blind-table",
+    "birch-rs01-partner-obc",
+    "birch-rs01-cover-digital",
   ]) {
     assert.equal(allFiles.includes(`assets/qr/${code}.svg`), true, `missing static QR asset assets/qr/${code}.svg`);
   }
@@ -1192,7 +1196,7 @@ test("birchreserve.net hub home page teases The Birch circular with request-only
   );
 });
 
-test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/noindex when off, 302 to /editions/rosedale/01 preserving preview + qr params", async () => {
+test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rosedale/request): gated 404/noindex when off, 302 preserving preview + qr + UTM params", async () => {
   await freshDb();
 
   // Neither alias is ever in the public sitemap
@@ -1214,7 +1218,7 @@ test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/
   try {
     await withServer(async (baseUrl) => {
       // 1) Gate closed -> 404 + noindex + no-store for unauthenticated & wrong-token requests
-      for (const p of ["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"]) {
+      for (const p of ["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/", "/thebirch/rosedale/request", "/thebirch/rosedale/request/"]) {
         const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
         assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
         assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex/i);
@@ -1243,6 +1247,24 @@ test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/
         assert.ok(setCookies.some((c) => c.includes("br_ed_qr=lp-rosedale-01-cover")));
       }
 
+      // 2b) /thebirch/rosedale/request (and trailing slash) -> 302 to /editions/rosedale/request preserving query + UTM params
+      for (const p of ["/thebirch/rosedale/request", "/thebirch/rosedale/request/"]) {
+        const rReqAlias = await fetch(
+          `${baseUrl}${p}?preview=alias-gate-token&qr=birch-rs01-partner-obc&br_click=obcClick123456&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc`,
+          { redirect: "manual" },
+        );
+        assert.equal(rReqAlias.status, 302, `${p} with valid ?preview= must redirect 302`);
+        assert.match(rReqAlias.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.match(rReqAlias.headers.get("cache-control") ?? "", /no-store/i);
+        assert.equal(
+          rReqAlias.headers.get("location"),
+          "/editions/rosedale/request?preview=alias-gate-token&qr=birch-rs01-partner-obc&br_click=obcClick123456&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc",
+        );
+        const setCookies = rReqAlias.headers.getSetCookie ? rReqAlias.headers.getSetCookie() : [rReqAlias.headers.get("set-cookie") ?? ""];
+        assert.ok(setCookies.some((c) => c.includes("br_ed_preview=alias-gate-token") && c.includes("Path=/")));
+        assert.ok(setCookies.some((c) => c.includes("br_ed_qr=birch-rs01-partner-obc")));
+      }
+
       // 3) Valid br_ed_preview cookie + ?qr= -> 302 preserving ?qr= cleanly (without leaking token into URL)
       for (const p of ["/thebirch", "/thebirch/rosedale"]) {
         const rCookie = await fetch(`${baseUrl}${p}?qr=lp-rosedale-01-p04`, {
@@ -1254,6 +1276,20 @@ test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/
         assert.equal(rCookie.headers.get("location"), "/editions/rosedale/01?qr=lp-rosedale-01-p04");
       }
 
+      const rReqCookie = await fetch(
+        `${baseUrl}/thebirch/rosedale/request?qr=birch-rs01-partner-obc&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc`,
+        {
+          redirect: "manual",
+          headers: { cookie: "br_ed_preview=alias-gate-token" },
+        },
+      );
+      assert.equal(rReqCookie.status, 302);
+      assert.match(rReqCookie.headers.get("x-robots-tag") ?? "", /noindex/i);
+      assert.equal(
+        rReqCookie.headers.get("location"),
+        "/editions/rosedale/request?qr=birch-rs01-partner-obc&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc",
+      );
+
       // 4) Following the redirect with cookie lands cleanly on canonical /editions/rosedale/01 (200)
       const rFollow = await fetch(`${baseUrl}/thebirch/rosedale`, {
         headers: { cookie: "br_ed_preview=alias-gate-token" },
@@ -1262,6 +1298,24 @@ test("clean lowercase URL aliases (/thebirch and /thebirch/rosedale): gated 404/
       assert.match(rFollow.url, /\/editions\/rosedale\/01$/);
       assert.match(rFollow.headers.get("x-robots-tag") ?? "", /noindex/i);
       assert.match(await rFollow.text(), /The Birch,\s*<\/span><span class="l2">Rosedale/);
+
+      // 4b) Following /thebirch/rosedale/request lands cleanly on /editions/rosedale/request (200) with attribution + full hygiene
+      const rFollowReq = await fetch(
+        `${baseUrl}/thebirch/rosedale/request?qr=birch-rs01-partner-obc&br_click=obcFollow12345&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc`,
+        { headers: { cookie: "br_ed_preview=alias-gate-token" } },
+      );
+      assert.equal(rFollowReq.status, 200);
+      assert.match(rFollowReq.url, /\/editions\/rosedale\/request\?/);
+      assert.match(rFollowReq.headers.get("x-robots-tag") ?? "", /noindex/i);
+      const reqPageHtml = await rFollowReq.text();
+      assertEditionIsolationAndHygiene(reqPageHtml, "GET /thebirch/rosedale/request -> /editions/rosedale/request");
+      assert.match(reqPageHtml, /name="qr_code" value="birch-rs01-partner-obc"/);
+      assert.match(reqPageHtml, /name="br_click" value="obcFollow12345"/);
+      assert.match(reqPageHtml, /name="utm_source" value="thebirch"/);
+      assert.match(reqPageHtml, /name="utm_medium" value="print_qr"/);
+      assert.match(reqPageHtml, /name="utm_campaign" value="rosedale-01"/);
+      assert.match(reqPageHtml, /kind:\s*"local_paper_request"/);
+      assert.match(reqPageHtml, /fetch\("\/v1\/leads"/);
     });
   } finally {
     if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
@@ -1409,7 +1463,7 @@ function decodeByteModeQrSvg(svg: string): string {
   return bytes.toString("utf8");
 }
 
-test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero placeholder SVGs", async () => {
+test("Issue 01 seeded permanent QR codes (all 7), real scannable SVG decoding, and zero placeholder SVGs", async () => {
   await freshDb();
 
   const expectedSeeds = [
@@ -1418,7 +1472,9 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
       slotKey: "pub-rosedale-01.p06",
       kind: "sponsor",
       host: "calmjoints.org",
+      pathname: "/",
       utmContent: "p06-escapes",
+      locationLabel: "The Birch Rosedale 01 · Page 06 Escapes (Calm Joints)",
       internalQrParam: false,
     },
     {
@@ -1426,7 +1482,9 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
       slotKey: "pub-rosedale-01.p09",
       kind: "sponsor",
       host: "calmjoints.org",
+      pathname: "/",
       utmContent: "p09-home",
+      locationLabel: "The Birch Rosedale 01 · Page 09 Directory (Calm Joints)",
       internalQrParam: false,
     },
     {
@@ -1434,7 +1492,9 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
       slotKey: "pub-rosedale-01.p12",
       kind: "reader",
       host: "birchreserve.net",
+      pathname: "/thebirch/rosedale",
       utmContent: "p12-back",
+      locationLabel: "The Birch Rosedale 01 · Page 12 Back Cover (The Birch Club)",
       internalQrParam: true,
     },
     {
@@ -1442,7 +1502,9 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
       slotKey: "pub-rosedale-01.p04",
       kind: "survey",
       host: "birchreserve.net",
+      pathname: "/thebirch/rosedale/survey",
       utmContent: "p04-survey",
+      locationLabel: "The Birch Rosedale 01 · Page 04 The Rosedale Survey",
       internalQrParam: true,
     },
     {
@@ -1450,7 +1512,29 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
       slotKey: "pub-rosedale-01.p10",
       kind: "reader",
       host: "birchreserve.net",
+      pathname: "/editions/rosedale/01/the-table.html",
       utmContent: "p10-blind-table",
+      locationLabel: "The Birch Rosedale 01 · Page 10 Blind Table Ballot",
+      internalQrParam: true,
+    },
+    {
+      code: "birch-rs01-partner-obc",
+      slotKey: "pub-rosedale-01.p20",
+      kind: "sponsor",
+      host: "birchreserve.net",
+      pathname: "/editions/rosedale/request",
+      utmContent: "p20-partner-obc",
+      locationLabel: "The Birch Rosedale 01 · Page 20 Back Cover (Business Inquiries)",
+      internalQrParam: true,
+    },
+    {
+      code: "birch-rs01-cover-digital",
+      slotKey: "pub-rosedale-01.p01",
+      kind: "reader",
+      host: "birchreserve.net",
+      pathname: "/thebirch/rosedale",
+      utmContent: "p01-cover",
+      locationLabel: "The Birch Rosedale 01 · Page 01 Cover (Digital Edition)",
       internalQrParam: true,
     },
   ] as const;
@@ -1469,24 +1553,30 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
     assert.doesNotMatch(decoded, /\/v1\/ads\/c/);
   }
 
-  // 2) Verify all 5 seeded codes resolve via /v1/ads/qr/:code and /q/:code with preserved UTMs + br_click, bot filtering, no TTL
-  await withServer(async (baseUrl) => {
+  // 2) Verify all 7 seeded codes resolve via /v1/ads/qr/:code and /q/:code with preserved UTMs + br_click, bot filtering, no TTL
+  await withServer(async (baseUrl, leads) => {
+    let partnerObcClickId = "";
     for (const s of expectedSeeds) {
       const link = await store.getQrLink(s.code);
       assert.ok(link, `seeded QR ${s.code} must exist automatically on boot`);
       assert.equal(link.active, true);
+      assert.equal(link.isTest, false);
       assert.equal(link.slotKey, s.slotKey);
       assert.equal(link.kind, s.kind);
+      assert.equal(link.locationLabel, s.locationLabel);
 
       const r1 = await fetch(`${baseUrl}/v1/ads/qr/${s.code}`, { redirect: "manual", headers: { "user-agent": UA } });
       assert.equal(r1.status, 302, `/v1/ads/qr/${s.code} must 302`);
       const loc1 = new URL(r1.headers.get("location")!);
       assert.equal(loc1.hostname, s.host);
+      assert.equal(loc1.pathname, s.pathname);
       assert.equal(loc1.searchParams.get("utm_source"), "thebirch");
       assert.equal(loc1.searchParams.get("utm_medium"), "print_qr");
       assert.equal(loc1.searchParams.get("utm_campaign"), "rosedale-01");
       assert.equal(loc1.searchParams.get("utm_content"), s.utmContent);
-      assert.ok((loc1.searchParams.get("br_click") ?? "").length >= 12, `${s.code} must append br_click`);
+      const clickId = loc1.searchParams.get("br_click") ?? "";
+      assert.ok(clickId.length >= 12, `${s.code} must append br_click`);
+      if (s.code === "birch-rs01-partner-obc") partnerObcClickId = clickId;
       if (s.internalQrParam) {
         assert.equal(loc1.searchParams.get("qr"), s.code, `${s.code} internal redirect must preserve ?qr=`);
       }
@@ -1499,22 +1589,51 @@ test("Issue 01 seeded permanent QR codes, real scannable SVG decoding, and zero 
       assert.equal(new URL(rBot.headers.get("location")!).searchParams.get("br_click"), null);
     }
 
+    // End-to-end partner OBC request attribution: POST /v1/leads preserves birch-rs01-partner-obc + br_click
+    const rLead = await fetch(`${baseUrl}/v1/leads`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        kind: "local_paper_request",
+        company: "Rosedale Apothecary",
+        name: "Nadia Chen",
+        email: "nadia@rosedaleapothecary.example.com",
+        path: "/editions/rosedale/request",
+        fields: {
+          category: "Health & wellness",
+          preferred_format: "both",
+          consent: "true",
+          qr_code: "birch-rs01-partner-obc",
+          br_click: partnerObcClickId,
+          pub_slug: "rosedale",
+          pub_issue: "01",
+        },
+        utm: { utm_source: "thebirch", utm_medium: "print_qr", utm_campaign: "rosedale-01" },
+      }),
+    });
+    assert.equal(rLead.status, 200);
+    const stored = await leads.listBySource("local_paper_request", 10);
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]!.meta.qr, "birch-rs01-partner-obc");
+    assert.equal(stored[0]!.meta.br_click, partnerObcClickId);
+
     // Unknown code still falls back 302 to reader edition (never 404)
     const rUnk = await fetch(`${baseUrl}/v1/ads/qr/birch-rs01-does-not-exist`, { redirect: "manual", headers: { "user-agent": UA } });
     assert.equal(rUnk.status, 302);
     assert.equal(new URL(rUnk.headers.get("location")!).pathname, "/editions/rosedale/01");
   });
 
-  // 2 real scans per code (/v1/ads/qr + /q), bot excluded
+  // 2 real scans per code (/v1/ads/qr + /q), bot excluded; plus 1 attributed partner-obc request
   const stats = await store.qrStatsByCode({ codes: expectedSeeds.map((x) => x.code) });
   for (const s of expectedSeeds) {
     assert.equal(stats.get(s.code)?.scans, 2, `${s.code} must record exactly 2 human scans`);
   }
+  assert.equal(stats.get("birch-rs01-partner-obc")?.requests, 1, "birch-rs01-partner-obc must record 1 attributed request");
 
-  // /live summary counts the seeded active QR codes & their 10 scans
+  // /live summary counts all 7 seeded active QR codes & their 14 scans
   const live = await store.getEditionLiveSummary("rosedale", "01");
-  assert.equal(live.qr.activeCodes, 5);
-  assert.equal(live.qr.totalScans, 10);
+  assert.equal(live.qr.activeCodes, 7);
+  assert.equal(live.qr.totalScans, 14);
 });
 
 test("Issue 01 digital ad counter (/v1/ads/pub/event) separates digital impressions/clicks from print QR scans and stays opt-in", async () => {
@@ -1693,13 +1812,15 @@ test("Friday CRM sync includes standalone QR scan totals and zero-PII edition/su
   try {
     const res = await syncToFriday();
     assert.equal(res.failed, 0);
-    assert.ok(res.sent >= 7, `expected campaign + 5 seeded QRs + edition summary, got ${res.sent}`);
+    assert.ok(res.sent >= 9, `expected campaign + 7 seeded QRs + edition summary, got ${res.sent}`);
 
     // 1) Existing campaign payload preserved
     const campRec = posted.find((p) => p.externalId === `birch-ads-campaign-${campaign.id}`);
     assert.ok(campRec, "campaign record must still be synced");
 
-    // 2) Standalone QR scan payloads included with accurate totals
+    // 2) Standalone QR scan payloads included with accurate totals (including cover + OBC)
+    assert.ok(posted.find((p) => p.externalId === "birch-ads-qr-birch-rs01-partner-obc"), "birch-rs01-partner-obc QR summary must be synced");
+    assert.ok(posted.find((p) => p.externalId === "birch-ads-qr-birch-rs01-cover-digital"), "birch-rs01-cover-digital QR summary must be synced");
     const qrEscapes = posted.find((p) => p.externalId === "birch-ads-qr-birch-rs01-cj-escapes");
     assert.ok(qrEscapes, "birch-rs01-cj-escapes QR summary must be synced");
     const qrMeta = qrEscapes.meta as Record<string, unknown>;

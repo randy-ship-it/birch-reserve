@@ -52,5 +52,25 @@ VALUES
     'The Birch Rosedale 01 · Page 10 Blind Table Ballot',
     true,
     false
+  ),
+  (
+    'birch-rs01-partner-obc',
+    'pub-rosedale-01.p20',
+    'https://birchreserve.net/editions/rosedale/request?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc',
+    'rosedale-01',
+    'sponsor',
+    'The Birch Rosedale 01 · Page 20 Back Cover (Business Inquiries)',
+    true,
+    false
+  ),
+  (
+    'birch-rs01-cover-digital',
+    'pub-rosedale-01.p01',
+    'https://birchreserve.net/thebirch/rosedale?utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p01-cover',
+    'rosedale-01',
+    'reader',
+    'The Birch Rosedale 01 · Page 01 Cover (Digital Edition)',
+    true,
+    false
   )
 ON CONFLICT (code) DO NOTHING;
