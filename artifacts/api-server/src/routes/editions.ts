@@ -7,6 +7,8 @@
  *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
  *   GET  /editions/:pubSlug/:issue/thanks
  *   GET  /editions/:pubSlug/:issue/live      (real Postgres-backed aggregate counts; zero PII)
+ *   POST /editions/:pubSlug/:issue/event     (cookieless privacy-first aggregate analytics beacon; zero PII/IP)
+ *   GET  /editions/:pubSlug/:issue/analytics (admin-authenticated aggregate edition & survey analytics summary)
  *   POST /editions/:pubSlug/:issue/signup    (reusable Postgres-backed reader signup: first_name, email, postal_code + CASL consent)
  *   POST /editions/:pubSlug/:issue/survey/api/submit  (strictly anonymous survey response storage; zero cookies/IP)
  *   POST /editions/:pubSlug/:issue/survey/api/unlock  (separate reader unlock + hashed results token)
@@ -24,10 +26,19 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import express, { Router, type IRouter, type Request, type Response } from "express";
-import { safeEqual } from "../lib/adserver/auth";
+import { safeEqual, verify } from "../lib/adserver/auth";
+import { adminEmails } from "../lib/adserver/config";
 import { recordQrRequestAttribution } from "../lib/adserver/service";
-import { getEditionLiveSummary, recordEditionReaderNote, upsertEditionSubscriber } from "../lib/adserver/store";
 import {
+  getEditionAnalyticsSummary,
+  getEditionLiveSummary,
+  recordEditionAnalyticsEvent,
+  recordEditionReaderNote,
+  upsertEditionSubscriber,
+  type EditionAnalyticsEventName,
+} from "../lib/adserver/store";
+import {
+  SURVEY_V2_QUESTION_CHAPTERS,
   getSurveyResults,
   getSurveySpec,
   hasValidResultsToken,
@@ -382,6 +393,163 @@ router.get(["/editions/:pubSlug/:issue/live", "/editions/:pubSlug/:issue/live/"]
     res.status(503).json({ ok: false, error: "Live summary temporarily unavailable." });
   }
 });
+
+/* -------------------------------------------------------------------------- Edition Analytics (POST /event & GET /analytics) */
+const EDITION_EVENT_LIMITER = limiter({ windowMs: 10 * 60_000, max: 180 });
+const EDITION_EVENT_SALT = randomBytes(16).toString("hex");
+const eventJsonBody = express.json({ limit: "4kb", type: ["application/json", "text/plain"] });
+const EDITION_ANALYTICS_EVENTS = new Set<EditionAnalyticsEventName>([
+  "page_view",
+  "survey_start",
+  "chapter_view",
+  "question_skip",
+  "survey_submit",
+  "survey_unlock",
+  "share_click",
+  "expert_link_click",
+]);
+
+function sanitizeAnalyticsToken(raw: unknown, re: RegExp, max = 64): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed || trimmed.includes("@") || trimmed.includes("://")) return null;
+  const cleaned = trimmed.replace(re, "").slice(0, max);
+  return cleaned || null;
+}
+
+function hasEditionAnalyticsAdminAuth(req: Request): boolean {
+  const admToken = readCookie(req, "br_ads_adm");
+  if (admToken) {
+    const parsed = verify<{ e: string }>("adm", admToken);
+    if (parsed && adminEmails().includes(parsed.e)) return true;
+  }
+  const linkVersion = process.env.ANALYTICS_LINK_VERSION?.trim() || "1";
+  const kParam = typeof req.query.k === "string" ? req.query.k : "";
+  if (kParam) {
+    const parsedLink = verify<{ v: string }>("ana", kParam);
+    if (parsedLink && parsedLink.v === linkVersion) return true;
+  }
+  const wantKey = process.env.ADS_ADMIN_KEY?.trim() ?? "";
+  if (wantKey.length >= 24) {
+    const headerKey = str(req.get("x-admin-key"), 200);
+    const authHeader = req.get("authorization") ?? "";
+    const bearerMatch = /^Bearer\s+(\S+)$/i.exec(authHeader.trim());
+    const provided = headerKey || (bearerMatch ? bearerMatch[1]! : "");
+    if (provided && safeEqual(provided, wantKey)) return true;
+  }
+  return false;
+}
+
+router.post(
+  ["/editions/:pubSlug/:issue/event", "/editions/:pubSlug/:issue/event/"],
+  eventJsonBody,
+  async (req: Request, res: Response) => {
+    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    if (!pubSlug || !issue) {
+      res.status(404).json({ ok: false, error: "Edition not available." });
+      return;
+    }
+
+    const rl = EDITION_EVENT_LIMITER.hit(surveyRateKey(req, EDITION_EVENT_SALT));
+    if (rl.limited) {
+      res.set("Retry-After", String(rl.retryAfterSec)).status(429).json({ ok: false, error: "Too many events." });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
+    const rawEvent = str(body.event_name ?? body.event, 40).toLowerCase() as EditionAnalyticsEventName;
+    if (!EDITION_ANALYTICS_EVENTS.has(rawEvent)) {
+      res.status(400).json({ ok: false, error: "Unsupported analytics event." });
+      return;
+    }
+
+    let chapter: number | null = null;
+    let questionId: string | null = null;
+    if (rawEvent === "chapter_view") {
+      const rawCh = body.chapter_num ?? body.chapter;
+      const n = typeof rawCh === "number" ? rawCh : Number.parseInt(String(rawCh ?? ""), 10);
+      if (!Number.isInteger(n) || n < 1 || n > 7) {
+        res.status(400).json({ ok: false, error: "Chapter must be an integer between 1 and 7." });
+        return;
+      }
+      chapter = n;
+    } else if (rawEvent === "question_skip") {
+      const rawQ = str(body.question_id ?? body.questionId, 16).toLowerCase();
+      const expectedCh = SURVEY_V2_QUESTION_CHAPTERS[rawQ];
+      if (!expectedCh) {
+        res.status(400).json({ ok: false, error: "Unsupported question_id." });
+        return;
+      }
+      const rawCh = body.chapter_num ?? body.chapter;
+      const n = typeof rawCh === "number" ? rawCh : Number.parseInt(String(rawCh ?? ""), 10);
+      if (!Number.isInteger(n) || n < 1 || n > 7 || n !== expectedCh) {
+        res.status(400).json({ ok: false, error: "Invalid chapter_num for question_id." });
+        return;
+      }
+      questionId = rawQ;
+      chapter = n;
+    }
+
+    const pageSlug = sanitizeAnalyticsToken(body.page_slug ?? body.pageSlug, /[^a-z0-9._/-]/g, 64);
+    const targetKey = sanitizeAnalyticsToken(body.target_key ?? body.targetKey, /[^a-z0-9_-]/g, 64);
+    const refSource = sanitizeAnalyticsToken(body.ref_source ?? body.refSource, /[^a-z0-9_:-]/g, 64);
+    const isTest = Boolean(body.is_test) || isQaMarked(req);
+
+    try {
+      await recordEditionAnalyticsEvent({
+        pubSlug,
+        issue,
+        eventName: rawEvent,
+        pageSlug,
+        chapter,
+        questionId,
+        targetKey,
+        refSource,
+        isTest,
+      });
+      res.status(202).json({ ok: true });
+    } catch (err) {
+      if (isSurveyStorageUnavailableError(err)) {
+        res.status(503).json({ ok: false, error: "Analytics storage is not initialized yet." });
+        return;
+      }
+      res.status(500).json({ ok: false, error: "Could not record event." });
+    }
+  },
+);
+
+router.get(
+  ["/editions/:pubSlug/:issue/analytics", "/editions/:pubSlug/:issue/analytics/"],
+  async (req: Request, res: Response) => {
+    res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" });
+    if (!hasEditionAnalyticsAdminAuth(req)) {
+      res.status(401).json({ ok: false, error: "Admin authentication required." });
+      return;
+    }
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    if (!pubSlug || !issue) {
+      res.status(404).json({ ok: false, error: "Edition not available." });
+      return;
+    }
+    const rawDays = Number.parseInt(String(req.query.days ?? "30"), 10);
+    const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(365, rawDays)) : 30;
+    const includeTest = req.query.include_test === "true" || req.query.include_test === "1";
+
+    try {
+      const summary = await getEditionAnalyticsSummary(pubSlug, issue, { days, includeTest });
+      res.status(200).json({ ok: true, pubSlug, issue, days, summary });
+    } catch (err) {
+      if (isSurveyStorageUnavailableError(err)) {
+        res.status(503).json({ ok: false, error: "Analytics storage is not initialized yet." });
+        return;
+      }
+      res.status(500).json({ ok: false, error: "Could not load analytics summary." });
+    }
+  },
+);
 
 /* -------------------------------------------------------------------------- POST /editions/:pubSlug/:issue/signup */
 router.post(

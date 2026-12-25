@@ -13,6 +13,7 @@ import http from "node:http";
 import express from "express";
 import { PGlite } from "@electric-sql/pglite";
 import * as store from "../src/lib/adserver/store";
+import { sign } from "../src/lib/adserver/auth";
 import { hashResultsToken } from "../src/lib/editionSurvey";
 import editionsRouter from "../src/routes/editions";
 
@@ -925,6 +926,8 @@ test("banned-copy grep across artifacts/api-server/src/editions/rosedale/01/", (
     ["Four good addresses", /four\s+good\s+addresses/i],
     ["Winter citrus, fennel", /winter\s+citrus,\s*fennel/i],
     ["AI-generated", /ai-generated/i],
+    ["Quiet Intel", /quiet\s*intel/i],
+    ["5,000 houses", /5,000\s+houses/i],
     ["em/en dash", /[\u2014\u2013]|&mdash;|&ndash;/i],
   ];
 
@@ -947,4 +950,424 @@ test("banned-copy grep across artifacts/api-server/src/editions/rosedale/01/", (
       }
     }
   }
+});
+
+test("verified expert quotes, stats, and source backlinks integrity across survey.html, survey.js, and the-split-after-nine.html", () => {
+  const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
+  const surveyHtml = fs.readFileSync(path.join(bundleDir, "survey.html"), "utf8");
+  const surveyJs = fs.readFileSync(path.join(bundleDir, "survey.js"), "utf8");
+  const splitHtml = fs.readFileSync(path.join(bundleDir, "the-split-after-nine.html"), "utf8");
+
+  const requiredUrls = [
+    "https://globalnews.ca/news/3194081/sex-expert-dr-jess-guest-hosts-global-news-morning-dishes-out-words-of-wisdom/",
+    "https://globalnews.ca/news/7693635/reignite-sex-life-relationships/",
+    "https://www.sexwithdrjess.com/",
+    "https://www.npr.org/transcripts/301825600",
+    "https://www.youtube.com/watch?v=sa0RUmGTCYY",
+    "https://www.ted.com/talks/esther_perel_the_secret_to_desire_in_a_long_term_relationship",
+    "https://news.ubc.ca/2022/10/ubc-professors-new-workbook-offers-tools-for-a-better-sex-life/",
+    "https://www.cbc.ca/news/canada/british-columbia/better-sex-through-mindfulness-workbook-1.6656893",
+    "https://www.ontariosextherapy.ca/morag-yule",
+    "https://www.youtube.com/watch?v=y2gR-awQmYU",
+    "https://www.psychologytoday.com/us/blog/standard-deviations/201807/fantasy-island-research-probes-the-science-sexual-desire",
+    "https://www.psychologytoday.com/ca/blog/all-about-sex/202504/most-americans-wish-they-had-more-sex",
+  ];
+
+  // Every verified URL appears on both the landing reading list and inside Chapter 06 data
+  for (const url of requiredUrls) {
+    assert.ok(surveyHtml.includes(`href="${url}"`), `survey.html must link verified source: ${url}`);
+    assert.ok(surveyJs.includes(url), `survey.js Chapter 06 must link verified source: ${url}`);
+  }
+
+  // Every expert link in survey.html must open in a new tab with noopener noreferrer and carry data-expert-link
+  const expertAnchors = [...surveyHtml.matchAll(/<a\b[^>]*data-expert-link="[^"]+"[^>]*>/gi)].map((m) => m[0]!);
+  assert.equal(expertAnchors.length, requiredUrls.length, "survey.html must tag all 12 verified expert links");
+  for (const tag of expertAnchors) {
+    assert.match(tag, /target="_blank"/i, `expert anchor must open in new tab: ${tag}`);
+    assert.match(tag, /rel="noopener noreferrer"/i, `expert anchor must set rel="noopener noreferrer": ${tag}`);
+  }
+
+  // Verbatim quotes and verified stats present cleanly
+  const verbatimSnippets = [
+    "Because I work primarily with couples in their 40s, the most common complaint is that they have stopped having sex or they're not having enough... It's evenly split. Men lose interest in sex, too.",
+    "Can you reconcile the domestic and the erotic in one relationship?",
+    "Desire needs space.",
+    "In reality, it's perfectly normal to start a sexual encounter with no desire at all. Desire can emerge after or in response to arousal, rather than being there at the outset.",
+    "Explains responsive desire and notes that desire often arises in response to context and intentional intimacy rather than arriving out of the blue like in the movies.",
+  ];
+  for (const quote of verbatimSnippets) {
+    assert.ok(surveyHtml.includes(quote), `survey.html missing verified quote/paraphrase: ${quote}`);
+    assert.ok(surveyJs.includes(quote), `survey.js missing verified quote/paraphrase: ${quote}`);
+  }
+  assert.ok(
+    surveyJs.includes("Building anticipation is the key to pleasure. This has to do with this dopamine release."),
+    "survey.js must include verified Dr. Jessica O'Reilly anticipation quote",
+  );
+  assert.match(surveyHtml, /4,175 adults.*97%.*86%.*91%/);
+  assert.match(surveyHtml, /3,878 adults.*72%.*47%.*45%.*27%/);
+  assert.match(surveyHtml, /none wrote for or endorsed The Birch, Rosedale/i);
+
+  // Subtle cross-link from Love & Polls page into #voices and #intimacy
+  assert.ok(splitHtml.includes('href="/editions/rosedale/01/survey.html#voices"'));
+  assert.ok(splitHtml.includes('href="/editions/rosedale/01/survey.html#intimacy"'));
+});
+
+test("POST /event & GET /analytics: cookieless privacy-first beacons, strict validation, zero PII storage, and admin-gated summary", async () => {
+  const pg = await freshSurveyDb(false);
+  await store.db();
+  await withEnv(
+    {
+      EDITIONS_PREVIEW_TOKEN: "analytics-preview-tok",
+      EDITIONS_PUBLIC_ENABLED: undefined,
+      ADS_ADMIN_KEY: "super-secret-admin-key-at-least-24-chars",
+      ADS_ADMIN_EMAILS: "owner@birchreserve.net",
+      ANALYTICS_LINK_VERSION: "1",
+    },
+    async () => {
+      await withServer(async (baseUrl) => {
+        const eventUrl = `${baseUrl}/editions/rosedale/01/event`;
+        const summaryUrl = `${baseUrl}/editions/rosedale/01/analytics`;
+        const previewHdr = { "x-editions-preview": "analytics-preview-tok", "content-type": "application/json" };
+
+        // 1) /event is gated 404 + noindex + zero cookies without preview token
+        const rClosed = await fetch(eventUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ event_name: "page_view" }),
+        });
+        assert.equal(rClosed.status, 404);
+        assert.equal(rClosed.headers.get("x-robots-tag"), "noindex, nofollow");
+        assert.equal(rClosed.headers.get("set-cookie"), null);
+
+        // 2) Reject unsupported event_name and invalid chapter
+        const rBadEvent = await fetch(eventUrl, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({ event_name: "custom_pii_dump" }),
+        });
+        assert.equal(rBadEvent.status, 400);
+
+        const rBadChapter = await fetch(eventUrl, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({ event_name: "chapter_view", chapter: 9 }),
+        });
+        assert.equal(rBadChapter.status, 400);
+
+        const rMissingChapter = await fetch(eventUrl, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({ event_name: "chapter_view" }),
+        });
+        assert.equal(rMissingChapter.status, 400);
+
+        // 3) Accept all 7 valid events (including text/plain sendBeacon body), zero cookies, strip PII-like fields
+        const events = [
+          { event_name: "page_view", page_slug: "survey", ref_source: "utm:print", email: "secret@example.com", name: "Alice", ip: "1.2.3.4", answers: { q17: "weekly" } },
+          { event_name: "page_view", page_slug: "the-split-after-nine", ref_source: "email@leak.com" },
+          { event_name: "survey_start", page_slug: "survey", ref_source: "qr:lp-rosedale-01-survey" },
+          { event_name: "chapter_view", page_slug: "survey", chapter: 6 },
+          { event_name: "expert_link_click", page_slug: "survey", target_key: "oreilly_global_40s" },
+          { event_name: "share_click", page_slug: "survey", target_key: "hero_share" },
+          { event_name: "survey_submit", page_slug: "survey" },
+          { event_name: "survey_unlock", page_slug: "survey" },
+          { event_name: "page_view", page_slug: "index", is_test: true },
+        ];
+
+        for (let i = 0; i < events.length; i++) {
+          const r = await fetch(eventUrl, {
+            method: "POST",
+            headers: {
+              "x-editions-preview": "analytics-preview-tok",
+              "content-type": i === 0 ? "text/plain" : "application/json",
+            },
+            body: JSON.stringify(events[i]),
+          });
+          assert.equal(r.status, 202, `event #${i} should return 202`);
+          assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow");
+          assert.equal(r.headers.get("set-cookie"), null, "/event must never set cookies");
+        }
+
+        // Verify raw table stores ZERO PII (only aggregate columns, email-like ref_source nulled out)
+        const schema = store.adSchema();
+        const cols = await pg.query<{ column_name: string }>(
+          `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'edition_analytics_events'`,
+          [schema],
+        );
+        const colNames = new Set(cols.rows.map((r) => r.column_name));
+        for (const forbidden of ["ip", "email", "name", "user_agent", "ua", "answers", "cookie", "visitor_hash"]) {
+          assert.equal(colNames.has(forbidden), false, `edition_analytics_events must not have column ${forbidden}`);
+        }
+        const stored = await pg.query<{ ref_source: string | null; page_slug: string | null }>(
+          `SELECT ref_source, page_slug FROM ${schema}.edition_analytics_events`,
+        );
+        assert.equal(stored.rows.length, events.length);
+        assert.equal(
+          stored.rows.some((r) => (r.ref_source ?? "").includes("@") || (r.page_slug ?? "").includes("@")),
+          false,
+          "email-like values must never be stored in edition_analytics_events",
+        );
+
+        // 4) GET /analytics requires admin auth (401 when unauthenticated)
+        const rNoAuth = await fetch(summaryUrl);
+        assert.equal(rNoAuth.status, 401);
+        assert.equal(rNoAuth.headers.get("x-robots-tag"), "noindex, nofollow");
+
+        // 5) GET /analytics succeeds with Bearer ADS_ADMIN_KEY (excludes is_test by default)
+        const rKey = await fetch(summaryUrl, {
+          headers: { authorization: "Bearer super-secret-admin-key-at-least-24-chars" },
+        });
+        assert.equal(rKey.status, 200);
+        assert.equal(rKey.headers.get("x-robots-tag"), "noindex, nofollow");
+        const keyBody = (await rKey.json()) as {
+          ok: boolean;
+          summary: {
+            totalEvents: number;
+            byEvent: Record<string, number>;
+            byPage: Array<{ pageSlug: string; count: number }>;
+            byChapter: Array<{ chapter: number; count: number }>;
+            byExpertLink: Array<{ targetKey: string; count: number }>;
+            byRefSource: Array<{ refSource: string; count: number }>;
+          };
+        };
+        assert.equal(keyBody.ok, true);
+        assert.equal(keyBody.summary.totalEvents, 8, "is_test row must be excluded by default");
+        assert.equal(keyBody.summary.byEvent.page_view, 2);
+        assert.equal(keyBody.summary.byEvent.survey_start, 1);
+        assert.equal(keyBody.summary.byEvent.chapter_view, 1);
+        assert.equal(keyBody.summary.byEvent.expert_link_click, 1);
+        assert.equal(keyBody.summary.byEvent.share_click, 1);
+        assert.equal(keyBody.summary.byEvent.survey_submit, 1);
+        assert.equal(keyBody.summary.byEvent.survey_unlock, 1);
+        assert.deepEqual(keyBody.summary.byChapter, [{ chapter: 6, count: 1 }]);
+        assert.deepEqual(keyBody.summary.byExpertLink, [{ targetKey: "oreilly_global_40s", count: 1 }]);
+        assert.ok(keyBody.summary.byRefSource.some((r) => r.refSource === "utm:print" && r.count === 1));
+        assert.ok(keyBody.summary.byRefSource.some((r) => r.refSource === "qr:lp-rosedale-01-survey" && r.count === 1));
+
+        // 6) GET /analytics also succeeds with signed br_ads_adm cookie and ?include_test=true
+        const admCookie = `br_ads_adm=${encodeURIComponent(sign("adm", { e: "owner@birchreserve.net" }, 3600_000))}`;
+        const rCookie = await fetch(`${summaryUrl}?include_test=true`, {
+          headers: { cookie: admCookie },
+        });
+        assert.equal(rCookie.status, 200);
+        const cookieBody = (await rCookie.json()) as { summary: { totalEvents: number } };
+        assert.equal(cookieBody.summary.totalEvents, 9);
+
+        // 7) GET /analytics also succeeds with signed Friday ?k= link token
+        const kTok = sign("ana", { v: "1", by: "owner@birchreserve.net" }, 3600_000);
+        const rLink = await fetch(`${summaryUrl}?k=${encodeURIComponent(kTok)}`);
+        assert.equal(rLink.status, 200);
+      });
+    },
+  );
+});
+
+test("question_skip allow-list, zero PII storage, and < 10 withholding gate on 'Rosedale won't say' in both /results and /analytics", async () => {
+  const pg = await freshSurveyDb(false);
+  await store.db();
+  const surveyJs = fs.readFileSync(
+    path.resolve(process.cwd(), "src/editions/rosedale/01/survey.js"),
+    "utf8",
+  );
+  assert.ok(surveyJs.includes("even what Rosedale won't say stays anonymous"), "Chapter 06 header must note anonymous aggregate silence");
+  assert.ok(
+    surveyJs.includes("The questions the neighbourhood skipped most will unlock here once enough neighbours weigh in."),
+    "Unlocked results must include the < 10 placeholder copy for Rosedale won't say",
+  );
+
+  await withEnv(
+    {
+      EDITIONS_PREVIEW_TOKEN: "wontsay-preview-tok",
+      EDITIONS_PUBLIC_ENABLED: undefined,
+      ADS_ADMIN_KEY: "wontsay-admin-key-with-at-least-24-chars",
+      ADS_ADMIN_EMAILS: "owner@birchreserve.net",
+    },
+    async () => {
+      await withServer(async (baseUrl) => {
+        const eventUrl = `${baseUrl}/editions/rosedale/01/event`;
+        const analyticsUrl = `${baseUrl}/editions/rosedale/01/analytics`;
+        const apiBase = `${baseUrl}/editions/rosedale/01/survey/api`;
+        const previewHdr = { "x-editions-preview": "wontsay-preview-tok", "content-type": "application/json" };
+        const adminHdr = { authorization: "Bearer wontsay-admin-key-with-at-least-24-chars" };
+
+        // 1) Invalid question_id / mismatched chapter_num / missing fields rejected with 400
+        for (const bad of [
+          { event_name: "question_skip", question_id: "q99", chapter_num: 6 },
+          { event_name: "question_skip", question_id: "email", chapter_num: 1 },
+          { event_name: "question_skip", chapter_num: 6 },
+          { event_name: "question_skip", question_id: "q17", chapter_num: 1 },
+          { event_name: "question_skip", question_id: "q17", chapter_num: 9 },
+          { event_name: "question_skip", question_id: "q17" },
+        ]) {
+          const r = await fetch(eventUrl, { method: "POST", headers: previewHdr, body: JSON.stringify(bad) });
+          assert.equal(r.status, 400, `expected 400 for ${JSON.stringify(bad)}`);
+          assert.equal(r.headers.get("set-cookie"), null);
+        }
+
+        // 2) Valid question_skip events (< 10 starts/views) are accepted (202, zero PII), but withheld in /analytics
+        for (let i = 0; i < 9; i++) {
+          const rStart = await fetch(eventUrl, {
+            method: "POST",
+            headers: previewHdr,
+            body: JSON.stringify({ event_name: "chapter_view", chapter_num: 6 }),
+          });
+          assert.equal(rStart.status, 202);
+          if (i < 6) {
+            const rSkip = await fetch(eventUrl, {
+              method: "POST",
+              headers: previewHdr,
+              body: JSON.stringify({
+                event_name: "question_skip",
+                question_id: "q17",
+                chapter_num: 6,
+                user_id: "u123",
+                session_id: "s456",
+                email: "leak@example.com",
+                ip: "9.9.9.9",
+                answer: "secret",
+              }),
+            });
+            assert.equal(rSkip.status, 202);
+            assert.equal(rSkip.headers.get("x-robots-tag"), "noindex, nofollow");
+            assert.equal(rSkip.headers.get("set-cookie"), null);
+          }
+        }
+
+        // Confirm zero PII columns in edition_analytics_events
+        const schema = store.adSchema();
+        const cols = await pg.query<{ column_name: string }>(
+          `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'edition_analytics_events'`,
+          [schema],
+        );
+        const colNames = new Set(cols.rows.map((r) => r.column_name));
+        for (const forbidden of ["user_id", "session_id", "ip", "email", "name", "answers", "answer"]) {
+          assert.equal(colNames.has(forbidden), false, `must not have PII column ${forbidden}`);
+        }
+
+        // Under 10 -> analytics wontSay MUST be withheld
+        const rAna9 = await fetch(analyticsUrl, { headers: adminHdr });
+        assert.equal(rAna9.status, 200);
+        const ana9 = (await rAna9.json()) as {
+          summary: {
+            wontSay: {
+              minResponses: number;
+              sampleCount: number;
+              withheld: boolean;
+              questions: Array<{ questionId: string; chapter: number; skipCount: number; skipRate: number }>;
+            };
+          };
+        };
+        assert.equal(ana9.summary.wontSay.withheld, true);
+        assert.equal(ana9.summary.wontSay.sampleCount, 9);
+        assert.deepEqual(ana9.summary.wontSay.questions, []);
+
+        // 10th chapter_view unlocks analytics wontSay with accurate skipCount & skipRate
+        const r10 = await fetch(eventUrl, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({ event_name: "chapter_view", chapter_num: 6 }),
+        });
+        assert.equal(r10.status, 202);
+        const rSkip2 = await fetch(eventUrl, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({ event_name: "question_skip", question_id: "q18", chapter_num: 6 }),
+        });
+        assert.equal(rSkip2.status, 202);
+
+        const rAna10 = await fetch(analyticsUrl, { headers: adminHdr });
+        assert.equal(rAna10.status, 200);
+        const ana10 = (await rAna10.json()) as typeof ana9;
+        assert.equal(ana10.summary.wontSay.withheld, false);
+        assert.equal(ana10.summary.wontSay.sampleCount, 10);
+        assert.deepEqual(ana10.summary.wontSay.questions, [
+          { questionId: "q17", chapter: 6, skipCount: 6, skipRate: 60 },
+          { questionId: "q18", chapter: 6, skipCount: 1, skipRate: 10 },
+        ]);
+
+        // 3) Verify /survey/api/results wontSay < 10 withholding gate and unlock at n = 10
+        const rUnlock = await fetch(`${apiBase}/unlock`, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({
+            surveyId: "rosedale-01",
+            firstName: "Claire",
+            email: "claire@example.com",
+            postalCode: "M4W 1A1",
+            optIn: false,
+          }),
+        });
+        assert.equal(rUnlock.status, 200);
+        const { resultsToken } = (await rUnlock.json()) as { resultsToken: string };
+        const resHdr = { "x-editions-preview": "wontsay-preview-tok", authorization: `Bearer ${resultsToken}` };
+
+        // Insert 9 v2 responses (q17 skipped by 7 of 9, q22 written by 3 of 9) -> wontSay MUST be withheld
+        for (let i = 0; i < 9; i++) {
+          const rSub = await fetch(`${apiBase}/submit`, {
+            method: "POST",
+            headers: previewHdr,
+            body: JSON.stringify({
+              surveyId: "rosedale-01",
+              version: 2,
+              submissionId: `ws-sub-000${i}`,
+              postalPrefix: "M4W",
+              profile: "woman",
+              answers: {
+                q1: "35_44",
+                ...(i < 2 ? { q17: "weekly" } : {}),
+                ...(i < 5 ? { q18: "exhaustion_phones" } : {}),
+              },
+              writeIns: i < 3 ? { q22: "top secret street gossip never leak" } : {},
+            }),
+          });
+          assert.equal(rSub.status, 200);
+        }
+
+        const rRes9 = await fetch(`${apiBase}/results`, { headers: resHdr });
+        assert.equal(rRes9.status, 200);
+        const rawRes9 = await rRes9.text();
+        assert.doesNotMatch(rawRes9, /top secret street gossip never leak/i);
+        const res9 = JSON.parse(rawRes9) as {
+          wontSay: {
+            minResponses: number;
+            sampleCount: number;
+            withheld: boolean;
+            questions: Array<{ questionId: string; chapter: number; skipCount: number; skipRate: number }>;
+          };
+        };
+        assert.equal(res9.wontSay.withheld, true);
+        assert.equal(res9.wontSay.sampleCount, 9);
+        assert.deepEqual(res9.wontSay.questions, []);
+
+        // 10th response unlocks wontSay with exact skip counts & rates (q17: 8/10 = 80%, q22: 7/10 = 70%, q1: 0/10 = 0%)
+        const rSub10 = await fetch(`${apiBase}/submit`, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({
+            surveyId: "rosedale-01",
+            version: 2,
+            submissionId: "ws-sub-0010",
+            postalPrefix: "M4T",
+            profile: "man",
+            answers: { q1: "45_54", q18: "same_routine" },
+            writeIns: {},
+          }),
+        });
+        assert.equal(rSub10.status, 200);
+
+        const rRes10 = await fetch(`${apiBase}/results`, { headers: resHdr });
+        assert.equal(rRes10.status, 200);
+        const rawRes10 = await rRes10.text();
+        assert.doesNotMatch(rawRes10, /top secret street gossip never leak/i, "q22 write-in text must never leak in /results");
+        const res10 = JSON.parse(rawRes10) as typeof res9;
+        assert.equal(res10.wontSay.withheld, false);
+        assert.equal(res10.wontSay.sampleCount, 10);
+        const byQ = new Map(res10.wontSay.questions.map((q) => [q.questionId, q]));
+        assert.deepEqual(byQ.get("q1"), { questionId: "q1", chapter: 1, skipCount: 0, skipRate: 0 });
+        assert.deepEqual(byQ.get("q17"), { questionId: "q17", chapter: 6, skipCount: 8, skipRate: 80 });
+        assert.deepEqual(byQ.get("q18"), { questionId: "q18", chapter: 6, skipCount: 4, skipRate: 40 });
+        assert.deepEqual(byQ.get("q22"), { questionId: "q22", chapter: 7, skipCount: 7, skipRate: 70 });
+      });
+    },
+  );
 });

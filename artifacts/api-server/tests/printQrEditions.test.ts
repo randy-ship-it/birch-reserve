@@ -70,6 +70,21 @@ async function withServer(fn: (baseUrl: string, leads: MemoryLeadStore) => Promi
   }
 }
 
+const VERIFIED_EXPERT_URLS = new Set([
+  "https://globalnews.ca/news/3194081/sex-expert-dr-jess-guest-hosts-global-news-morning-dishes-out-words-of-wisdom/",
+  "https://globalnews.ca/news/7693635/reignite-sex-life-relationships/",
+  "https://www.sexwithdrjess.com/",
+  "https://www.npr.org/transcripts/301825600",
+  "https://www.youtube.com/watch?v=sa0RUmGTCYY",
+  "https://www.ted.com/talks/esther_perel_the_secret_to_desire_in_a_long_term_relationship",
+  "https://news.ubc.ca/2022/10/ubc-professors-new-workbook-offers-tools-for-a-better-sex-life/",
+  "https://www.cbc.ca/news/canada/british-columbia/better-sex-through-mindfulness-workbook-1.6656893",
+  "https://www.ontariosextherapy.ca/morag-yule",
+  "https://www.youtube.com/watch?v=y2gR-awQmYU",
+  "https://www.psychologytoday.com/us/blog/standard-deviations/201807/fantasy-island-research-probes-the-science-sexual-desire",
+  "https://www.psychologytoday.com/ca/blog/all-about-sex/202504/most-americans-wish-they-had-more-sex",
+]);
+
 function assertMountedEditionHygiene(html: string, label: string): void {
   // Strip <style> and <script> before checking visible copy
   const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
@@ -133,7 +148,8 @@ function assertMountedEditionHygiene(html: string, label: string): void {
         href === "https://birchreserve.net/agencies" ||
         href === "https://calmjoints.org/?utm_source=thebirch&amp;utm_medium=edition&amp;utm_campaign=rosedale-01" ||
         href === "https://stretchwell.ca" ||
-        href === "https://www.imprintpilates.com",
+        href === "https://www.imprintpilates.com" ||
+        VERIFIED_EXPERT_URLS.has(href),
       `${label}: unexpected link "${href}"`,
     );
   }

@@ -265,6 +265,21 @@ const DDL = (s: string) => [
     is_test boolean NOT NULL DEFAULT false,
     created_day date NOT NULL DEFAULT CURRENT_DATE)`,
   `CREATE INDEX IF NOT EXISTS edition_reader_notes_pub_kind ON ${s}.edition_reader_notes (pub_slug, issue, kind) WHERE is_test = false`,
+  // Privacy-first aggregate edition web analytics (zero IP, email, name, UA, cookies, or survey answers).
+  `CREATE TABLE IF NOT EXISTS ${s}.edition_analytics_events (
+    id bigserial PRIMARY KEY,
+    pub_slug text NOT NULL,
+    issue text NOT NULL,
+    event_name text NOT NULL,
+    page_slug text,
+    chapter smallint,
+    question_id text,
+    target_key text,
+    ref_source text,
+    is_test boolean NOT NULL DEFAULT false,
+    created_day date NOT NULL DEFAULT CURRENT_DATE)`,
+  `ALTER TABLE ${s}.edition_analytics_events ADD COLUMN IF NOT EXISTS question_id text`,
+  `CREATE INDEX IF NOT EXISTS edition_analytics_events_pub_day ON ${s}.edition_analytics_events (pub_slug, issue, created_day, event_name) WHERE is_test = false`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -1540,6 +1555,202 @@ export async function recordEditionReaderNote(input: {
     message: row.message == null ? null : String(row.message),
     postalPrefix: row.postal_prefix == null ? null : String(row.postal_prefix),
     isTest: Boolean(row.is_test),
+  };
+}
+
+export type EditionAnalyticsEventName =
+  | "page_view"
+  | "survey_start"
+  | "chapter_view"
+  | "question_skip"
+  | "survey_submit"
+  | "survey_unlock"
+  | "share_click"
+  | "expert_link_click";
+
+export interface EditionAnalyticsWontSay {
+  minResponses: number;
+  sampleCount: number;
+  withheld: boolean;
+  questions: Array<{ questionId: string; chapter: number; skipCount: number; skipRate: number }>;
+}
+
+export interface EditionAnalyticsSummary {
+  totalEvents: number;
+  byEvent: Record<string, number>;
+  byDay: Array<{ day: string; eventName: string; count: number }>;
+  byPage: Array<{ pageSlug: string; count: number }>;
+  byChapter: Array<{ chapter: number; count: number }>;
+  byExpertLink: Array<{ targetKey: string; count: number }>;
+  byRefSource: Array<{ refSource: string; count: number }>;
+  wontSay: EditionAnalyticsWontSay;
+}
+
+export async function recordEditionAnalyticsEvent(input: {
+  pubSlug: string;
+  issue: string;
+  eventName: EditionAnalyticsEventName;
+  pageSlug?: string | null;
+  chapter?: number | null;
+  questionId?: string | null;
+  targetKey?: string | null;
+  refSource?: string | null;
+  isTest?: boolean;
+}): Promise<void> {
+  const p = await db();
+  await p.query(
+    `INSERT INTO ${S()}.edition_analytics_events
+      (pub_slug, issue, event_name, page_slug, chapter, question_id, target_key, ref_source, is_test)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [
+      input.pubSlug,
+      input.issue,
+      input.eventName,
+      input.pageSlug ?? null,
+      input.chapter ?? null,
+      input.questionId ?? null,
+      input.targetKey ?? null,
+      input.refSource ?? null,
+      Boolean(input.isTest),
+    ],
+  );
+}
+
+const EDITION_ANALYTICS_MIN_SKIP_SAMPLE = 10;
+
+export async function getEditionAnalyticsSummary(
+  pubSlug: string,
+  issue: string,
+  opts: { days?: number; includeTest?: boolean } = {},
+): Promise<EditionAnalyticsSummary> {
+  const p = await db();
+  const days = Math.max(1, Math.min(365, Math.floor(opts.days ?? 30)));
+  const testClause = opts.includeTest ? "" : "AND is_test = false";
+  const baseWhere = `WHERE pub_slug = $1 AND issue = $2 AND created_day >= CURRENT_DATE - ($3::int - 1) ${testClause}`;
+  const params = [pubSlug, issue, days];
+
+  const [byEventRes, byDayRes, byPageRes, byChapterRes, byExpertRes, byRefRes, bySkipRes] = await Promise.all([
+    p.query(
+      `SELECT event_name, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere}
+       GROUP BY event_name
+       ORDER BY n DESC, event_name ASC`,
+      params,
+    ),
+    p.query(
+      `SELECT to_char(created_day, 'YYYY-MM-DD') AS day, event_name, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere}
+       GROUP BY created_day, event_name
+       ORDER BY created_day ASC, event_name ASC`,
+      params,
+    ),
+    p.query(
+      `SELECT page_slug, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere} AND event_name = 'page_view' AND page_slug IS NOT NULL
+       GROUP BY page_slug
+       ORDER BY n DESC, page_slug ASC
+       LIMIT 50`,
+      params,
+    ),
+    p.query(
+      `SELECT chapter, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere} AND event_name = 'chapter_view' AND chapter IS NOT NULL
+       GROUP BY chapter
+       ORDER BY chapter ASC`,
+      params,
+    ),
+    p.query(
+      `SELECT target_key, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere} AND event_name = 'expert_link_click' AND target_key IS NOT NULL
+       GROUP BY target_key
+       ORDER BY n DESC, target_key ASC
+       LIMIT 50`,
+      params,
+    ),
+    p.query(
+      `SELECT ref_source, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere} AND ref_source IS NOT NULL
+       GROUP BY ref_source
+       ORDER BY n DESC, ref_source ASC
+       LIMIT 50`,
+      params,
+    ),
+    p.query(
+      `SELECT question_id, chapter, count(*)::int AS n
+       FROM ${S()}.edition_analytics_events
+       ${baseWhere} AND event_name = 'question_skip' AND question_id IS NOT NULL AND chapter IS NOT NULL
+       GROUP BY question_id, chapter
+       ORDER BY n DESC, question_id ASC
+       LIMIT 50`,
+      params,
+    ),
+  ]);
+
+  const byEvent: Record<string, number> = {};
+  let totalEvents = 0;
+  for (const r of byEventRes.rows) {
+    const k = String(r.event_name);
+    const c = num(r.n);
+    byEvent[k] = c;
+    totalEvents += c;
+  }
+
+  const byChapter = byChapterRes.rows.map((r) => ({ chapter: num(r.chapter), count: num(r.n) }));
+  const chapterCountMap = new Map<number, number>(byChapter.map((c) => [c.chapter, c.count]));
+  const maxChapterViews = byChapter.reduce((m, c) => Math.max(m, c.count), 0);
+  const sampleCount = Math.max(byEvent.survey_start ?? 0, byEvent.survey_submit ?? 0, maxChapterViews);
+
+  let wontSay: EditionAnalyticsWontSay;
+  if (sampleCount < EDITION_ANALYTICS_MIN_SKIP_SAMPLE) {
+    wontSay = {
+      minResponses: EDITION_ANALYTICS_MIN_SKIP_SAMPLE,
+      sampleCount,
+      withheld: true,
+      questions: [],
+    };
+  } else {
+    const questions: EditionAnalyticsWontSay["questions"] = [];
+    for (const r of bySkipRes.rows) {
+      const ch = num(r.chapter);
+      const skipCount = num(r.n);
+      const denom = Math.max(chapterCountMap.get(ch) ?? 0, byEvent.survey_submit ?? 0, byEvent.survey_start ?? 0);
+      if (denom < EDITION_ANALYTICS_MIN_SKIP_SAMPLE) continue;
+      questions.push({
+        questionId: String(r.question_id),
+        chapter: ch,
+        skipCount,
+        skipRate: Math.min(100, Math.round((skipCount / denom) * 100)),
+      });
+    }
+    questions.sort((a, b) =>
+      b.skipRate - a.skipRate ||
+      b.skipCount - a.skipCount ||
+      b.chapter - a.chapter ||
+      a.questionId.localeCompare(b.questionId),
+    );
+    wontSay = {
+      minResponses: EDITION_ANALYTICS_MIN_SKIP_SAMPLE,
+      sampleCount,
+      withheld: false,
+      questions,
+    };
+  }
+
+  return {
+    totalEvents,
+    byEvent,
+    byDay: byDayRes.rows.map((r) => ({ day: String(r.day), eventName: String(r.event_name), count: num(r.n) })),
+    byPage: byPageRes.rows.map((r) => ({ pageSlug: String(r.page_slug), count: num(r.n) })),
+    byChapter,
+    byExpertLink: byExpertRes.rows.map((r) => ({ targetKey: String(r.target_key), count: num(r.n) })),
+    byRefSource: byRefRes.rows.map((r) => ({ refSource: String(r.ref_source), count: num(r.n) })),
+    wontSay,
   };
 }
 
