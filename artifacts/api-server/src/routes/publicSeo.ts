@@ -6,6 +6,9 @@
  * the API function (ahead of the SPA rewrite) and the head is rewritten here.
  * Server-rendered pages set the same tags in their own HTML.
  */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { MD_PAGES, mdPathFor } from "../lib/aiMarkdown";
 import { PUBLIC_INSIGHT_ARTICLES, db, editorialArticlesTable, isRetractedPublicInsight } from "@workspace/db";
 import { and, asc, eq, lte } from "drizzle-orm";
@@ -29,6 +32,30 @@ import { withProofShell } from "../lib/overhaul/proofContent";
 import { getBrandFit } from "../lib/overhaul/brandFits";
 
 const router: IRouter = Router();
+
+const publicIconDirs = [
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../clinichub-media/public"),
+  path.resolve(process.cwd(), "artifacts/clinichub-media/public"),
+  path.resolve(process.cwd(), "../clinichub-media/public"),
+];
+
+function servePublicIcon(filename: string, contentType: string) {
+  return (_req: Request, res: Response, next: NextFunction) => {
+    for (const dir of publicIconDirs) {
+      const fullPath = path.join(dir, filename);
+      if (fs.existsSync(fullPath)) {
+        res.set("Cache-Control", "public, max-age=86400");
+        res.type(contentType);
+        res.sendFile(fullPath);
+        return;
+      }
+    }
+    next();
+  };
+}
+
+router.get("/favicon.ico", servePublicIcon("favicon.ico", "image/x-icon"));
+router.get("/apple-touch-icon.png", servePublicIcon("apple-touch-icon.png", "image/png"));
 
 async function insightPaths(): Promise<{ paths: string[]; lastmod: Map<string, string> }> {
   const lastmod = new Map<string, string>();

@@ -94,12 +94,19 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   assert.doesNotMatch(visible, /\bmullet\b/i, `${label}: must contain zero "Mullet"`);
   assert.doesNotMatch(visible, /\bgordon\b|\bullman\b|\brandy\b|\bfounder\b/i, `${label}: must contain zero banned personal names/titles`);
   assert.match(visible, /Published by\s+BirchReserve\.Net/, `${label}: must credit Published by BirchReserve.Net`);
-  if (!label.includes("survey.html")) {
-    assert.ok(
-      html.includes('<meta name="description" content="The Birch, Rosedale. Local Wellness Inspiration. Issue 01, February 2027. Digital edition.">'),
-      `${label}: meta description must end with Digital edition.`,
-    );
-  }
+  assert.match(html, /<meta name="description" content="[^"]{40,}">/, `${label}: must include a natural meta description`);
+  assert.match(html, /<link rel="canonical" href="https:\/\/birchreserve\.net\/[^"]+">/, `${label}: must include canonical link`);
+  assert.match(html, /<meta property="og:title" content="[^"]+">/, `${label}: must include og:title`);
+  assert.match(html, /<meta property="og:description" content="[^"]+">/, `${label}: must include og:description`);
+  assert.match(html, /<meta property="og:image" content="https:\/\/birchreserve\.net\/editions\/rosedale\/01\/assets\/img\/og-(?:edition|survey)\.png">/, `${label}: must include absolute og:image`);
+  assert.match(html, /<meta property="og:url" content="https:\/\/birchreserve\.net\/[^"]+">/, `${label}: must include og:url`);
+  assert.match(html, /<meta property="og:type" content="(?:website|article)">/, `${label}: must include og:type`);
+  assert.match(html, /<meta name="twitter:card" content="summary_large_image">/, `${label}: must include twitter:card`);
+  assert.match(html, /<meta name="twitter:title" content="[^"]+">/, `${label}: must include twitter:title`);
+  assert.match(html, /<meta name="twitter:description" content="[^"]+">/, `${label}: must include twitter:description`);
+  assert.match(html, /<meta name="twitter:image" content="https:\/\/birchreserve\.net\/editions\/rosedale\/01\/assets\/img\/og-(?:edition|survey)\.png">/, `${label}: must include twitter:image`);
+  assert.ok(html.includes('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">'), `${label}: must link /apple-touch-icon.png`);
+  assert.ok(html.includes('<link rel="icon" href="/favicon.ico" sizes="any">'), `${label}: must link /favicon.ico`);
   assert.ok(
     html.includes('<span class="draft">Issue 01 · Digital edition</span>'),
     `${label}: footer pill must read Issue 01 · Digital edition`,
@@ -678,7 +685,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 44 active files, gated 404/noindex, 200 with preview token, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 46 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -688,11 +695,13 @@ test("mounted Rosedale 01 bundle: 44 active files, gated 404/noindex, 200 with p
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 44, "mounted Rosedale 01 bundle must contain 44 active files");
+  assert.equal(allFiles.length, 46, "mounted Rosedale 01 bundle must contain 46 active files");
   assert.equal(allFiles.includes("robots.txt"), false);
   assert.equal(allFiles.includes("vercel.json"), false);
   assert.equal(allFiles.includes("assets/img/trusted-stretchwell-rosedale.jpg"), false);
   assert.equal(allFiles.includes("assets/img/trusted-imprint-pilates.jpg"), false);
+  assert.equal(allFiles.includes("assets/img/og-edition.png"), true);
+  assert.equal(allFiles.includes("assets/img/og-survey.png"), true);
 
   const htmlPages = [
     "",
@@ -723,16 +732,98 @@ test("mounted Rosedale 01 bundle: 44 active files, gated 404/noindex, 200 with p
         assert.match(r.headers.get("cache-control") ?? "", /no-store/i);
       }
 
-      // 2) Valid token -> all 8 HTML pages serve 200 and pass strict copy/link hygiene
+      // 2) Valid token -> all 9 HTML pages serve 200, have unique titles/descriptions, and pass strict copy/link hygiene
       const hdrs = { "x-editions-preview": "rosedale-v31-token" };
+      const uniqueTitles = new Set<string>();
+      const uniqueDescriptions = new Set<string>();
       for (const page of htmlPages) {
         const url = page ? `${baseUrl}/editions/rosedale/01/${page}` : `${baseUrl}/editions/rosedale/01`;
         const r = await fetch(url, { headers: hdrs });
         assert.equal(r.status, 200, `${url} must return 200 with preview token`);
         assert.match(r.headers.get("content-type") ?? "", /text\/html/i);
         assert.match(r.headers.get("x-robots-tag") ?? "", /noindex/i);
-        assertMountedEditionHygiene(await r.text(), url);
+        const pageHtml = await r.text();
+        assertMountedEditionHygiene(pageHtml, url);
+        if (page !== "") {
+          const title = pageHtml.match(/<title>([^<]+)<\/title>/i)?.[1] ?? "";
+          const desc = pageHtml.match(/<meta name="description" content="([^"]+)">/i)?.[1] ?? "";
+          uniqueTitles.add(title);
+          uniqueDescriptions.add(desc);
+        }
       }
+      assert.equal(uniqueTitles.size, 9, "all 9 edition HTML pages must have unique titles");
+      assert.equal(uniqueDescriptions.size, 9, "all 9 edition HTML pages must have unique meta descriptions");
+
+      // Both 1200x630 PNG OG images serve 200 image/png with exact 1200x630 IHDR dimensions
+      for (const imgName of ["og-edition.png", "og-survey.png"]) {
+        const rImg = await fetch(`${baseUrl}/editions/rosedale/01/assets/img/${imgName}`, { headers: hdrs });
+        assert.equal(rImg.status, 200, `${imgName} must return 200`);
+        assert.match(rImg.headers.get("content-type") ?? "", /image\/png/i);
+        const buf = Buffer.from(await rImg.arrayBuffer());
+        assert.equal(buf.readUInt32BE(16), 1200, `${imgName} width must be 1200`);
+        assert.equal(buf.readUInt32BE(20), 630, `${imgName} height must be 630`);
+      }
+
+      // Stale / draft-leak fixes verified on live rendered pages
+      const rReqClean = await fetch(`${baseUrl}/editions/rosedale/request`, { headers: hdrs });
+      const reqCleanHtml = await rReqClean.text();
+      assert.doesNotMatch(reqCleanHtml, /Working Edition|Working draft edition/i, "request page must not contain draft-leak copy");
+      assert.ok(reqCleanHtml.includes('/apple-touch-icon.png'));
+      assert.ok(reqCleanHtml.includes('/favicon.ico'));
+
+      const rPolls = await fetch(`${baseUrl}/editions/rosedale/01/the-split-after-nine.html`, { headers: hdrs });
+      const pollsHtml = await rPolls.text();
+      assert.doesNotMatch(pollsHtml, /Survey opens with the printed issue/i);
+      assert.ok(pollsHtml.includes('data-toggle-target="after-nine-drawer"'), "Ask After Nine must be interactive");
+
+      const rTable = await fetch(`${baseUrl}/editions/rosedale/01/the-table.html`, { headers: hdrs });
+      const tableHtml = await rTable.text();
+      assert.doesNotMatch(tableHtml, /interior not shown/i);
+      assert.ok(tableHtml.includes('data-bt-vote="A"'), "Blind Table vote buttons must be interactive");
+      assert.ok(tableHtml.includes('data-share-btn="true"'), "Table page must include native share controls");
+
+      const rCoverCheck = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
+      const coverCheckHtml = await rCoverCheck.text();
+      const coverBodyOnly = coverCheckHtml.replace(/<head[\s\S]*?<\/head>/i, "");
+      assert.ok(coverBodyOnly.includes("birchreserve.net/thebirch/rosedale"), "cover must display clean short URL");
+      assert.doesNotMatch(coverBodyOnly, /birchreserve\.net\/editions\/rosedale\/01/, "cover must not display long /editions/rosedale/01 URL");
+
+      // Lightweight anonymous reader interactions endpoint (/interact): Blind Table vote, Ask After Nine, Nominations
+      const rVote = await fetch(`${baseUrl}/editions/rosedale/01/interact`, {
+        method: "POST",
+        headers: { ...hdrs, "content-type": "application/json" },
+        body: JSON.stringify({ kind: "blind_table_vote", choice: "B", is_test: true }),
+      });
+      assert.equal(rVote.status, 201);
+      const voteJson = (await rVote.json()) as { ok: boolean; choice: string };
+      assert.equal(voteJson.ok, true);
+      assert.equal(voteJson.choice, "B");
+
+      const rAsk = await fetch(`${baseUrl}/editions/rosedale/01/interact`, {
+        method: "POST",
+        headers: { ...hdrs, "content-type": "application/json" },
+        body: JSON.stringify({ kind: "after_nine", message: "Is it rude to leave a dinner party at 9:30?", postal_prefix: "M4W", is_test: true }),
+      });
+      assert.equal(rAsk.status, 201);
+
+      const rNom = await fetch(`${baseUrl}/editions/rosedale/01/interact`, {
+        method: "POST",
+        headers: { ...hdrs, "content-type": "application/json" },
+        body: JSON.stringify({ kind: "nomination", topic: "private_chefs", message: "Chef Elena, Summerhill", postal_prefix: "M4T", is_test: true }),
+      });
+      assert.equal(rNom.status, 201);
+
+      const rBadVote = await fetch(`${baseUrl}/editions/rosedale/01/interact`, {
+        method: "POST",
+        headers: { ...hdrs, "content-type": "application/json" },
+        body: JSON.stringify({ kind: "blind_table_vote", choice: "Z" }),
+      });
+      assert.equal(rBadVote.status, 400);
+
+      // Verify /favicon.ico and /apple-touch-icon.png exist in clinichub-media/public
+      const publicDir = path.resolve(process.cwd(), "../clinichub-media/public");
+      assert.equal(fs.existsSync(path.join(publicDir, "favicon.ico")), true, "favicon.ico must exist in public/");
+      assert.equal(fs.existsSync(path.join(publicDir, "apple-touch-icon.png")), true, "apple-touch-icon.png must exist in public/");
 
       // 3) CSS, JS, images, and fonts all serve cleanly with correct MIME types
       const rCss = await fetch(`${baseUrl}/editions/rosedale/01/styles.css`, { headers: hdrs });

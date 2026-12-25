@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import express, { Router, type IRouter, type Request, type Response } from "express";
 import { safeEqual } from "../lib/adserver/auth";
 import { recordQrRequestAttribution } from "../lib/adserver/service";
-import { getEditionLiveSummary, upsertEditionSubscriber } from "../lib/adserver/store";
+import { getEditionLiveSummary, recordEditionReaderNote, upsertEditionSubscriber } from "../lib/adserver/store";
 import {
   getSurveyResults,
   getSurveySpec,
@@ -553,6 +553,114 @@ router.post(
     } else {
       res.redirect(303, thanksUrl);
     }
+  },
+);
+
+const INTERACT_LIMITER = limiter({ windowMs: 10 * 60 * 1000, max: 30 });
+const INTERACT_SALT = randomBytes(16).toString("hex");
+const INTERACT_CHOICES = new Set(["A", "B", "C", "D", "E"]);
+const INTERACT_TOPICS = new Set([
+  "counter_loaf",
+  "private_instructors",
+  "private_chefs",
+  "dental",
+  "skin",
+  "home",
+  "concierge",
+  "directory_trusted",
+]);
+const FSA_RE = /^[A-Za-z]\d[A-Za-z]$/;
+
+router.post(
+  ["/editions/:pubSlug/:issue/interact", "/editions/:pubSlug/:issue/interact/"],
+  jsonBody,
+  async (req: Request, res: Response) => {
+    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    const pubSlug = validSlug(req.params.pubSlug);
+    const issue = validIssue(req.params.issue);
+    if (!pubSlug || !issue) {
+      res.status(404).json({ ok: false, error: "Not found." });
+      return;
+    }
+
+    const rl = INTERACT_LIMITER.hit(surveyRateKey(req, INTERACT_SALT));
+    if (rl.limited) {
+      res.set("Retry-After", String(rl.retryAfterSec)).status(429).json({ ok: false, error: "Too many submissions. Please try again in a few minutes." });
+      return;
+    }
+
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const honeypot = str(body.website ?? body.company_url, 120);
+    if (honeypot) {
+      res.status(200).json({ ok: true });
+      return;
+    }
+
+    const kind = str(body.kind, 40);
+    const rawPostal = str(body.postal_prefix ?? body.postalPrefix, 12).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
+    const postalPrefix = FSA_RE.test(rawPostal) ? rawPostal : null;
+    const isTest = Boolean(body.is_test) || isQaMarked(req);
+
+    if (kind === "blind_table_vote") {
+      const choice = str(body.choice, 8).toUpperCase();
+      if (!INTERACT_CHOICES.has(choice)) {
+        res.status(400).json({ ok: false, error: "Please choose loaf A, B, C, D, or E." });
+        return;
+      }
+      const saved = await recordEditionReaderNote({
+        pubSlug,
+        issue,
+        kind: "blind_table_vote",
+        topic: "blind_table",
+        choice,
+        postalPrefix,
+        isTest,
+      });
+      res.status(201).json({ ok: true, id: saved.id, kind: saved.kind, choice: saved.choice });
+      return;
+    }
+
+    if (kind === "nomination") {
+      const rawTopic = str(body.topic, 40).toLowerCase();
+      const topic = INTERACT_TOPICS.has(rawTopic) ? rawTopic : "directory_trusted";
+      const message = str(body.message, 400);
+      if (message.length < 2) {
+        res.status(400).json({ ok: false, error: "Please enter a name or short note for your nomination." });
+        return;
+      }
+      const saved = await recordEditionReaderNote({
+        pubSlug,
+        issue,
+        kind: "nomination",
+        topic,
+        message,
+        postalPrefix,
+        isTest,
+      });
+      res.status(201).json({ ok: true, id: saved.id, kind: saved.kind, topic: saved.topic });
+      return;
+    }
+
+    if (kind === "after_nine") {
+      const message = str(body.message, 600);
+      if (message.length < 6) {
+        res.status(400).json({ ok: false, error: "Please write a brief question for After Nine." });
+        return;
+      }
+      const saved = await recordEditionReaderNote({
+        pubSlug,
+        issue,
+        kind: "after_nine",
+        topic: "after_nine",
+        message,
+        postalPrefix,
+        isTest,
+      });
+      res.status(201).json({ ok: true, id: saved.id, kind: saved.kind });
+      return;
+    }
+
+    res.status(400).json({ ok: false, error: "Unsupported interaction type." });
   },
 );
 
