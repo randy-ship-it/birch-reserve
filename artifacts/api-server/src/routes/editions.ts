@@ -1,8 +1,8 @@
 /**
  * Isolated edition routes:
- *   GET  /thebirch                           (draft-gated 302 alias -> /editions/rosedale/01)
- *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
- *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
+ *   GET  /thebirch                           (open no-login noindex 302 alias -> /editions/rosedale/01)
+ *   GET  /thebirch/rosedale                  (open no-login noindex 302 alias -> /editions/rosedale/01)
+ *   GET  /thebirch/rosedale/survey           (open no-login noindex 302 alias -> /editions/rosedale/01/survey.html)
  *   GET  /thebirch/rosedale/request          (open no-login noindex 302 alias -> /editions/rosedale/request)
  *   GET  /thebirch/rosedale/checkout-preview (open no-login noindex unlinked 302 alias -> /editions/rosedale/checkout-preview)
  *   GET  /thebirch/rosedale/media-kit        (open no-login noindex 302 alias -> /thebirch/media-kit)
@@ -13,22 +13,21 @@
  *   GET  /editions/:pubSlug/checkout-preview (open no-login noindex unlinked self-serve print checkout staging preview)
  *   POST /editions/:pubSlug/checkout-preview/stage (open staging payload validator; zero live Stripe charges)
  *   GET  /editions/:pubSlug/:issue/thanks
- *   GET  /editions/:pubSlug/:issue/live      (real Postgres-backed aggregate counts; zero PII)
- *   POST /editions/:pubSlug/:issue/event     (cookieless privacy-first aggregate analytics beacon; zero PII/IP)
+ *   GET  /editions/:pubSlug/:issue/live      (open real Postgres-backed aggregate counts; zero PII)
+ *   POST /editions/:pubSlug/:issue/event     (open cookieless privacy-first aggregate analytics beacon; zero PII/IP)
  *   GET  /editions/:pubSlug/:issue/analytics (admin-authenticated aggregate edition & survey analytics summary)
- *   POST /editions/:pubSlug/:issue/signup    (reusable Postgres-backed reader signup: first_name, email, postal_code + CASL consent)
- *   POST /editions/:pubSlug/:issue/survey/api/submit  (strictly anonymous survey response storage; zero cookies/IP)
- *   POST /editions/:pubSlug/:issue/survey/api/unlock  (separate reader unlock + hashed results token)
+ *   POST /editions/:pubSlug/:issue/signup    (open reusable Postgres-backed reader signup: first_name, email, postal_code + CASL consent)
+ *   POST /editions/:pubSlug/:issue/survey/api/submit  (open strictly anonymous survey response storage; zero cookies/IP)
+ *   POST /editions/:pubSlug/:issue/survey/api/unlock  (open separate reader unlock + hashed results token)
  *   GET  /editions/:pubSlug/:issue/survey/api/results (Bearer-authenticated thresholded aggregates; zero PII/write-ins)
- *   GET  /editions/:pubSlug/:issue           (mounted edition index.html when present, else parameterized fallback)
- *   GET  /editions/:pubSlug/:issue/*         (mounted edition subpages & assets behind the same preview gate)
+ *   GET  /editions/:pubSlug/:issue           (open no-login mounted edition index.html when present, else parameterized fallback)
+ *   GET  /editions/:pubSlug/:issue/*         (open no-login mounted edition subpages & assets with strict path-traversal 404s)
  *
- * Preview gate (env-driven):
- *   - Publicly open ONLY when EDITIONS_PUBLIC_ENABLED=true.
- *   - Otherwise requires EDITIONS_PREVIEW_TOKEN via `?preview=<token>`, `X-Editions-Preview` header,
- *     or `br_ed_preview` cookie (set automatically on a valid `?preview=` visit).
- *   - Without a valid token (or when EDITIONS_PREVIEW_TOKEN is unset), returns an isolated 404 with
- *     `X-Robots-Tag: noindex, nofollow`. Never falls through to the priced homepage SPA.
+ * Robots / indexing:
+ *   - All edition routes send `X-Robots-Tag: noindex, nofollow` unless both
+ *     EDITIONS_PUBLIC_ENABLED=true and EDITIONS_INDEX_ENABLED=true (and never on alwaysNoIndex routes).
+ *   - Unknown / invalid / path-traversal paths return an isolated 404 with `X-Robots-Tag: noindex, nofollow`
+ *     and never fall through to the priced homepage SPA.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -136,40 +135,6 @@ function captureEditionQrCookies(req: Request, res: Response): void {
   }
 }
 
-function checkPreviewGate(
-  req: Request,
-  res: Response,
-  opts: { json?: boolean; publicCache?: string; alwaysNoIndex?: boolean; noCookie?: boolean } = {},
-): boolean {
-  setRobotsHeaders(res, { alwaysNoIndex: opts.alwaysNoIndex, publicCache: opts.publicCache });
-  if (process.env.EDITIONS_PUBLIC_ENABLED === "true") return true;
-  const expected = (process.env.EDITIONS_PREVIEW_TOKEN ?? "").trim();
-  const deny = () => {
-    if (opts.json) res.status(404).json({ ok: false, error: "Edition not available." });
-    else res.status(404).type("html").send(renderEditionNotFoundPage());
-  };
-  if (!expected) {
-    deny();
-    return false;
-  }
-  const fromQuery = str(req.query.preview, 200);
-  const fromHeader = str(req.get("x-editions-preview"), 200);
-  const fromCookie = readCookie(req, PREVIEW_COOKIE);
-  const ok =
-    (fromQuery !== "" && safeEqual(fromQuery, expected)) ||
-    (fromHeader !== "" && safeEqual(fromHeader, expected)) ||
-    (fromCookie !== "" && safeEqual(fromCookie, expected));
-  if (!ok) {
-    deny();
-    return false;
-  }
-  if (!opts.noCookie && fromQuery && safeEqual(fromQuery, expected)) {
-    const secure = isHttps(req) ? "; Secure" : "";
-    res.append("Set-Cookie", `${PREVIEW_COOKIE}=${encodeURIComponent(expected)}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`);
-  }
-  return true;
-}
-
 function captureOptionalPreviewCookie(req: Request, res: Response): void {
   const expected = (process.env.EDITIONS_PREVIEW_TOKEN ?? "").trim();
   const fromQuery = str(req.query.preview, 200);
@@ -237,15 +202,17 @@ function surveyRateKey(req: Request, salt: string): string {
   return createHash("sha256").update(`${salt}:${addr}`).digest("hex").slice(0, 24);
 }
 
-/* -------------------------------------------------------------------------- GET /thebirch & /thebirch/rosedale (gated aliases) */
+/* -------------------------------------------------------------------------- GET /thebirch & /thebirch/rosedale (open aliases) */
 router.get(["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/01"));
 });
 
 router.get(["/thebirch/rosedale/survey", "/thebirch/rosedale/survey/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/01/survey.html"));
 });
@@ -548,7 +515,7 @@ router.get(["/editions/:pubSlug/:issue/thanks", "/editions/:pubSlug/:issue/thank
 
 /* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue/live */
 router.get(["/editions/:pubSlug/:issue/live", "/editions/:pubSlug/:issue/live/"], async (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "public, max-age=30" })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "public, max-age=30" });
   const pubSlug = validSlug(req.params.pubSlug);
   const issue = validIssue(req.params.issue);
   if (!pubSlug || !issue) {
@@ -614,7 +581,7 @@ router.post(
   ["/editions/:pubSlug/:issue/event", "/editions/:pubSlug/:issue/event/"],
   eventJsonBody,
   async (req: Request, res: Response) => {
-    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
     const pubSlug = validSlug(req.params.pubSlug);
     const issue = validIssue(req.params.issue);
     if (!pubSlug || !issue) {
@@ -738,7 +705,7 @@ router.post(
   formBody,
   async (req: Request, res: Response) => {
     const asJson = wantsJson(req);
-    if (!checkPreviewGate(req, res, { json: asJson, alwaysNoIndex: true })) return;
+    setRobotsHeaders(res, { alwaysNoIndex: true });
     const pubSlug = validSlug(req.params.pubSlug);
     const issue = validIssue(req.params.issue);
     if (!pubSlug || !issue) {
@@ -923,7 +890,7 @@ router.post(
   ["/editions/:pubSlug/:issue/interact", "/editions/:pubSlug/:issue/interact/"],
   jsonBody,
   async (req: Request, res: Response) => {
-    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
     const pubSlug = validSlug(req.params.pubSlug);
     const issue = validIssue(req.params.issue);
     if (!pubSlug || !issue) {
@@ -1017,7 +984,7 @@ router.post(
   ["/editions/:pubSlug/:issue/survey/api/submit", "/editions/:pubSlug/:issue/survey/api/submit/"],
   jsonBody,
   async (req: Request, res: Response) => {
-    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
     const pubSlug = validSlug(req.params.pubSlug);
     const issue = validIssue(req.params.issue);
     const surveyId = pubSlug && issue ? `${pubSlug}-${issue}` : "";
@@ -1057,7 +1024,7 @@ router.post(
   ["/editions/:pubSlug/:issue/survey/api/unlock", "/editions/:pubSlug/:issue/survey/api/unlock/"],
   jsonBody,
   async (req: Request, res: Response) => {
-    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
     const pubSlug = validSlug(req.params.pubSlug);
     const issue = validIssue(req.params.issue);
     const surveyId = pubSlug && issue ? `${pubSlug}-${issue}` : "";
@@ -1104,7 +1071,7 @@ router.post(
 router.get(
   ["/editions/:pubSlug/:issue/survey/api/results", "/editions/:pubSlug/:issue/survey/api/results/"],
   async (req: Request, res: Response) => {
-    if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
     const pubSlug = validSlug(req.params.pubSlug);
     const issue = validIssue(req.params.issue);
     const surveyId = pubSlug && issue ? `${pubSlug}-${issue}` : "";
@@ -1149,13 +1116,14 @@ router.get(
 
 /* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue */
 router.get(["/editions/:pubSlug/:issue", "/editions/:pubSlug/:issue/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res)) return;
+  setRobotsHeaders(res);
   const pubSlug = validSlug(req.params.pubSlug);
   const issue = validIssue(req.params.issue);
   if (!pubSlug || !issue) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
   }
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
 
   const mounted = resolveMountedEditionFile(pubSlug, issue, "index.html");
@@ -1185,11 +1153,7 @@ router.get("/editions/:pubSlug/:issue/*assetPath", (req: Request, res: Response)
   const relPath = Array.isArray(rawAsset) ? rawAsset.join("/") : String(rawAsset ?? "");
   const isOpenShowcase = Boolean(pubSlug && issue && isOpenEditionShowcaseAsset(pubSlug, issue, relPath));
 
-  if (isOpenShowcase) {
-    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "public, max-age=3600" });
-  } else if (!checkPreviewGate(req, res)) {
-    return;
-  }
+  setRobotsHeaders(res, isOpenShowcase ? { alwaysNoIndex: true, publicCache: "public, max-age=3600" } : {});
   if (!pubSlug || !issue) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
@@ -1200,6 +1164,7 @@ router.get("/editions/:pubSlug/:issue/*assetPath", (req: Request, res: Response)
     return;
   }
   if (mounted.isHtml) {
+    captureOptionalPreviewCookie(req, res);
     captureEditionQrCookies(req, res);
   } else if (process.env.EDITIONS_PUBLIC_ENABLED === "true") {
     res.set("Cache-Control", "public, max-age=3600");

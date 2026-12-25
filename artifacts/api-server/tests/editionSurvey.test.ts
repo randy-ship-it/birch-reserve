@@ -80,12 +80,15 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
     { EDITIONS_PREVIEW_TOKEN: "survey-preview-tok", EDITIONS_PUBLIC_ENABLED: undefined },
     async () => {
       await withServer(async (baseUrl) => {
-        // Gate closed without preview token
-        const rClosed = await fetch(`${baseUrl}/editions/rosedale/01/survey.html`);
-        assert.equal(rClosed.status, 404);
-        assert.equal(rClosed.headers.get("x-robots-tag"), "noindex, nofollow");
+        // Open without preview token (200 + noindex, nofollow); unknown assets still 404
+        const rOpen = await fetch(`${baseUrl}/editions/rosedale/01/survey.html`);
+        assert.equal(rOpen.status, 200);
+        assert.equal(rOpen.headers.get("x-robots-tag"), "noindex, nofollow");
 
-        const hdrs = { "x-editions-preview": "survey-preview-tok" };
+        const rMissing = await fetch(`${baseUrl}/editions/rosedale/01/survey-missing.html`);
+        assert.equal(rMissing.status, 404);
+        assert.equal(rMissing.headers.get("x-robots-tag"), "noindex, nofollow");
+
         const assets: Array<[string, RegExp]> = [
           ["survey.html", /text\/html/i],
           ["survey.js", /javascript/i],
@@ -97,7 +100,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
         ];
 
         for (const [rel, mimeRe] of assets) {
-          const r = await fetch(`${baseUrl}/editions/rosedale/01/${rel}`, { headers: hdrs });
+          const r = await fetch(`${baseUrl}/editions/rosedale/01/${rel}`);
           assert.equal(r.status, 200, `${rel} must return 200`);
           assert.match(r.headers.get("content-type") ?? "", mimeRe, `${rel} MIME mismatch`);
           assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow", `${rel} must send noindex, nofollow`);
@@ -107,7 +110,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
 
         // Verify survey.html v2 copy, 7 chapters, hidden #pvtop, external config script order, zero inline scripts
         const surveyHtml = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/survey.html`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/survey.html`)
         ).text();
         assert.ok(
           surveyHtml.includes('<span class="conf">Issue 01 · February 2027</span>'),
@@ -127,19 +130,19 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
         assert.ok(surveyHtml.includes('href="/editions/rosedale/request"'));
 
         const cfgJs = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/survey-config.js`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/survey-config.js`)
         ).text();
         assert.match(cfgJs, /window\.BIRCH_SURVEY_API\s*=\s*"\/editions\/rosedale\/01\/survey\/api"/);
 
         const surveyJs = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/survey.js`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/survey.js`)
         ).text();
         assert.match(surveyJs, /VERSION=2/);
         assert.match(surveyJs, /\/editions\/rosedale\/01\/assets\/img\/group\.jpg/);
 
         // Verify synced v2 chapter grid (7 .svcx cards) on the-split-after-nine.html
         const splitHtml = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/the-split-after-nine.html`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/the-split-after-nine.html`)
         ).text();
         assert.equal((splitHtml.match(/class="svcx\b/g) ?? []).length, 7, "the-split-after-nine.html must have 7 .svcx chapter cards");
         assert.doesNotMatch(splitHtml, /class="svc\b/, "the-split-after-nine.html must use .svcx instead of .svc");
@@ -148,7 +151,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
 
         // Verify styles.css uses .svcx for survey cards so .svc does not leak onto birch-reserve-home.html
         const stylesCss = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/styles.css`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/styles.css`)
         ).text();
         assert.match(stylesCss, /\.svch\{display:grid;grid-template-columns:repeat\(12,1fr\)/);
         assert.match(stylesCss, /\.svcx\{grid-column:span 3\}\.svcx:nth-child\(-n\+3\)\{grid-column:span 4\}/);
@@ -156,7 +159,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
 
         // Verify index.html teaser & rotating hero
         const indexHtml = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/index.html`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/index.html`)
         ).text();
         assert.match(indexHtml, /seven chapters, twenty-two nosy questions/i);
         assert.match(indexHtml, /class="cover-photo rot"/, "index.html must keep 4-photo rotating hero");
@@ -164,7 +167,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
 
         // Verify birch-reserve-home.html v2 cliffhanger copy & intact directory .svc grid
         const homeHtml = await (
-          await fetch(`${baseUrl}/editions/rosedale/01/birch-reserve-home.html`, { headers: hdrs })
+          await fetch(`${baseUrl}/editions/rosedale/01/birch-reserve-home.html`)
         ).text();
         assert.match(homeHtml, /The Rosedale Survey\. Twenty-two nosy questions\. Results in Issue 02\./);
         assert.match(homeHtml, /<div class="svc">/);
@@ -173,15 +176,16 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
   );
 });
 
-test("/thebirch/rosedale/survey redirect: gated 404 when off, 302 to /editions/rosedale/01/survey.html preserving query params", async () => {
+test("/thebirch/rosedale/survey redirect: open no-login 302 to /editions/rosedale/01/survey.html with noindex preserving query params", async () => {
   await freshSurveyDb(false);
   await withEnv(
     { EDITIONS_PREVIEW_TOKEN: "survey-alias-tok", EDITIONS_PUBLIC_ENABLED: undefined },
     async () => {
       await withServer(async (baseUrl) => {
-        const rDenied = await fetch(`${baseUrl}/thebirch/rosedale/survey`, { redirect: "manual" });
-        assert.equal(rDenied.status, 404);
-        assert.equal(rDenied.headers.get("x-robots-tag"), "noindex, nofollow");
+        const rOpen = await fetch(`${baseUrl}/thebirch/rosedale/survey`, { redirect: "manual" });
+        assert.equal(rOpen.status, 302);
+        assert.equal(rOpen.headers.get("x-robots-tag"), "noindex, nofollow");
+        assert.equal(rOpen.headers.get("location"), "/editions/rosedale/01/survey.html");
 
         const rQuery = await fetch(
           `${baseUrl}/thebirch/rosedale/survey?preview=survey-alias-tok&utm_source=print&utm_campaign=rosedale-01&qr=lp-rosedale-01-survey`,
@@ -228,15 +232,23 @@ test("POST /submit (v2): single + multi validation, maxSelect/duplicate/length r
         const postSubmit = (body: unknown) =>
           fetch(url, { method: "POST", headers: hdrs, body: JSON.stringify(body) });
 
-        // Gated without token
-        const rGate = await fetch(url, {
+        // Open without preview token (reaches validation directly, keeps noindex and zero cookies)
+        const rEmpty = await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({}),
         });
-        assert.equal(rGate.status, 404);
-        assert.equal(rGate.headers.get("x-robots-tag"), "noindex, nofollow");
-        assert.equal(rGate.headers.get("set-cookie"), null);
+        assert.equal(rEmpty.status, 400);
+        assert.equal(rEmpty.headers.get("x-robots-tag"), "noindex, nofollow");
+        assert.equal(rEmpty.headers.get("set-cookie"), null);
+
+        // Unknown edition survey route still returns 404
+        const rUnknown = await fetch(`${baseUrl}/editions/unknown-pub/99/survey/api/submit`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        assert.equal(rUnknown.status, 404);
 
         // Unknown question ID rejected
         const rBadQ = await postSubmit({
@@ -1040,15 +1052,15 @@ test("POST /event & GET /analytics: cookieless privacy-first beacons, strict val
         const summaryUrl = `${baseUrl}/editions/rosedale/01/analytics`;
         const previewHdr = { "x-editions-preview": "analytics-preview-tok", "content-type": "application/json" };
 
-        // 1) /event is gated 404 + noindex + zero cookies without preview token
-        const rClosed = await fetch(eventUrl, {
+        // 1) /event is open without preview token (noindex + zero cookies); unknown edition returns 404
+        const rUnknownEvent = await fetch(`${baseUrl}/editions/unknown!/01/event`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ event_name: "page_view" }),
         });
-        assert.equal(rClosed.status, 404);
-        assert.equal(rClosed.headers.get("x-robots-tag"), "noindex, nofollow");
-        assert.equal(rClosed.headers.get("set-cookie"), null);
+        assert.equal(rUnknownEvent.status, 404);
+        assert.equal(rUnknownEvent.headers.get("x-robots-tag"), "noindex, nofollow");
+        assert.equal(rUnknownEvent.headers.get("set-cookie"), null);
 
         // 2) Reject unsupported event_name and invalid chapter
         const rBadEvent = await fetch(eventUrl, {
@@ -1098,7 +1110,6 @@ test("POST /event & GET /analytics: cookieless privacy-first beacons, strict val
           const r = await fetch(eventUrl, {
             method: "POST",
             headers: {
-              "x-editions-preview": "analytics-preview-tok",
               "content-type": i === 0 ? "text/plain" : "application/json",
             },
             body: JSON.stringify(events[i]),

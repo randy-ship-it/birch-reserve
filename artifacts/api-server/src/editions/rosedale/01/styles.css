@@ -1,4 +1,4 @@
-/* The Birch, Rosedale: mock site. Local draft only. */
+/* The Birch, Rosedale: Issue 01 digital edition styles. */
 @font-face{font-family:Bod;src:url(assets/fonts/BodH-500.ttf);font-weight:500;font-style:normal;font-display:swap}
 @font-face{font-family:Bod;src:url(assets/fonts/BodH-500i.ttf);font-weight:500;font-style:italic;font-display:swap}
 @font-face{font-family:BodM;src:url(assets/fonts/BodM-500.ttf);font-weight:500;font-style:normal;font-display:swap}
@@ -1120,4 +1120,26 @@ button.vote.is-picked,.loaf.nom button.vote.is-picked{background:var(--em);color
  .esc-body,.esc-stay-top,.esc-dossier{padding:20px 18px}
  .esc-runner{padding:15px 18px}
  .esc-ext{width:100%;justify-content:space-between}
+}
+
+/* Contributor social-share and recruitment strip on Issue 01 articles */
+.article-share-wrap{margin-top:clamp(32px,4vw,52px);margin-bottom:clamp(24px,3vw,36px)}
+.article-share-strip{background:var(--white);border:1px solid rgba(148,163,184,.5);border-top:2px solid var(--ink);border-radius:4px;padding:clamp(20px,2.5vw,28px) clamp(20px,3vw,32px);display:flex;align-items:center;justify-content:space-between;gap:20px 28px;flex-wrap:wrap}
+.article-share-left{display:flex;flex-direction:column;gap:12px;min-width:0}
+.article-share-eyebrow{font:650 11px/1.2 Int,system-ui,sans-serif;letter-spacing:.17em;text-transform:uppercase;color:var(--ag);display:inline-flex;align-items:center}
+.article-share-actions{display:flex;flex-wrap:wrap;gap:10px}
+.article-share-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 16px;border:1px solid var(--si);border-radius:3px;background:var(--paper);color:var(--ink);font:650 11px/1 Int,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;transition:border-color .18s,background .18s,color .18s}
+.article-share-btn:hover{border-color:var(--ink);background:var(--white);color:var(--bl)}
+.article-share-btn.is-copied{border-color:var(--em);background:rgba(0,184,99,.12);color:var(--ink)}
+.article-share-right{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-left:24px;border-left:1px solid rgba(148,163,184,.45)}
+.article-share-note{font:450 13.5px/1.4 Int,system-ui,sans-serif;color:var(--ag)}
+.article-share-cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:1px solid rgba(0,145,218,.45);border-radius:3px;background:var(--paper);color:var(--ink);font:650 11px/1 Int,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap;transition:border-color .18s,background .18s,color .18s}
+.article-share-cta:hover{border-color:var(--bl);background:var(--white);color:var(--bl)}
+@media (max-width:860px){
+ .article-share-strip{flex-direction:column;align-items:stretch}
+ .article-share-right{padding-left:0;padding-top:16px;border-left:0;border-top:1px solid rgba(148,163,184,.45);justify-content:space-between}
+}
+@media (max-width:520px){
+ .article-share-actions{display:grid;grid-template-columns:1fr}
+ .article-share-cta{width:100%}
 }
