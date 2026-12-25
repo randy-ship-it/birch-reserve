@@ -507,13 +507,6 @@ footer.site .c{font-size:12px;line-height:1.6}
 .adcard-bl .line{font:italic 400 clamp(20px,2vw,26px)/1.35 News,serif}
 
 /* fitness v2 */
-.fitgrid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,1.6vw,22px)}
-.fit{display:grid;grid-template-columns:1fr auto;gap:18px;align-items:start;background:var(--white);border:1px solid rgba(148,163,184,.35);border-radius:4px;box-shadow:0 12px 32px rgba(15,23,42,.06);padding:22px 24px 22px;position:relative;overflow:hidden}
-.fit:before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--em)}
-.fit.rec:before{background:var(--bl)}
-.fit h3{font-family:BodT,serif;font-weight:600;font-size:clamp(24px,2.2vw,30px);line-height:1.1;margin-top:12px}
-.fit .s{color:var(--ag);margin-top:6px}
-.fit .ix{font-family:BodM,serif;color:var(--si);font-size:22px}
 .adband-em{display:grid;grid-template-columns:auto 1fr auto;gap:clamp(18px,3vw,44px);align-items:center;background:var(--em);color:var(--ink);border-radius:4px;padding:clamp(22px,2.6vw,34px) clamp(22px,3vw,40px)}
 .adband-em .adlabel{color:var(--ink)}
 .adband-em .cj{font-family:BodM,serif;font-size:clamp(30px,3vw,42px);line-height:1}
@@ -592,7 +585,7 @@ footer.site .c{font-size:12px;line-height:1.6}
 }
 @media (max-width:900px){
  .adh,.adcard-bl,.adband-em{grid-template-columns:1fr}
- .pollcards,.fitgrid,.escgrid,.spot,.surveycard{grid-template-columns:1fr}
+ .pollcards,.escgrid,.spot,.surveycard{grid-template-columns:1fr}
  .key .wrap.keycard{grid-template-columns:1fr;max-width:none;margin-left:var(--gut);margin-right:var(--gut)}
  .crumb .sub{display:none}
 }
@@ -633,9 +626,6 @@ footer.site .c{font-size:12px;line-height:1.6}
  .g3,.brief3{grid-template-columns:minmax(0,1fr)}
  .pintro h1{font-size:clamp(42px,12.6vw,64px);overflow-wrap:anywhere}
 }
-
-/* fitness: keep Move in the left column, Recover in the right */
-@media (min-width:901px){.fitgrid{grid-auto-flow:column;grid-template-rows:repeat(3,auto)}}
 
 /* mobile cover */
 @media (max-width:600px){.cover-photo{aspect-ratio:1/1}}

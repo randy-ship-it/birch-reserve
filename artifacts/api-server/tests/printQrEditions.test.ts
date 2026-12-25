@@ -801,6 +801,14 @@ test("mounted Rosedale 01 bundle: 48 active files, gated 404/noindex, 200 with p
       assert.ok(tableHtml.includes('data-bt-vote="A"'), "Blind Table vote buttons must be interactive");
       assert.ok(tableHtml.includes('data-share-btn="true"'), "Table page must include native share controls");
 
+      const rMove = await fetch(`${baseUrl}/editions/rosedale/01/move-and-recover.html`, { headers: hdrs });
+      const moveHtml = await rMove.text();
+      assert.doesNotMatch(moveHtml, /Where to <i>move &amp; recover<\/i>|Three studios to move, three clinics to recover\.|class="fitgrid"|Nuala Pilates|Rosedale Wellness Centre/i, "move-and-recover.html must omit the removed 6-box wireframe section");
+      assert.ok(moveHtml.includes('id="trusted-nearby"'), "move-and-recover.html must keep Trusted Nearby section");
+      assert.ok(moveHtml.includes('href="https://stretchwell.ca"'), "move-and-recover.html must keep StretchWell Rosedale link");
+      assert.ok(moveHtml.includes('href="https://www.imprintpilates.com"'), "move-and-recover.html must keep Imprint Pilates link");
+      assert.ok(moveHtml.includes('id="one-walk"'), "move-and-recover.html must keep One Walk Up Yonge section");
+
       const rCoverCheck = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
       const coverCheckHtml = await rCoverCheck.text();
       const coverBodyOnly = coverCheckHtml.replace(/<head[\s\S]*?<\/head>/i, "");
@@ -852,6 +860,7 @@ test("mounted Rosedale 01 bundle: 48 active files, gated 404/noindex, 200 with p
       assert.match(cssText, /BodH-500\.ttf/);
       assert.match(cssText, /\.finq\{/);
       assert.doesNotMatch(cssText, /\.pn-btn|\.pn\b|page notes/i, "styles.css must not contain Page Notes styles");
+      assert.doesNotMatch(cssText, /\.fitgrid\b|\.fit\b/i, "styles.css must not contain removed .fitgrid/.fit wireframe styles");
       assert.doesNotMatch(cssText, /house[\s_-]*ad|house partner|not for distribution/i, "styles.css must not contain house ad or not-for-distribution text");
 
       const rJs = await fetch(`${baseUrl}/editions/rosedale/01/site.js`, { headers: hdrs });
