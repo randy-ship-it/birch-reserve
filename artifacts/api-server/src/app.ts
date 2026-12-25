@@ -82,7 +82,9 @@ app.use(
   pinoHttp({
     logger,
     autoLogging: {
-      ignore: (req) => typeof req.url === "string" && req.url.includes("/survey/api/"),
+      ignore: (req) =>
+        typeof req.url === "string" &&
+        (req.url.includes("/survey/api/") || /\/editions\/[^/]+\/[^/]+\/event\/?(?:\?|$)/.test(req.url)),
     },
     serializers: {
       req(req) {

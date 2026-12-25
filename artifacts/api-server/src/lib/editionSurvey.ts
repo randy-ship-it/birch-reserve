@@ -102,6 +102,31 @@ export const ROSEDALE_01_V2_WRITE_IN_LIMITS: Record<string, number> = {
   q22: 280,
 };
 
+export const SURVEY_V2_QUESTION_CHAPTERS: Readonly<Record<string, number>> = Object.freeze({
+  q1: 1,
+  q2: 1,
+  q3: 1,
+  q4: 2,
+  q5: 2,
+  q6: 2,
+  q7: 3,
+  q8: 3,
+  q9: 3,
+  q10: 3,
+  q11: 4,
+  q12: 4,
+  q13: 4,
+  q14: 4,
+  q15: 5,
+  q16: 5,
+  q17: 6,
+  q18: 6,
+  q19: 6,
+  q20: 6,
+  q21: 6,
+  q22: 7,
+});
+
 type SurveyRegistryEntry = {
   currentVersion: number;
   versions: Record<number, SurveyVersionSpec>;
@@ -494,10 +519,32 @@ export type SurveyQuestionResult = {
   };
 };
 
+export type WontSayQuestionStat = {
+  questionId: string;
+  chapter: number;
+  skipCount: number;
+  skipRate: number;
+};
+
+export type SurveyWontSayPayload =
+  | {
+      minResponses: number;
+      sampleCount: number;
+      withheld: true;
+      questions: [];
+    }
+  | {
+      minResponses: number;
+      sampleCount: number;
+      withheld: false;
+      questions: WontSayQuestionStat[];
+    };
+
 export type SurveyResultsPayload = {
   surveyId: string;
   version: number;
   questions: Record<string, SurveyQuestionResult>;
+  wontSay: SurveyWontSayPayload;
 };
 
 type CounterBucket = {
@@ -533,7 +580,13 @@ export function canPublishSplitPair(allN: number, sideAN: number, sideBN: number
 
 export function aggregateSurveyRows(
   spec: SurveyVersionSpec,
-  rows: ReadonlyArray<{ postal_prefix?: unknown; profile?: unknown; answers?: unknown }>,
+  rows: ReadonlyArray<{
+    postal_prefix?: unknown;
+    profile?: unknown;
+    answers?: unknown;
+    has_q22?: unknown;
+    write_ins?: unknown;
+  }>,
 ): SurveyResultsPayload {
   const buckets: Record<
     string,
@@ -560,7 +613,25 @@ export function aggregateSurveyRows(
     };
   }
 
+  let q22Answered = 0;
+
   for (const row of rows) {
+    if (row.has_q22 === true) {
+      q22Answered += 1;
+    } else if (row.write_ins !== undefined && row.write_ins !== null) {
+      let parsedWriteIns: unknown = row.write_ins;
+      if (typeof parsedWriteIns === "string") {
+        try {
+          parsedWriteIns = JSON.parse(parsedWriteIns);
+        } catch {
+          parsedWriteIns = null;
+        }
+      }
+      if (isPlainObject(parsedWriteIns) && typeof parsedWriteIns.q22 === "string" && parsedWriteIns.q22.trim().length > 0) {
+        q22Answered += 1;
+      }
+    }
+
     const prefix = typeof row.postal_prefix === "string" ? row.postal_prefix : "";
     const profile = typeof row.profile === "string" ? row.profile : "";
     let parsedAnswers: unknown = row.answers;
@@ -641,10 +712,42 @@ export function aggregateSurveyRows(
     };
   }
 
+  const sampleCount = rows.length;
+  let wontSay: SurveyWontSayPayload;
+  if (sampleCount < SURVEY_MIN_QUESTION_RESPONSES) {
+    wontSay = {
+      minResponses: SURVEY_MIN_QUESTION_RESPONSES,
+      sampleCount,
+      withheld: true,
+      questions: [],
+    };
+  } else {
+    const skipList: WontSayQuestionStat[] = [];
+    for (const [qId, chapter] of Object.entries(SURVEY_V2_QUESTION_CHAPTERS)) {
+      const answered = qId === "q22" ? q22Answered : (buckets[qId]?.all.n ?? 0);
+      const skipCount = Math.max(0, sampleCount - answered);
+      const skipRate = Math.round((skipCount / sampleCount) * 100);
+      skipList.push({ questionId: qId, chapter, skipCount, skipRate });
+    }
+    skipList.sort((a, b) =>
+      b.skipRate - a.skipRate ||
+      b.skipCount - a.skipCount ||
+      b.chapter - a.chapter ||
+      a.questionId.localeCompare(b.questionId),
+    );
+    wontSay = {
+      minResponses: SURVEY_MIN_QUESTION_RESPONSES,
+      sampleCount,
+      withheld: false,
+      questions: skipList,
+    };
+  }
+
   return {
     surveyId: spec.surveyId,
     version: spec.version,
     questions,
+    wontSay,
   };
 }
 
@@ -654,7 +757,8 @@ export async function getSurveyResults(surveyId: string): Promise<SurveyResultsP
   const p = await rawAdPool();
   const s = adSchema();
   const { rows } = await p.query(
-    `SELECT postal_prefix, profile, answers
+    `SELECT postal_prefix, profile, answers,
+            (NULLIF(BTRIM(COALESCE(write_ins->>'q22', '')), '') IS NOT NULL) AS has_q22
      FROM ${s}.edition_survey_responses
      WHERE survey_id = $1 AND version = $2 AND is_test = false`,
     [surveyId, spec.version],
