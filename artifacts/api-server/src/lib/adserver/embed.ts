@@ -86,7 +86,26 @@ export const EMBED_JS = `/*! Birch Reserve ad embed v2 · https://birchreserve.n
     m.err.addEventListener("error", fail);
     el.appendChild(box);
   }
-  function house_(el){ el.setAttribute("data-br-state", "house"); el.style.aspectRatio = ""; }
+  function pubPing(slot, kind, brand, nonce, isTest){
+    var u = API + "/v1/ads/pub/event?slot=" + encodeURIComponent(slot) + "&k=" + kind + "&n=" + encodeURIComponent(nonce) +
+      (brand ? "&b=" + encodeURIComponent(brand) : "") + (isTest ? "&test=1" : "") + (dnt ? "&dnt=1" : "&v=" + vid());
+    ping(u);
+  }
+  function bindEditorialPub(el){
+    if (el.__brPubBound || !el.hasAttribute("data-br-pub-track")) return;
+    el.__brPubBound = 1;
+    var slot = el.getAttribute("data-br-slot") || "";
+    if (!slot) return;
+    var brand = el.getAttribute("data-br-pub-track") || "";
+    var isTest = TEST || el.getAttribute("data-br-test") === "1";
+    viewable(el, ${VIEWABILITY.ms}, function(){ pubPing(slot, "view", brand, rid(), isTest); });
+    el.addEventListener("click", function(ev){
+      var a = ev.target && ev.target.closest ? ev.target.closest("a[data-br-pub-click]") : null;
+      if (!a) return;
+      pubPing(slot, "click", a.getAttribute("data-br-pub-click") || brand, rid(), isTest);
+    });
+  }
+  function house_(el){ el.setAttribute("data-br-state", "house"); el.style.aspectRatio = ""; bindEditorialPub(el); }
   function fill(el){
     if (el.getAttribute("data-br-state")) return;
     el.setAttribute("data-br-state", "loading");

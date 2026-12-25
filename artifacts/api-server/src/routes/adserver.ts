@@ -37,7 +37,7 @@ import { referralAdminHtml } from "../lib/adserver/referralAdmin";
 import { partnersAdminHtml } from "../lib/adserver/partnersAdmin";
 import { activationAdminHtml } from "../lib/adserver/activationAdmin";
 import { getLeadStore } from "../lib/leads";
-import { draftCampaignFromCheckoutSafe, recordClick, recordConversion, recordQrScan, recordView, serve } from "../lib/adserver/service";
+import { draftCampaignFromCheckoutSafe, recordClick, recordConversion, recordPublicationEvent, recordQrScan, recordView, serve } from "../lib/adserver/service";
 import { qrLinkPng, qrLinkSvg, qrRedirectUrl } from "../lib/adserver/qr";
 import { EMBED_JS, PIXEL_JS } from "../lib/adserver/embed";
 import { dashboardPage, loginPage } from "../lib/adserver/accountPage";
@@ -207,6 +207,32 @@ const qrRedirectHandler = (req: Request, res: Response) =>
   });
 router.get("/v1/ads/qr/:code", qrRedirectHandler);
 router.get("/q/:code", qrRedirectHandler);
+
+/* Digital publication ad-counter beacons (viewable impressions + outbound clicks on opt-in pub-* slots; distinct from print QR scans). */
+const pubEventHandler = (req: Request, res: Response) =>
+  safe(res, async () => {
+    cors(res);
+    noStore(res);
+    if (!pxLimiter.hit(req.ip ?? "?").limited) {
+      const k = str(req.query.k, 16);
+      if (k === "view" || k === "click") {
+        await recordPublicationEvent({
+          slot: str(req.query.slot, 80),
+          kind: k,
+          nonce: str(req.query.n, 48),
+          brand: str(req.query.b, 80) || null,
+          vid: str(req.query.v, 64) || null,
+          dnt: req.query.dnt === "1" || dntHeader(req),
+          test: req.query.test === "1",
+          ua: ua(req),
+        });
+      }
+    }
+    if (req.method === "POST") res.status(204).end();
+    else res.type("image/gif").send(GIF);
+  });
+router.get("/v1/ads/pub/event", pubEventHandler);
+router.post("/v1/ads/pub/event", pubEventHandler);
 
 const pxHandler = (req: Request, res: Response) =>
   safe(res, async () => {
