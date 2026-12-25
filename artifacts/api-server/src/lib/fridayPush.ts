@@ -128,6 +128,12 @@ export function buildFridayMeta(lead: Lead): Record<string, string | number | bo
   put("qr", lead.meta.qr);
   put("pub_slug", lead.meta.pub_slug);
   put("preferred_format", lead.meta.preferred_format);
+  put("track", lead.meta.track);
+  put("placement_interest", lead.meta.placement_interest);
+  put("preferred_issue", lead.meta.preferred_issue);
+  put("specialty", lead.meta.specialty);
+  put("expertise_pitch", lead.meta.expertise_pitch);
+  if (typeof lead.meta.monthly_inquiry_cap === "number") meta["monthly_inquiry_cap"] = lead.meta.monthly_inquiry_cap;
   if (lead.source === "inventory_signup") {
     put("need", lead.need?.split("\n")[0] ?? null, 500);
   } else {

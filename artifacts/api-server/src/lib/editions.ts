@@ -283,6 +283,189 @@ ${opts.scripts ?? ""}
 </html>`;
 }
 
+export const LOCAL_PAPER_TRACKS = ["anchor_sponsor", "specialist_contributor"] as const;
+export type LocalPaperTrack = (typeof LOCAL_PAPER_TRACKS)[number];
+
+export const LOCAL_PAPER_PLACEMENTS = ["half_page", "full_page", "advertorial"] as const;
+export type LocalPaperPlacement = (typeof LOCAL_PAPER_PLACEMENTS)[number];
+
+export const LOCAL_PAPER_INQUIRY_CAPS = [5, 10, 20] as const;
+export type LocalPaperInquiryCap = (typeof LOCAL_PAPER_INQUIRY_CAPS)[number];
+
+export const LOCAL_PAPER_PREFERRED_ISSUES = [
+  "Issue 01 (February 2027)",
+  "Issue 02 (March 2027)",
+  "Issue 03 (April 2027)",
+  "Multi-issue reserve (3+ issues)",
+] as const;
+
+export type ParsedLocalPaperRequest = {
+  track: LocalPaperTrack;
+  company: string;
+  name: string;
+  email: string;
+  phone: string;
+  website: string;
+  category: string;
+  preferredFormat: "print" | "digital" | "both";
+  placementInterest: LocalPaperPlacement | "";
+  preferredIssue: string;
+  specialty: string;
+  expertisePitch: string;
+  monthlyInquiryCap: LocalPaperInquiryCap | null;
+  message: string;
+  qrCode: string;
+  brClick: string;
+  pubSlug: string;
+  pubIssue: string;
+  consent: true;
+};
+
+const LP_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const LP_FORMATS = new Set(["print", "digital", "both"]);
+const LP_PLACEMENTS = new Set<string>(LOCAL_PAPER_PLACEMENTS);
+const LP_CAPS = new Set<number>(LOCAL_PAPER_INQUIRY_CAPS);
+const lpStr = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v).slice(0, max) : "");
+
+export function parseLocalPaperRequest(
+  body: Record<string, unknown>,
+  fields: Record<string, unknown> = {},
+  defaults: { qrCode?: string; brClick?: string; pubSlug?: string; pubIssue?: string } = {},
+): { ok: true; data: ParsedLocalPaperRequest } | { ok: false; error: string } {
+  const rawTrack = lpStr(fields["track"] ?? body["track"], 40).toLowerCase();
+  if (rawTrack && rawTrack !== "anchor_sponsor" && rawTrack !== "specialist_contributor") {
+    return { ok: false, error: "Select a valid inquiry track." };
+  }
+  const track: LocalPaperTrack = rawTrack === "specialist_contributor" ? "specialist_contributor" : "anchor_sponsor";
+
+  const rawCompany = lpStr(body["company"], 160);
+  const name = lpStr(body["name"], 120);
+  const email = lpStr(body["email"], 320).toLowerCase();
+  const phone = lpStr(body["phone"] ?? fields["phone"], 40);
+  const website = lpStr(body["website"] ?? fields["website"], 400);
+  const rawConsent = fields["consent"] ?? body["consent"];
+  const consent = rawConsent === true || rawConsent === "true" || rawConsent === "on" || rawConsent === "1";
+  const qrCode =
+    lpStr(fields["qr_code"] ?? fields["qr"] ?? body["qr_code"] ?? body["qr"], 80)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "") ||
+    (defaults.qrCode ?? "");
+  const brClick =
+    lpStr(fields["br_click"] ?? body["br_click"], 60).replace(/[^A-Za-z0-9_-]/g, "") ||
+    (defaults.brClick ?? "");
+  const pubSlug =
+    lpStr(fields["pub_slug"] ?? body["pub_slug"], 60)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "") ||
+    (defaults.pubSlug ?? "");
+  const pubIssue =
+    lpStr(fields["pub_issue"] ?? body["pub_issue"], 30)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, "") ||
+    (defaults.pubIssue ?? "");
+  const rawMessage = lpStr(body["message"], 1000);
+
+  if (!LP_EMAIL_RE.test(email)) {
+    return { ok: false, error: "Add a valid email address." };
+  }
+  if (!consent) {
+    return { ok: false, error: "Please confirm permission for Birch Reserve to contact you about placement." };
+  }
+
+  if (track === "specialist_contributor") {
+    const specialty = lpStr(fields["specialty"] ?? body["specialty"], 120);
+    const expertisePitch = lpStr(fields["expertise_pitch"] ?? body["expertise_pitch"], 240);
+    const rawCap = fields["monthly_inquiry_cap"] ?? body["monthly_inquiry_cap"];
+    const capNum = typeof rawCap === "number" ? rawCap : Number.parseInt(String(rawCap ?? ""), 10);
+    const rawFmt = lpStr(fields["preferred_format"] ?? body["preferred_format"], 40).toLowerCase();
+    const preferredFormat = (LP_FORMATS.has(rawFmt) ? rawFmt : "both") as "print" | "digital" | "both";
+    const category = lpStr(fields["category"] ?? body["category"], 120) || specialty;
+    const company = rawCompany || name;
+
+    if (!name || !specialty || !expertisePitch) {
+      return { ok: false, error: "Provide your name, specialty, 1-line expertise pitch, and email." };
+    }
+    if (!Number.isInteger(capNum) || !LP_CAPS.has(capNum)) {
+      return { ok: false, error: "Select a monthly inquiry cap of 5, 10, or 20 validated inquiries." };
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(`${company}${name}${specialty}${expertisePitch}${rawMessage}`)) {
+      return { ok: false, error: "Check your details and try again." };
+    }
+    return {
+      ok: true,
+      data: {
+        track: "specialist_contributor",
+        company,
+        name,
+        email,
+        phone,
+        website,
+        category,
+        preferredFormat,
+        placementInterest: "",
+        preferredIssue: "",
+        specialty,
+        expertisePitch,
+        monthlyInquiryCap: capNum as LocalPaperInquiryCap,
+        message: rawMessage || expertisePitch,
+        qrCode,
+        brClick,
+        pubSlug,
+        pubIssue,
+        consent: true,
+      },
+    };
+  }
+
+  // Track A: anchor_sponsor (preserves backward compatibility for legacy callers omitting track/placement_interest)
+  const category = lpStr(fields["category"] ?? body["category"], 120);
+  const rawPlacement = lpStr(fields["placement_interest"] ?? body["placement_interest"], 60).toLowerCase();
+  if (rawPlacement && !LP_PLACEMENTS.has(rawPlacement)) {
+    return { ok: false, error: "Select Half Page, Full Page, or Advertorial / One-Page Write-Up." };
+  }
+  const placementInterest = (rawPlacement || "") as LocalPaperPlacement | "";
+  const rawFmt = lpStr(fields["preferred_format"] ?? body["preferred_format"], 40).toLowerCase();
+  const preferredFormatRaw = rawFmt || (placementInterest ? "both" : "");
+  const preferredIssue = lpStr(fields["preferred_issue"] ?? body["preferred_issue"], 80);
+
+  if (!rawCompany || !name || !category || !LP_FORMATS.has(preferredFormatRaw)) {
+    return {
+      ok: false,
+      error: "Provide your business name, contact name, email, category, and placement preference.",
+    };
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(`${rawCompany}${name}${category}${preferredIssue}${rawMessage}`)) {
+    return { ok: false, error: "Check your details and try again." };
+  }
+
+  return {
+    ok: true,
+    data: {
+      track: "anchor_sponsor",
+      company: rawCompany,
+      name,
+      email,
+      phone,
+      website,
+      category,
+      preferredFormat: preferredFormatRaw as "print" | "digital" | "both",
+      placementInterest,
+      preferredIssue,
+      specialty: "",
+      expertisePitch: "",
+      monthlyInquiryCap: null,
+      message: rawMessage,
+      qrCode,
+      brClick,
+      pubSlug,
+      pubIssue,
+      consent: true,
+    },
+  };
+}
+
 export type RequestPageInput = {
   pubSlug: string;
   defaultIssue: string;
@@ -291,74 +474,170 @@ export type RequestPageInput = {
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
+  initialTrack?: LocalPaperTrack;
+  initialPlacement?: LocalPaperPlacement | "";
   error?: string;
   values?: {
+    track?: LocalPaperTrack;
+    placement_interest?: string;
+    preferred_issue?: string;
     company?: string;
     name?: string;
     email?: string;
+    phone?: string;
+    website?: string;
     category?: string;
     preferred_format?: string;
+    specialty?: string;
+    expertise_pitch?: string;
+    monthly_inquiry_cap?: string | number;
     message?: string;
     consent?: boolean;
   };
 };
 
 const CATEGORIES = [
+  "Physio & recovery",
+  "Dental, optometry & skin",
   "Dining & hospitality",
+  "Fitness & studios",
   "Health & wellness",
   "Home & design",
+  "Veterinary & pet",
   "Local retail",
   "Professional services",
   "Arts & community",
   "Other",
 ] as const;
 
-/** GET /editions/:pubSlug/request — isolated request-only sponsor & partner intake page. */
+const REQUEST_PAGE_CSS = `:root{
+  --rq-paper:#FAF9F6;
+  --rq-surface:#FFFFFF;
+  --rq-ink:#0F172A;
+  --rq-em:#00B863;
+  --rq-bl:#0091DA;
+  --rq-si:#94A3B8;
+  --rq-ag:#64748B;
+  --rq-line:#E2E8F0;
+  --rq-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --rq-serif:Fraunces,Georgia,serif;
+  --rq-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--rq-paper);color:var(--rq-ink);font-family:var(--rq-sans);font-size:15px;line-height:1.58;-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:var(--rq-ink);text-underline-offset:3px}
+.rq-head{position:sticky;top:0;z-index:20;background:rgba(250,249,246,.96);backdrop-filter:blur(8px);border-bottom:1px solid rgba(148,163,184,.4)}
+.rq-head-in{max-width:1000px;margin:0 auto;padding:10px 20px;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap}
+.rq-brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.rq-dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--rq-em);flex:0 0 auto}
+.rq-dot-bl{background:var(--rq-bl)}
+.rq-wordmark{font-family:var(--rq-serif);font-size:20px;line-height:1.1;color:var(--rq-ink);font-weight:500}
+.rq-wordmark i{font-style:italic}
+.rq-area{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag)}
+.rq-nav{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
+.rq-nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;color:var(--rq-ag);text-decoration:none}
+.rq-nav a:hover{background:#F1F5F9;color:var(--rq-ink)}
+.rq-nav a[aria-current=page]{color:var(--rq-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--rq-em)}
+.rq-wrap{max-width:1000px;margin:0 auto;padding:38px 20px 68px}
+.rq-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag);margin-bottom:12px}
+.rq-h1{font-family:var(--rq-serif);font-size:clamp(32px,4.8vw,48px);line-height:1.08;font-weight:500;margin:0 0 12px;letter-spacing:-.02em;color:var(--rq-ink)}
+.rq-h2{font-family:var(--rq-serif);font-size:clamp(22px,3vw,30px);line-height:1.18;font-weight:500;margin:0 0 8px;color:var(--rq-ink);letter-spacing:-.015em}
+.rq-h3{font-size:16px;font-weight:600;margin:0 0 6px;color:var(--rq-ink)}
+.rq-lede{font-size:17px;color:var(--rq-ink);max-width:640px;margin:0 0 8px}
+.rq-sub{font-size:15px;color:var(--rq-ag);max-width:660px;margin:0 0 22px}
+.rq-note{font-size:13px;color:var(--rq-ag);margin:10px 0 0;line-height:1.5}
+.rq-sec{margin-top:42px}
+.rq-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+.rq-door{text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:12px;width:100%;padding:22px;border-radius:14px;border:1.5px solid rgba(148,163,184,.5);background:#FFFFFF;color:var(--rq-ink);cursor:pointer;font-family:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
+.rq-door:hover{border-color:var(--rq-ink)}
+.rq-door[aria-selected="true"][data-door="anchor_sponsor"]{border-color:var(--rq-em);box-shadow:0 0 0 3px rgba(0,184,99,.14)}
+.rq-door[aria-selected="true"][data-door="specialist_contributor"]{border-color:var(--rq-bl);box-shadow:0 0 0 3px rgba(0,145,218,.14)}
+.rq-door-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rq-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border:1px solid rgba(148,163,184,.5);background:var(--rq-paper);color:var(--rq-ink)}
+.rq-pill-em{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
+.rq-pill-bl{background:#F0F9FF;border-color:#BAE6FD;color:#075985}
+.rq-door-title{font-family:var(--rq-serif);font-size:23px;line-height:1.15;font-weight:500;margin:8px 0 6px;color:var(--rq-ink)}
+.rq-door-copy{font-size:13.5px;color:var(--rq-ag);margin:0;line-height:1.55}
+.rq-door-foot{padding-top:10px;border-top:1px solid var(--rq-line);font-size:12px;font-weight:600;color:var(--rq-ink);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rq-panel{margin-top:20px;background:#FFFFFF;border:1px solid rgba(148,163,184,.45);border-radius:14px;padding:28px}
+.rq-panel[hidden]{display:none}
+.rq-form{display:grid;gap:16px;max-width:740px}
+.rq-row{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.rq-field{display:grid;gap:6px}
+.rq-field label{font-size:13px;font-weight:600;color:var(--rq-ink)}
+.rq-field input[type=text],.rq-field input[type=email],.rq-field input[type=tel],.rq-field input[type=url],.rq-field select,.rq-field textarea{width:100%;min-height:42px;padding:9px 12px;border:1px solid rgba(148,163,184,.65);border-radius:8px;background:#FFFFFF;color:var(--rq-ink);font-family:inherit;font-size:14px}
+.rq-field textarea{min-height:94px;resize:vertical}
+.rq-field input:focus,.rq-field select:focus,.rq-field textarea:focus{outline:2px solid var(--rq-bl);outline-offset:1px;border-color:var(--rq-bl)}
+.rq-option-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rq-opt{display:flex;align-items:flex-start;gap:9px;padding:12px 13px;border:1.5px solid rgba(148,163,184,.5);border-radius:10px;background:var(--rq-paper);cursor:pointer;font-size:13.5px;line-height:1.4}
+.rq-opt:hover{border-color:var(--rq-ink);background:#FFFFFF}
+.rq-opt:has(input:checked){border-color:var(--rq-em);background:#FFFFFF;box-shadow:0 0 0 2px rgba(0,184,99,.12)}
+.rq-opt-bl:has(input:checked){border-color:var(--rq-bl);box-shadow:0 0 0 2px rgba(0,145,218,.12)}
+.rq-opt input{margin-top:3px;accent-color:var(--rq-em);flex:0 0 auto}
+.rq-opt-bl input{accent-color:var(--rq-bl)}
+.rq-opt strong{display:block;color:var(--rq-ink);font-size:13.5px}
+.rq-opt span{display:block;color:var(--rq-ag);font-size:12px;margin-top:2px}
+.rq-radios{display:flex;flex-wrap:wrap;gap:10px}
+.rq-radio{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid rgba(148,163,184,.6);border-radius:8px;background:#FFFFFF;font-size:14px;cursor:pointer}
+.rq-radio input{accent-color:var(--rq-em)}
+.rq-standard{background:var(--rq-paper);border:1px solid rgba(148,163,184,.45);border-radius:12px;padding:18px 20px;margin-bottom:20px}
+.rq-standard-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:12px}
+.rq-standard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.rq-standard-item{font-size:13px;color:var(--rq-ag);line-height:1.48}
+.rq-standard-item strong{color:var(--rq-ink)}
+.rq-standard-window{margin-top:12px;padding-top:10px;border-top:1px solid var(--rq-line);font-size:12.5px;color:var(--rq-ag);line-height:1.5}
+.rq-check{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--rq-ag);cursor:pointer;line-height:1.5}
+.rq-check input{margin-top:3px;width:16px;height:16px;flex:0 0 auto;accent-color:var(--rq-em)}
+.rq-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 24px;border-radius:999px;background:var(--rq-em);color:#FFFFFF;font-size:14.5px;font-weight:600;text-decoration:none;border:1.5px solid var(--rq-em);cursor:pointer;font-family:inherit;transition:background .15s}
+.rq-cta:hover{background:#009952;border-color:#009952}
+.rq-cta-bl{background:var(--rq-bl);border-color:var(--rq-bl)}
+.rq-cta-bl:hover{background:#0279B8;border-color:#0279B8}
+.rq-cta:disabled{opacity:.65;cursor:not-allowed}
+.rq-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.rq-status{padding:12px 14px;border-radius:10px;font-size:14px;margin:0 0 14px}
+.rq-status-err{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}
+.rq-grid{display:grid;gap:14px}
+.rq-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rq-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rq-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-radius:12px;padding:20px}
+.rq-step-num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:999px;background:var(--rq-paper);border:1px solid var(--rq-si);font-size:12px;font-weight:600;color:var(--rq-ink);margin-bottom:10px}
+.rq-foot{border-top:1px solid rgba(148,163,184,.4);margin-top:56px;padding:24px 20px 44px;color:var(--rq-ag);font-size:13px}
+.rq-foot-in{max-width:1000px;margin:0 auto;display:grid;gap:8px}
+@media(max-width:800px){.rq-doors,.rq-option-grid,.rq-standard-grid,.rq-grid-3,.rq-grid-4{grid-template-columns:1fr}}
+@media(max-width:640px){.rq-head{position:static}.rq-wrap{padding:24px 16px 56px}.rq-panel{padding:20px 16px}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}}`;
+
+/** GET /editions/:pubSlug/request : isolated two-door request funnel (Track A + Track B). */
 export function renderEditionRequestPage(input: RequestPageInput): string {
   const pubSlug = input.pubSlug;
   const issue = input.defaultIssue;
   const region = workingRegionLabel(pubSlug);
+  const area = workingAreaTag(pubSlug);
   const v = input.values ?? {};
+  const activeTrack: LocalPaperTrack =
+    v.track === "specialist_contributor" || input.initialTrack === "specialist_contributor"
+      ? "specialist_contributor"
+      : "anchor_sponsor";
   const fmt = v.preferred_format && ["print", "digital", "both"].includes(v.preferred_format) ? v.preferred_format : "both";
+  const rawPlacement = (v.placement_interest ?? input.initialPlacement ?? "full_page").toLowerCase();
+  const placement: LocalPaperPlacement =
+    rawPlacement === "half_page" || rawPlacement === "advertorial" ? rawPlacement : "full_page";
+  const preferredIssue = v.preferred_issue || LOCAL_PAPER_PREFERRED_ISSUES[0];
+  const rawCap = Number.parseInt(String(v.monthly_inquiry_cap ?? "10"), 10);
+  const inquiryCap: LocalPaperInquiryCap = rawCap === 5 || rawCap === 20 ? rawCap : 10;
+
+  const readerHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}`;
+  const requestHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const mediaKitHref = pubSlug === "rosedale" ? "/thebirch/media-kit" : null;
   const thanksHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request`;
   const postHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const editionLabel = pubSlug === "rosedale" ? `The Birch, Rosedale · Issue ${issue} · M4W & M4T` : `${region} · Issue ${issue}`;
+  const title = pubSlug === "rosedale" ? "Request a place | The Birch, Rosedale" : `Request a place | ${region} Edition`;
+  const desc = `Two-door partner and contributor inquiries for ${pubSlug === "rosedale" ? "The Birch, Rosedale" : `the ${region} edition`}. Reserve print and digital issue space or apply as a Local Specialist Contributor.`;
+  const canonical = `https://birchreserve.net/editions/${encodeURIComponent(pubSlug)}/request`;
+  const ogImg = pubSlug === "rosedale" ? "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png" : undefined;
 
-  const editionLabel = pubSlug === "rosedale" ? `The Birch, Rosedale · Issue ${issue}` : `${region} · Issue ${issue}`;
-  const body = `
-<section aria-labelledby="ed-hero-title">
-  <span class="ed-eyebrow">${esc(editionLabel)}</span>
-  <h1 class="ed-h1" id="ed-hero-title">Friends of the Chapter</h1>
-  <p class="ed-lede">A small number of local names appear in each issue. Committed inventory, by request.</p>
-  <p class="ed-sub">Print page, digital edition, and a tracked QR code, so you can see what your page did.</p>
-  <a class="ed-cta" href="#request-form">Request a place</a>
-  <p class="ed-note">Requests only; our team replies by email.</p>
-</section>
-
-<section class="ed-sec" aria-labelledby="ed-includes-title">
-  <h2 class="ed-h2" id="ed-includes-title">What a place includes</h2>
-  <div class="ed-grid ed-grid-3">
-    <div class="ed-card">
-      <h3 class="ed-h3">Print page</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">A dedicated page or module printed in the neighbourhood issue, clearly labelled as paid display.</p>
-    </div>
-    <div class="ed-card">
-      <h3 class="ed-h3">Digital edition placement</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Matching placement inside the companion digital edition for readers who scan into the issue.</p>
-    </div>
-    <div class="ed-card">
-      <h3 class="ed-h3">Tracked QR with a scan report</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">A permanent print QR code tied to your placement, with aggregate scan and response reporting.</p>
-    </div>
-  </div>
-</section>
-
-<section class="ed-sec" id="request-form" aria-labelledby="ed-form-title">
-  <div class="ed-card">
-    <h2 class="ed-h2" id="ed-form-title">Request a place</h2>
-    <p class="ed-sub" style="margin-bottom:18px">Tell us about your business. We'll reply by email with formats and next steps.</p>
-    <div id="ed-form-status">${input.error ? `<p class="ed-status ed-status-err" role="alert">${esc(input.error)}</p>` : ""}</div>
-    <form class="ed-form" id="local-paper-request-form" method="post" action="${postHref}" data-thanks="${esc(thanksHref)}">
-      <div class="ed-hp" aria-hidden="true">
+  const sharedHidden = `
+      <div class="rq-hp" aria-hidden="true">
         <label>Leave blank<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label>
       </div>
       <input type="hidden" name="pub_slug" value="${esc(pubSlug)}">
@@ -367,150 +646,471 @@ export function renderEditionRequestPage(input: RequestPageInput): string {
       <input type="hidden" name="br_click" value="${esc(input.brClick ?? "")}">
       <input type="hidden" name="utm_source" value="${esc(input.utmSource ?? "")}">
       <input type="hidden" name="utm_medium" value="${esc(input.utmMedium ?? "")}">
-      <input type="hidden" name="utm_campaign" value="${esc(input.utmCampaign ?? "")}">
+      <input type="hidden" name="utm_campaign" value="${esc(input.utmCampaign ?? "")}">`;
 
-      <div class="ed-row">
-        <div class="ed-field">
-          <label for="lp-company">Business name</label>
-          <input id="lp-company" type="text" name="company" required maxlength="160" autocomplete="organization" value="${esc(v.company ?? "")}">
-        </div>
-        <div class="ed-field">
-          <label for="lp-name">Contact name</label>
-          <input id="lp-name" type="text" name="name" required maxlength="120" autocomplete="name" value="${esc(v.name ?? "")}">
-        </div>
-      </div>
-
-      <div class="ed-row">
-        <div class="ed-field">
-          <label for="lp-email">Email</label>
-          <input id="lp-email" type="email" name="email" required maxlength="320" autocomplete="email" value="${esc(v.email ?? "")}">
-        </div>
-        <div class="ed-field">
-          <label for="lp-category">Category</label>
-          <select id="lp-category" name="category" required>
-            <option value="">Select a category</option>
-            ${CATEGORIES.map((cat) => `<option value="${esc(cat)}"${v.category === cat ? " selected" : ""}>${esc(cat)}</option>`).join("")}
-          </select>
-        </div>
-      </div>
-
-      <div class="ed-field">
-        <label>Preferred format</label>
-        <div class="ed-radios" role="radiogroup" aria-label="Preferred format">
-          <label class="ed-radio"><input type="radio" name="preferred_format" value="print"${fmt === "print" ? " checked" : ""} required> Print</label>
-          <label class="ed-radio"><input type="radio" name="preferred_format" value="digital"${fmt === "digital" ? " checked" : ""}> Digital</label>
-          <label class="ed-radio"><input type="radio" name="preferred_format" value="both"${fmt === "both" ? " checked" : ""}> Both</label>
-        </div>
-      </div>
-
-      <div class="ed-field">
-        <label for="lp-message">Short note <span style="font-weight:400;color:var(--br-ink-3)">(optional)</span></label>
-        <textarea id="lp-message" name="message" maxlength="1000" placeholder="Timing, neighbourhood focus, or questions">${esc(v.message ?? "")}</textarea>
-      </div>
-
-      <label class="ed-check">
-        <input type="checkbox" name="consent" value="true" required${v.consent ? " checked" : ""}>
-        <span>I'd like to hear back about a place in the edition. Unsubscribe any time.</span>
-      </label>
-
-      <div>
-        <button class="ed-cta" type="submit" id="lp-submit">Request a place</button>
-      </div>
-    </form>
+  return `<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(pubSlug === "rosedale" ? "The Birch, Rosedale" : "Birch Reserve")}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${esc(canonical)}">
+${ogImg ? `<meta property="og:image" content="${esc(ogImg)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ""}
+<meta name="twitter:card" content="${ogImg ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${REQUEST_PAGE_CSS}</style>
+</head>
+<body>
+<header class="rq-head">
+  <div class="rq-head-in">
+    <a class="rq-brand" href="${readerHref}">
+      <span class="rq-dot" aria-hidden="true"></span>
+      <span class="rq-wordmark">The Birch, <i>${esc(region)}</i></span>
+      <span class="rq-area">${esc(area)}</span>
+    </a>
+    <nav class="rq-nav" aria-label="Edition navigation">
+      <a href="${readerHref}">Digital edition</a>
+      ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a>` : ""}
+      <a href="${requestHref}" aria-current="page">Request a place</a>
+    </nav>
   </div>
-</section>
+</header>
 
-<section class="ed-sec" aria-labelledby="ed-how-title">
-  <h2 class="ed-h2" id="ed-how-title">How it works</h2>
-  <div class="ed-grid ed-grid-4">
-    <div class="ed-card">
-      <div class="ed-step-num">1</div>
-      <h3 class="ed-h3">Request</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Share your business, category, and whether you want print, digital, or both.</p>
+<main class="rq-wrap">
+  <section aria-labelledby="ed-hero-title">
+    <span class="rq-eyebrow"><span class="rq-dot" aria-hidden="true"></span>${esc(editionLabel)}</span>
+    <h1 class="rq-h1" id="ed-hero-title">Friends of the Chapter</h1>
+    <p class="rq-lede">A small number of local names appear in each issue. Committed inventory, by request.</p>
+    <p class="rq-sub">Choose your path below: reserve committed print and digital space in an upcoming issue, or apply as a Local Specialist Contributor with zero upfront commitment.</p>
+  </section>
+
+  <section id="request-form" aria-labelledby="ed-doors-title">
+    <h2 class="rq-h2" id="ed-doors-title" style="font-size:18px;font-family:var(--rq-sans);font-weight:600;color:var(--rq-ag);letter-spacing:.04em;text-transform:uppercase">Select an inquiry door</h2>
+    <div class="rq-doors" role="tablist" aria-label="Partner and contributor tracks">
+      <button
+        type="button"
+        class="rq-door"
+        id="door-tab-a"
+        role="tab"
+        data-door="anchor_sponsor"
+        aria-selected="${activeTrack === "anchor_sponsor" ? "true" : "false"}"
+        aria-controls="door-panel-a"
+      >
+        <div>
+          <div class="rq-door-head">
+            <span class="rq-pill rq-pill-em">Door 1 · Track A</span>
+            <span class="rq-note" style="margin:0;font-weight:600">By request only</span>
+          </div>
+          <div class="rq-door-title">Reserve Issue Space</div>
+          <p class="rq-door-copy">Half-Page, Full-Page, or Inquire-Within Advertorial / One-Page Write-Up. Includes print placement, companion digital edition, and a permanent tracked QR code.</p>
+        </div>
+        <div class="rq-door-foot">
+          <span>Committed space · Category separation</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        class="rq-door"
+        id="door-tab-b"
+        role="tab"
+        data-door="specialist_contributor"
+        aria-selected="${activeTrack === "specialist_contributor" ? "true" : "false"}"
+        aria-controls="door-panel-b"
+      >
+        <div>
+          <div class="rq-door-head">
+            <span class="rq-pill rq-pill-bl">Door 2 · Track B</span>
+            <span class="rq-note" style="margin:0;font-weight:600">$0 Upfront</span>
+          </div>
+          <div class="rq-door-title">Local Specialist Contributor</div>
+          <p class="rq-door-copy">For vetted local specialists including private chefs, personal trainers, and wellness practitioners. $0 upfront and $50 CAD per validated inquiry up to a monthly cap you choose.</p>
+        </div>
+        <div class="rq-door-foot">
+          <span>4-point validation · 72-hour review window</span>
+          <span aria-hidden="true">&rarr;</span>
+        </div>
+      </button>
     </div>
-    <div class="ed-card">
-      <div class="ed-step-num">2</div>
-      <h3 class="ed-h3">We reply by email</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Our team replies directly with available inventory, specs, and timing.</p>
+
+    <div id="ed-form-status" style="margin-top:16px">${input.error ? `<p class="rq-status rq-status-err" role="alert">${esc(input.error)}</p>` : ""}</div>
+
+    <div
+      class="rq-panel"
+      id="door-panel-a"
+      role="tabpanel"
+      aria-labelledby="door-tab-a"
+      ${activeTrack === "anchor_sponsor" ? "" : "hidden"}
+    >
+      <span class="rq-pill rq-pill-em">Door 1 · Track A · Reserve Issue Space</span>
+      <h2 class="rq-h2" style="margin-top:10px">Request Issue Space</h2>
+      <p class="rq-sub" style="margin-bottom:20px">Pricing remains request-only while pre-fulfillment. Tell us your preferred placement and issue, and our editorial team will reply by email with availability, creative specs, and timing.</p>
+
+      <form class="rq-form" id="local-paper-request-form" method="post" action="${postHref}" data-thanks="${esc(thanksHref)}" data-track="anchor_sponsor">
+        ${sharedHidden}
+        <input type="hidden" name="track" value="anchor_sponsor">
+
+        <div class="rq-field">
+          <label>Placement interest</label>
+          <div class="rq-option-grid" role="radiogroup" aria-label="Placement interest">
+            <label class="rq-opt">
+              <input type="radio" name="placement_interest" value="half_page"${placement === "half_page" ? " checked" : ""} required>
+              <div>
+                <strong>Half Page</strong>
+                <span>Limited committed spaces in print + digital</span>
+              </div>
+            </label>
+            <label class="rq-opt">
+              <input type="radio" name="placement_interest" value="full_page"${placement === "full_page" ? " checked" : ""}>
+              <div>
+                <strong>Full Page</strong>
+                <span>Dedicated page with category separation</span>
+              </div>
+            </label>
+            <label class="rq-opt">
+              <input type="radio" name="placement_interest" value="advertorial"${placement === "advertorial" ? " checked" : ""}>
+              <div>
+                <strong>Advertorial / One-Page Write-Up</strong>
+                <span>Inquire within · Full editorial feature story</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="rq-row">
+          <div class="rq-field">
+            <label for="lp-company">Business name</label>
+            <input id="lp-company" type="text" name="company" required maxlength="160" autocomplete="organization" value="${esc(v.company ?? "")}">
+          </div>
+          <div class="rq-field">
+            <label for="lp-category">Category</label>
+            <select id="lp-category" name="category" required>
+              <option value="">Select a category</option>
+              ${CATEGORIES.map((cat) => `<option value="${esc(cat)}"${v.category === cat ? " selected" : ""}>${esc(cat)}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+
+        <div class="rq-row">
+          <div class="rq-field">
+            <label for="lp-issue">Preferred issue</label>
+            <select id="lp-issue" name="preferred_issue" required>
+              ${LOCAL_PAPER_PREFERRED_ISSUES.map((iss) => `<option value="${esc(iss)}"${preferredIssue === iss ? " selected" : ""}>${esc(iss)}</option>`).join("")}
+            </select>
+          </div>
+          <div class="rq-field">
+            <label>Preferred format</label>
+            <div class="rq-radios" role="radiogroup" aria-label="Preferred format">
+              <label class="rq-radio"><input type="radio" name="preferred_format" value="both"${fmt === "both" ? " checked" : ""} required> Both</label>
+              <label class="rq-radio"><input type="radio" name="preferred_format" value="print"${fmt === "print" ? " checked" : ""}> Print</label>
+              <label class="rq-radio"><input type="radio" name="preferred_format" value="digital"${fmt === "digital" ? " checked" : ""}> Digital</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="rq-row">
+          <div class="rq-field">
+            <label for="lp-name">Contact name</label>
+            <input id="lp-name" type="text" name="name" required maxlength="120" autocomplete="name" value="${esc(v.name ?? "")}">
+          </div>
+          <div class="rq-field">
+            <label for="lp-email">Email</label>
+            <input id="lp-email" type="email" name="email" required maxlength="320" autocomplete="email" value="${esc(v.email ?? "")}">
+          </div>
+        </div>
+
+        <div class="rq-field">
+          <label for="lp-phone">Phone <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
+          <input id="lp-phone" type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="(416) 555-0140" value="${esc(v.phone ?? "")}">
+        </div>
+
+        <div class="rq-field">
+          <label for="lp-message">Short note <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
+          <textarea id="lp-message" name="message" maxlength="1000" placeholder="Timing, category goals, or questions about editorial specs">${esc(v.message ?? "")}</textarea>
+        </div>
+
+        <label class="rq-check">
+          <input type="checkbox" name="consent" value="true" required${v.consent ? " checked" : ""}>
+          <span>I'd like to hear back by email about committed space in the edition. Unsubscribe any time.</span>
+        </label>
+
+        <div>
+          <button class="rq-cta" type="submit" id="lp-submit">Request issue space</button>
+          <p class="rq-note">Requests only while pre-fulfillment; curated editorial acceptance applies to every placement. No payment is collected on this page.</p>
+        </div>
+      </form>
     </div>
-    <div class="ed-card">
-      <div class="ed-step-num">3</div>
-      <h3 class="ed-h3">Artwork and proof</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Review your page proof and tracked QR code before anything goes to press.</p>
+
+    <div
+      class="rq-panel"
+      id="door-panel-b"
+      role="tabpanel"
+      aria-labelledby="door-tab-b"
+      ${activeTrack === "specialist_contributor" ? "" : "hidden"}
+    >
+      <span class="rq-pill rq-pill-bl">Door 2 · Track B · Local Specialist Contributor</span>
+      <h2 class="rq-h2" style="margin-top:10px">Apply as a Local Specialist Contributor</h2>
+      <p class="rq-sub" style="margin-bottom:16px">Contribute practical neighbourhood expertise inside The Birch at $0 upfront. You pay $50 CAD only for validated local inquiries routed through our concierge QR intake, capped at the monthly limit you choose.</p>
+
+      <div class="rq-standard" aria-label="4-point validation standard and review window">
+        <div class="rq-standard-head">
+          <strong style="font-size:14px;color:var(--rq-ink)">4-Point Validation Standard</strong>
+          <span class="rq-pill rq-pill-bl">$0 Upfront · $50 CAD / Validated Inquiry</span>
+        </div>
+        <div class="rq-standard-grid">
+          <div class="rq-standard-item"><strong>1. Verified contact:</strong> Real email and phone confirmed via gated Birch concierge QR forms.</div>
+          <div class="rq-standard-item"><strong>2. Catchment postal code + intent:</strong> Reader confirms M4W or M4T fit and specific service interest.</div>
+          <div class="rq-standard-item"><strong>3. Single-contributor delivery only:</strong> Each inquiry is delivered solely to you, never shared or auctioned.</div>
+          <div class="rq-standard-item"><strong>4. 30-day dedupe:</strong> Repeat inquiries from the same reader within 30 days are never billed twice.</div>
+        </div>
+        <div class="rq-standard-window">
+          <strong>72-hour auto-approval window:</strong> Every delivered inquiry opens a 72-hour review window so you can flag any out-of-scope inquiry before it counts against your monthly cap. Inquiries not flagged within 72 hours auto-approve cleanly.
+        </div>
+      </div>
+
+      <form class="rq-form" id="local-paper-specialist-form" method="post" action="${postHref}" data-thanks="${esc(thanksHref)}" data-track="specialist_contributor">
+        ${sharedHidden}
+        <input type="hidden" name="track" value="specialist_contributor">
+        <input type="hidden" name="preferred_format" value="both">
+
+        <div class="rq-row">
+          <div class="rq-field">
+            <label for="sp-specialty">Specialty</label>
+            <input id="sp-specialty" type="text" name="specialty" required maxlength="120" placeholder="Private chef, Pilates trainer, sports physio, skin specialist" value="${esc(v.specialty ?? "")}">
+          </div>
+          <div class="rq-field">
+            <label for="sp-company">Practice or business name <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
+            <input id="sp-company" type="text" name="company" maxlength="160" autocomplete="organization" placeholder="Your practice or studio name" value="${esc(v.company ?? "")}">
+          </div>
+        </div>
+
+        <div class="rq-field">
+          <label for="sp-pitch">1-line expertise pitch</label>
+          <input id="sp-pitch" type="text" name="expertise_pitch" required maxlength="180" placeholder="Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families" value="${esc(v.expertise_pitch ?? "")}">
+        </div>
+
+        <div class="rq-field">
+          <label>Monthly inquiry cap</label>
+          <div class="rq-option-grid" role="radiogroup" aria-label="Monthly inquiry cap">
+            <label class="rq-opt rq-opt-bl">
+              <input type="radio" name="monthly_inquiry_cap" value="5"${inquiryCap === 5 ? " checked" : ""} required>
+              <div>
+                <strong>5 / month</strong>
+                <span>Up to 5 validated inquiries per month</span>
+              </div>
+            </label>
+            <label class="rq-opt rq-opt-bl">
+              <input type="radio" name="monthly_inquiry_cap" value="10"${inquiryCap === 10 ? " checked" : ""}>
+              <div>
+                <strong>10 / month</strong>
+                <span>Up to 10 validated inquiries per month</span>
+              </div>
+            </label>
+            <label class="rq-opt rq-opt-bl">
+              <input type="radio" name="monthly_inquiry_cap" value="20"${inquiryCap === 20 ? " checked" : ""}>
+              <div>
+                <strong>20 / month</strong>
+                <span>Up to 20 validated inquiries per month</span>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="rq-row">
+          <div class="rq-field">
+            <label for="sp-name">Contact name</label>
+            <input id="sp-name" type="text" name="name" required maxlength="120" autocomplete="name" value="${esc(v.name ?? "")}">
+          </div>
+          <div class="rq-field">
+            <label for="sp-email">Email</label>
+            <input id="sp-email" type="email" name="email" required maxlength="320" autocomplete="email" value="${esc(v.email ?? "")}">
+          </div>
+        </div>
+
+        <div class="rq-row">
+          <div class="rq-field">
+            <label for="sp-phone">Phone <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
+            <input id="sp-phone" type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="(416) 555-0190" value="${esc(v.phone ?? "")}">
+          </div>
+          <div class="rq-field">
+            <label for="sp-website">Website or Instagram <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
+            <input id="sp-website" type="text" name="website" maxlength="240" placeholder="yourpractice.ca or @handle" value="${esc(v.website ?? "")}">
+          </div>
+        </div>
+
+        <label class="rq-check">
+          <input type="checkbox" name="consent" value="true" required${v.consent ? " checked" : ""}>
+          <span>I'd like to hear back by email about contributing as a Local Specialist. Unsubscribe any time.</span>
+        </label>
+
+        <div>
+          <button class="rq-cta rq-cta-bl" type="submit" id="sp-submit">Apply as a local specialist</button>
+          <p class="rq-note">Curated editorial acceptance applies. No card or upfront payment is collected on this page.</p>
+        </div>
+      </form>
     </div>
-    <div class="ed-card">
-      <div class="ed-step-num">4</div>
-      <h3 class="ed-h3">Page</h3>
-      <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Your page runs in the issue alongside the companion digital edition.</p>
+  </section>
+
+  <section class="rq-sec" aria-labelledby="ed-includes-title">
+    <h2 class="rq-h2" id="ed-includes-title">What a place includes</h2>
+    <div class="rq-grid rq-grid-3">
+      <div class="rq-card">
+        <h3 class="rq-h3">Print page</h3>
+        <p class="rq-note" style="margin-top:0">A dedicated page or module printed in the neighbourhood issue, clearly labelled as paid display.</p>
+      </div>
+      <div class="rq-card">
+        <h3 class="rq-h3">Digital edition placement</h3>
+        <p class="rq-note" style="margin-top:0">Matching placement inside the companion digital edition for readers who scan into the issue.</p>
+      </div>
+      <div class="rq-card">
+        <h3 class="rq-h3">Tracked QR with a scan report</h3>
+        <p class="rq-note" style="margin-top:0">A permanent print QR code tied to your placement, with aggregate scan and response reporting.</p>
+      </div>
     </div>
+  </section>
+
+  <section class="rq-sec" aria-labelledby="ed-how-title">
+    <h2 class="rq-h2" id="ed-how-title">How it works</h2>
+    <div class="rq-grid rq-grid-4">
+      <div class="rq-card">
+        <div class="rq-step-num">1</div>
+        <h3 class="rq-h3">Choose your door</h3>
+        <p class="rq-note" style="margin-top:0">Request issue space under Track A or apply as a Local Specialist under Track B.</p>
+      </div>
+      <div class="rq-card">
+        <div class="rq-step-num">2</div>
+        <h3 class="rq-h3">We reply by email</h3>
+        <p class="rq-note" style="margin-top:0">Our editorial team replies directly with availability, category separation, and timing.</p>
+      </div>
+      <div class="rq-card">
+        <div class="rq-step-num">3</div>
+        <h3 class="rq-h3">Artwork and proof</h3>
+        <p class="rq-note" style="margin-top:0">Review your page proof and permanent print QR code before anything goes to press.</p>
+      </div>
+      <div class="rq-card">
+        <div class="rq-step-num">4</div>
+        <h3 class="rq-h3">Live in print &amp; digital</h3>
+        <p class="rq-note" style="margin-top:0">Your placement runs in the issue alongside companion digital attribution reporting.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="rq-foot">
+  <div class="rq-foot-in">
+    <div>Published by BirchReserve.Net · Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a> · ` : ""}<a href="${readerHref}">Digital edition</a></div>
+    <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.</div>
   </div>
-</section>`;
+</footer>
 
-  const scripts = `<script>
+<script>
 (function(){
-  var form = document.getElementById("local-paper-request-form");
+  var tabA = document.getElementById("door-tab-a");
+  var tabB = document.getElementById("door-tab-b");
+  var panelA = document.getElementById("door-panel-a");
+  var panelB = document.getElementById("door-panel-b");
   var status = document.getElementById("ed-form-status");
-  var btn = document.getElementById("lp-submit");
-  if (!form || !window.fetch) return;
-  form.addEventListener("submit", function(ev){
-    ev.preventDefault();
-    var fd = new FormData(form);
-    var payload = {
-      kind: "local_paper_request",
-      company: String(fd.get("company") || ""),
-      name: String(fd.get("name") || ""),
-      email: String(fd.get("email") || ""),
-      message: String(fd.get("message") || ""),
-      company_url: String(fd.get("company_url") || ""),
-      path: window.location.pathname,
-      fields: {
-        category: String(fd.get("category") || ""),
-        preferred_format: String(fd.get("preferred_format") || ""),
+
+  function setDoor(track) {
+    var isB = track === "specialist_contributor";
+    if (tabA) tabA.setAttribute("aria-selected", isB ? "false" : "true");
+    if (tabB) tabB.setAttribute("aria-selected", isB ? "true" : "false");
+    if (panelA) panelA.hidden = isB;
+    if (panelB) panelB.hidden = !isB;
+    if (status) status.innerHTML = "";
+  }
+
+  if (tabA) tabA.addEventListener("click", function(){ setDoor("anchor_sponsor"); });
+  if (tabB) tabB.addEventListener("click", function(){ setDoor("specialist_contributor"); });
+
+  function wireForm(formId, btnId) {
+    var form = document.getElementById(formId);
+    var btn = document.getElementById(btnId);
+    if (!form || !window.fetch) return;
+    form.addEventListener("submit", function(ev){
+      ev.preventDefault();
+      var fd = new FormData(form);
+      var track = String(fd.get("track") || form.getAttribute("data-track") || "anchor_sponsor");
+      var fields = {
+        track: track,
         consent: fd.get("consent") ? "true" : "",
         qr_code: String(fd.get("qr_code") || ""),
         br_click: String(fd.get("br_click") || ""),
         pub_slug: String(fd.get("pub_slug") || ""),
-        pub_issue: String(fd.get("pub_issue") || "")
-      },
-      utm: {
-        utm_source: String(fd.get("utm_source") || ""),
-        utm_medium: String(fd.get("utm_medium") || ""),
-        utm_campaign: String(fd.get("utm_campaign") || "")
+        pub_issue: String(fd.get("pub_issue") || ""),
+        preferred_format: String(fd.get("preferred_format") || "both")
+      };
+      if (track === "specialist_contributor") {
+        fields.specialty = String(fd.get("specialty") || "");
+        fields.category = fields.specialty;
+        fields.expertise_pitch = String(fd.get("expertise_pitch") || "");
+        fields.monthly_inquiry_cap = String(fd.get("monthly_inquiry_cap") || "");
+      } else {
+        fields.category = String(fd.get("category") || "");
+        fields.placement_interest = String(fd.get("placement_interest") || "");
+        fields.preferred_issue = String(fd.get("preferred_issue") || "");
       }
-    };
-    if (btn) btn.disabled = true;
-    status.innerHTML = "";
-    fetch("/v1/leads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
-      .then(function(res){
-        if (res.ok && res.d && res.d.ok) {
-          window.location.assign(form.getAttribute("data-thanks") || "/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request");
-        } else {
-          if (btn) btn.disabled = false;
-          status.innerHTML = '<p class="ed-status ed-status-err" role="alert">' + String((res.d && res.d.error) || "Please check your details and try again.").replace(/</g, "&lt;") + '</p>';
+      var payload = {
+        kind: "local_paper_request",
+        track: track,
+        company: String(fd.get("company") || ""),
+        name: String(fd.get("name") || ""),
+        email: String(fd.get("email") || ""),
+        phone: String(fd.get("phone") || ""),
+        website: String(fd.get("website") || ""),
+        message: track === "specialist_contributor" ? String(fd.get("expertise_pitch") || "") : String(fd.get("message") || ""),
+        company_url: String(fd.get("company_url") || ""),
+        path: window.location.pathname,
+        fields: fields,
+        utm: {
+          utm_source: String(fd.get("utm_source") || ""),
+          utm_medium: String(fd.get("utm_medium") || ""),
+          utm_campaign: String(fd.get("utm_campaign") || "")
         }
-      })
-      .catch(function(){
-        if (btn) btn.disabled = false;
-        status.innerHTML = '<p class="ed-status ed-status-err" role="alert">Could not send right now. Please try again.</p>';
-      });
-  });
-})();
-</script>`;
+      };
+      if (btn) btn.disabled = true;
+      if (status) status.innerHTML = "";
+      fetch("/v1/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      }).then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(res){
+          if (res.ok && res.d && res.d.ok) {
+            window.location.assign(form.getAttribute("data-thanks") || "/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request");
+          } else {
+            if (btn) btn.disabled = false;
+            if (status) status.innerHTML = '<p class="rq-status rq-status-err" role="alert">' + String((res.d && res.d.error) || "Please check your details and try again.").replace(/</g, "&lt;") + '</p>';
+          }
+        })
+        .catch(function(){
+          if (btn) btn.disabled = false;
+          if (status) status.innerHTML = '<p class="rq-status rq-status-err" role="alert">Could not send right now. Please try again.</p>';
+        });
+    });
+  }
 
-  return editionShell({
-    title: pubSlug === "rosedale" ? "Request a place | The Birch, Rosedale" : `Request a place | ${region} Edition`,
-    description: `Partner inquiries for ${pubSlug === "rosedale" ? "The Birch, Rosedale" : `the ${region} edition`}. Print page, digital edition placement, and tracked QR reporting, by request.`,
-    canonical: `https://birchreserve.net/editions/${encodeURIComponent(pubSlug)}/request`,
-    pubSlug,
-    issue,
-    active: "request",
-    body,
-    scripts,
-  });
+  wireForm("local-paper-request-form", "lp-submit");
+  wireForm("local-paper-specialist-form", "sp-submit");
+})();
+</script>
+</body>
+</html>`;
 }
 
 export type ReaderEditionInput = {

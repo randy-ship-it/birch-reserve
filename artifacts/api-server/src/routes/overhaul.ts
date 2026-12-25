@@ -27,6 +27,7 @@ import { PARTNERS_KIND, PARTNER_LIMITS, PARTNER_TRACK_KEYS, partnerTrackName, pa
 import { upsertLeadSafe } from "../lib/leads";
 import { queueFridayPush } from "../lib/fridayPush";
 import { recordQrRequestAttribution } from "../lib/adserver/service";
+import { parseLocalPaperRequest, type ParsedLocalPaperRequest } from "../lib/editions";
 import { ACT_OPENNESS, ACT_ROLES, activationMeta, activationSummary, parseActivation } from "../lib/overhaul/adActivation";
 import { createHash } from "node:crypto";
 import { buildBrandsAccessPayload, codeMatches, signBrandsAccessToken, verifyBrandsAccessToken } from "../lib/overhaul/brandsAccess";
@@ -47,7 +48,6 @@ function limited(req: Request, max: number, windowMs = 60_000): boolean {
 const str = (v: unknown, max = 500) => String(v ?? "").trim().slice(0, max);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const LOCAL_PAPER_REQUEST_KIND: IntakeKind = "local_paper_request";
-const LOCAL_PAPER_FORMATS = new Set(["print", "digital", "both"]);
 const LEAD_KINDS: IntakeKind[] = ["hub_access", "cobranded_hub_inquiry", "display_cpc_inquiry", "publisher_studio", "area_lock_interest", "agency_inquiry", "deposit_interest", "premium_inquiry", "gtm_setup_inquiry", "street_team_inquiry", PARTNERS_KIND, LOCAL_PAPER_REQUEST_KIND];
 
 function originOf(req: Request): string {
@@ -204,7 +204,7 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
       return;
     }
     const fields = (body.fields ?? {}) as Record<string, unknown>;
-    const meta: Record<string, string> = {};
+    const meta: Record<string, string | number> = {};
     for (const [k, v] of Object.entries(fields).slice(0, 20)) if (/^[a-z_]{2,40}$/.test(k)) meta[k] = str(v, 500);
     // Partnerships: strict server-side validation + length limits, honeypot drop, never trusts the browser's checks.
     let partnerTrack = "";
@@ -231,56 +231,49 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
       }
       for (const k of Object.keys(meta)) if (!["partner_track", "region", "reach", "offer"].includes(k)) delete meta[k];
     }
-    // Local paper request-only edition intake: strict server-side validation, consent required, QR code + br_click preserved.
-    let localPaperMeta: { category: string; preferredFormat: string; qrCode: string; brClick: string; pubSlug: string; pubIssue: string } | null = null;
+    // Local paper two-door edition intake (Track A anchor_sponsor / Track B specialist_contributor): strict server-side validation, consent required, QR + br_click preserved.
+    let localPaperMeta: ParsedLocalPaperRequest | null = null;
     if (kind === LOCAL_PAPER_REQUEST_KIND) {
       if (str(body.company_url, 200) || str(fields["company_url"], 200) || str(body.hp, 200)) {
         res.json({ ok: true, stored: "skipped", alert: "skipped" });
         return;
       }
-      const businessName = str(body.company, 160);
-      const contactName = str(body.name, 120);
-      const category = str(fields["category"] ?? body.category, 120);
-      const preferredFormat = str(fields["preferred_format"] ?? body.preferred_format, 40).toLowerCase();
-      const rawConsent = fields["consent"] ?? body.consent;
-      const consent = rawConsent === true || rawConsent === "true" || rawConsent === "on" || rawConsent === "1";
-      const qrCode = str(fields["qr_code"] ?? fields["qr"] ?? body.qr_code ?? body.qr, 80).toLowerCase().replace(/[^a-z0-9-]/g, "");
-      const brClick = str(fields["br_click"] ?? body.br_click, 60).replace(/[^A-Za-z0-9_-]/g, "");
-      const pubSlug = str(fields["pub_slug"] ?? body.pub_slug, 60).toLowerCase().replace(/[^a-z0-9-]/g, "");
-      const pubIssue = str(fields["pub_issue"] ?? body.pub_issue, 30).toLowerCase().replace(/[^a-z0-9-]/g, "");
-      if (!businessName || !contactName || !category || !LOCAL_PAPER_FORMATS.has(preferredFormat)) {
-        res.status(400).json({ error: "Provide your business name, contact name, email, category, and preferred format (print, digital, or both)." });
+      const parsed = parseLocalPaperRequest(body, fields);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
         return;
       }
-      if (!consent) {
-        res.status(400).json({ error: "Please confirm permission for Birch Reserve to contact you about placement." });
-        return;
-      }
-      // eslint-disable-next-line no-control-regex
-      if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(`${businessName}${contactName}${category}${body.message ?? ""}`)) {
-        res.status(400).json({ error: "Check your details and try again." });
-        return;
-      }
-      localPaperMeta = { category, preferredFormat, qrCode, brClick, pubSlug, pubIssue };
+      const lp = parsed.data;
+      localPaperMeta = lp;
       for (const k of Object.keys(meta)) delete meta[k];
       meta["source"] = "local_paper_request";
-      meta["category"] = category;
-      meta["preferred_format"] = preferredFormat;
+      meta["track"] = lp.track;
+      meta["category"] = lp.category;
+      meta["preferred_format"] = lp.preferredFormat;
       meta["consent"] = "yes";
-      if (qrCode) meta["qr_code"] = qrCode;
-      if (brClick) meta["br_click"] = brClick;
-      if (pubSlug) meta["pub_slug"] = pubSlug;
-      if (pubIssue) meta["pub_issue"] = pubIssue;
+      if (lp.placementInterest) meta["placement_interest"] = lp.placementInterest;
+      if (lp.preferredIssue) meta["preferred_issue"] = lp.preferredIssue;
+      if (lp.specialty) meta["specialty"] = lp.specialty;
+      if (lp.expertisePitch) meta["expertise_pitch"] = lp.expertisePitch;
+      if (lp.monthlyInquiryCap !== null) meta["monthly_inquiry_cap"] = lp.monthlyInquiryCap;
+      if (lp.qrCode) meta["qr_code"] = lp.qrCode;
+      if (lp.brClick) meta["br_click"] = lp.brClick;
+      if (lp.pubSlug) meta["pub_slug"] = lp.pubSlug;
+      if (lp.pubIssue) meta["pub_issue"] = lp.pubIssue;
     }
-    const leadTest = isTestLead({ email, name: str(body.name, 120), company: str(body.company, 160), test: body.test });
+    const resolvedCompany = localPaperMeta ? localPaperMeta.company : (str(body.company, 160) || undefined);
+    const resolvedPhone = localPaperMeta?.phone || str(body.phone, 40) || undefined;
+    const resolvedWebsite = normalizeUrl(localPaperMeta?.website || str(body.website, 400)) ?? undefined;
+    const resolvedMessage = localPaperMeta ? (localPaperMeta.message || undefined) : (str(body.message, 2000) || undefined);
+    const leadTest = isTestLead({ email, name: str(body.name, 120), company: resolvedCompany ?? "", test: body.test });
     const intake = {
       kind,
       email,
       name: str(body.name, 120) || undefined,
-      company: str(body.company, 160) || undefined,
-      phone: str(body.phone, 40) || undefined,
-      website: normalizeUrl(str(body.website, 400)) ?? undefined,
-      message: str(body.message, 2000) || undefined,
+      company: resolvedCompany,
+      phone: resolvedPhone,
+      website: resolvedWebsite,
+      message: resolvedMessage,
       path: str(body.path, 200) || undefined,
       meta,
       utm: utmOf(body),
@@ -293,22 +286,28 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
         id, source: "partners", sourceRef: id,
         name: intake.name, company: intake.company, email: email.toLowerCase(), phone: intake.phone,
         need: [`Track: ${partnerTrackName(partnerTrack)}`, meta["region"] && `Region: ${meta["region"]}`, intake.message && `Notes: ${intake.message}`].filter(Boolean).join("\n").slice(0, 1000),
-        size: meta["reach"], pagePath: intake.path, isTest: leadTest,
+        size: typeof meta["reach"] === "string" ? meta["reach"] : undefined, pagePath: intake.path, isTest: leadTest,
         meta: { partner_track: partnerTrack, category: partnerTrack },
       } as Parameters<typeof upsertLeadSafe>[0]);
       storedLeadId = lead?.id;
     } else if (kind === LOCAL_PAPER_REQUEST_KIND && localPaperMeta) {
       const lp = localPaperMeta;
       const utm = intake.utm;
-      const id = `local_paper:${createHash("sha256").update(`${email.toLowerCase()}|${lp.pubSlug}|${lp.preferredFormat}|${lp.qrCode}|${Date.now()}`).digest("hex").slice(0, 20)}`;
+      const id = `local_paper:${createHash("sha256").update(`${email.toLowerCase()}|${lp.pubSlug}|${lp.track}|${lp.preferredFormat}|${lp.qrCode}|${Date.now()}`).digest("hex").slice(0, 20)}`;
       const lead = await upsertLeadSafe({
         id,
         source: "local_paper_request",
         sourceRef: lp.qrCode || lp.pubSlug || id,
         name: intake.name,
         company: intake.company,
+        phone: intake.phone,
         email: email.toLowerCase(),
         need: [
+          `Track: ${lp.track}`,
+          lp.placementInterest && `Placement: ${lp.placementInterest}`,
+          lp.preferredIssue && `Preferred issue: ${lp.preferredIssue}`,
+          lp.specialty && `Specialty: ${lp.specialty}`,
+          lp.monthlyInquiryCap !== null && `Monthly inquiry cap: ${lp.monthlyInquiryCap}`,
           `Format: ${lp.preferredFormat}`,
           `Category: ${lp.category}`,
           lp.pubSlug && `Edition: ${lp.pubSlug}${lp.pubIssue ? ` / ${lp.pubIssue}` : ""}`,
@@ -321,8 +320,14 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
         utmCampaign: utm.utm_campaign,
         isTest: leadTest,
         meta: {
+          track: lp.track,
           category: lp.category,
           preferred_format: lp.preferredFormat,
+          ...(lp.placementInterest ? { placement_interest: lp.placementInterest } : {}),
+          ...(lp.preferredIssue ? { preferred_issue: lp.preferredIssue } : {}),
+          ...(lp.specialty ? { specialty: lp.specialty } : {}),
+          ...(lp.expertisePitch ? { expertise_pitch: lp.expertisePitch } : {}),
+          ...(lp.monthlyInquiryCap !== null ? { monthly_inquiry_cap: lp.monthlyInquiryCap } : {}),
           ...(lp.qrCode ? { qr: lp.qrCode } : {}),
           ...(lp.brClick ? { br_click: lp.brClick } : {}),
           ...(lp.pubSlug ? { pub_slug: lp.pubSlug } : {}),
@@ -347,18 +352,18 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
     const alert = await sendSalesAlert({
       via: alertSiteOf(req),
       event: "inquiry",
-      title: `${kind.replace(/_/g, " ")}: ${str(body.company, 160) || email}`,
+      title: `${kind.replace(/_/g, " ")}: ${resolvedCompany || email}`,
       rows: [
         ["Form", kind],
         ...(partnerTrack ? [["Track", partnerTrackName(partnerTrack)]] as Array<[string, string]> : []),
-        ["Company", str(body.company, 160)],
+        ["Company", resolvedCompany ?? ""],
         ["Name", str(body.name, 120)],
         ["Email", email],
-        ["Phone", str(body.phone, 40)],
-        ["Website", str(body.website, 400)],
-        ["Message", str(body.message, 2000)],
+        ["Phone", resolvedPhone ?? ""],
+        ["Website", resolvedWebsite ?? ""],
+        ["Message", resolvedMessage ?? ""],
         ["Page", str(body.path, 200)],
-        ...Object.entries(meta).map(([k, v]) => [k, v] as [string, string]),
+        ...Object.entries(meta).map(([k, v]) => [k, String(v)] as [string, string]),
       ],
       replyTo: email,
       isTest: leadTest,

@@ -4,10 +4,13 @@
  *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
  *   GET  /thebirch/rosedale/request          (draft-gated 302 alias -> /editions/rosedale/request)
+ *   GET  /thebirch/rosedale/checkout-preview (draft-gated 302 alias -> /editions/rosedale/checkout-preview)
  *   GET  /thebirch/rosedale/media-kit        (draft-gated 302 alias -> /thebirch/media-kit)
  *   GET  /thebirch/media-kit                 (draft-gated hosted Media Kit overview page)
  *   GET  /editions/:pubSlug/request
  *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
+ *   GET  /editions/:pubSlug/checkout-preview (hidden noindex self-serve print checkout staging preview)
+ *   POST /editions/:pubSlug/checkout-preview/stage (staging payload validator; zero live Stripe charges)
  *   GET  /editions/:pubSlug/:issue/thanks
  *   GET  /editions/:pubSlug/:issue/live      (real Postgres-backed aggregate counts; zero PII)
  *   POST /editions/:pubSlug/:issue/event     (cookieless privacy-first aggregate analytics beacon; zero PII/IP)
@@ -60,19 +63,25 @@ import {
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
   normalizeCanadianPostalCode,
+  parseLocalPaperRequest,
   renderBirchMediaKitPage,
   renderEditionNotFoundPage,
   renderEditionRequestPage,
   renderEditionThanksPage,
   renderReaderEditionPage,
   resolveMountedEditionFile,
+  type LocalPaperPlacement,
+  type LocalPaperTrack,
 } from "../lib/editions";
+import {
+  renderEditionCheckoutPreviewPage,
+  validateCheckoutPreviewSubmission,
+} from "../lib/editionCheckoutPreview";
 
 const PREVIEW_COOKIE = "br_ed_preview";
 const EDITION_QR_COOKIE = "br_ed_qr";
 const EDITION_CLICK_COOKIE = "br_ed_click";
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const FORMATS_ALLOWED = new Set(["print", "digital", "both"]);
 
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const cleanCode = (v: unknown) => str(v, 80).toLowerCase().replace(/[^a-z0-9-]/g, "");
@@ -161,6 +170,8 @@ const ALIAS_PASSTHROUGH_PARAMS = [
   "qr",
   "code",
   "br_click",
+  "track",
+  "placement_interest",
   "utm_source",
   "utm_medium",
   "utm_campaign",
@@ -185,7 +196,7 @@ function validSlug(raw: unknown): string | null {
 
 function validIssue(raw: unknown): string | null {
   const s = String(raw ?? "").trim().toLowerCase();
-  return EDITION_ISSUE_RE.test(s) && s !== "request" ? s : null;
+  return EDITION_ISSUE_RE.test(s) && s !== "request" && s !== "checkout-preview" ? s : null;
 }
 
 function wantsJson(req: Request): boolean {
@@ -228,6 +239,12 @@ router.get(["/thebirch/rosedale/request", "/thebirch/rosedale/request/"], (req: 
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/request"));
 });
 
+router.get(["/thebirch/rosedale/checkout-preview", "/thebirch/rosedale/checkout-preview/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  captureEditionQrCookies(req, res);
+  res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/checkout-preview"));
+});
+
 router.get(["/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"], (req: Request, res: Response) => {
   if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
   captureEditionQrCookies(req, res);
@@ -240,9 +257,12 @@ router.get(["/thebirch/media-kit", "/thebirch/media-kit/"], (req: Request, res: 
   res.type("html").send(renderBirchMediaKitPage());
 });
 
-/* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
-router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res)) return;
+/* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/checkout-preview */
+const CHECKOUT_PREVIEW_STAGE_LIMITER = limiter({ windowMs: 10 * 60_000, max: 40 });
+const CHECKOUT_PREVIEW_STAGE_SALT = randomBytes(16).toString("hex");
+
+router.get(["/editions/:pubSlug/checkout-preview", "/editions/:pubSlug/checkout-preview/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
   const pubSlug = validSlug(req.params.pubSlug);
   if (!pubSlug) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
@@ -250,7 +270,7 @@ router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: 
   }
   captureEditionQrCookies(req, res);
   res.type("html").send(
-    renderEditionRequestPage({
+    renderEditionCheckoutPreviewPage({
       pubSlug,
       defaultIssue: defaultIssue(),
       qrCode: cleanCode(req.query.qr ?? req.query.code) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr")),
@@ -262,8 +282,61 @@ router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: 
   );
 });
 
+router.post(["/editions/:pubSlug/checkout-preview/stage", "/editions/:pubSlug/checkout-preview/stage/"], jsonBody, (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+  const pubSlug = validSlug(req.params.pubSlug);
+  if (!pubSlug) {
+    res.status(404).json({ ok: false, error: "Edition not available." });
+    return;
+  }
+  const rl = CHECKOUT_PREVIEW_STAGE_LIMITER.hit(surveyRateKey(req, CHECKOUT_PREVIEW_STAGE_SALT));
+  if (rl.limited) {
+    res.set("Retry-After", String(rl.retryAfterSec)).status(429).json({ ok: false, error: "Too many staging preview requests. Try again shortly." });
+    return;
+  }
+  const body = (req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {}) as Record<string, unknown>;
+  const result = validateCheckoutPreviewSubmission(pubSlug, body);
+  if (!result.ok) {
+    res.status(400).json(result);
+    return;
+  }
+  res.status(200).json(result);
+});
+
+/* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
+router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  const pubSlug = validSlug(req.params.pubSlug);
+  if (!pubSlug) {
+    res.status(404).type("html").send(renderEditionNotFoundPage());
+    return;
+  }
+  captureEditionQrCookies(req, res);
+  const rawTrack = str(req.query.track, 40).toLowerCase();
+  const initialTrack: LocalPaperTrack =
+    rawTrack === "specialist_contributor" ? "specialist_contributor" : "anchor_sponsor";
+  const rawPlacement = str(req.query.placement_interest, 40).toLowerCase();
+  const initialPlacement: LocalPaperPlacement | "" =
+    rawPlacement === "half_page" || rawPlacement === "full_page" || rawPlacement === "advertorial"
+      ? rawPlacement
+      : "";
+  res.type("html").send(
+    renderEditionRequestPage({
+      pubSlug,
+      defaultIssue: defaultIssue(),
+      initialTrack,
+      initialPlacement,
+      qrCode: cleanCode(req.query.qr ?? req.query.code) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr")),
+      brClick: cleanClick(req.query.br_click) || cleanClick(readCookie(req, EDITION_CLICK_COOKIE)),
+      utmSource: str(req.query.utm_source, 120),
+      utmMedium: str(req.query.utm_medium, 120),
+      utmCampaign: str(req.query.utm_campaign, 120),
+    }),
+  );
+});
+
 router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formBody, async (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res)) return;
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
   const pubSlug = validSlug(req.params.pubSlug);
   if (!pubSlug) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
@@ -276,53 +349,71 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
     res.redirect(303, thanksUrl);
     return;
   }
-  const company = str(b.company, 160);
-  const name = str(b.name, 120);
-  const email = str(b.email, 320).toLowerCase();
-  const category = str(b.category, 120);
-  const preferredFormat = str(b.preferred_format, 40).toLowerCase();
-  const message = str(b.message, 1000);
-  const consent = b.consent === true || b.consent === "true" || b.consent === "on" || b.consent === "1";
-  const qrCode = cleanCode(b.qr_code ?? b.qr) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr"));
-  const brClick = cleanClick(b.br_click) || cleanClick(readCookie(req, EDITION_CLICK_COOKIE));
+  const fallbackQr = cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr"));
+  const fallbackClick = cleanClick(readCookie(req, EDITION_CLICK_COOKIE));
   const utmSource = str(b.utm_source, 120);
   const utmMedium = str(b.utm_medium, 120);
   const utmCampaign = str(b.utm_campaign, 120);
+  const parsed = parseLocalPaperRequest(b, {}, { qrCode: fallbackQr, brClick: fallbackClick, pubSlug, pubIssue: issue });
 
-  if (!company || !name || !EMAIL_RE.test(email) || !category || !FORMATS_ALLOWED.has(preferredFormat) || !consent) {
+  if (!parsed.ok) {
+    const rawTrack = str(b.track, 40).toLowerCase();
+    const errTrack: LocalPaperTrack = rawTrack === "specialist_contributor" ? "specialist_contributor" : "anchor_sponsor";
     res.status(400).type("html").send(
       renderEditionRequestPage({
         pubSlug,
         defaultIssue: issue,
-        qrCode,
-        brClick,
+        initialTrack: errTrack,
+        qrCode: cleanCode(b.qr_code ?? b.qr) || fallbackQr,
+        brClick: cleanClick(b.br_click) || fallbackClick,
         utmSource,
         utmMedium,
         utmCampaign,
-        error: !consent
-          ? "Please confirm permission for Birch Reserve to contact you about placement."
-          : "Provide your business name, contact name, email, category, and preferred format.",
-        values: { company, name, email, category, preferred_format: preferredFormat, message, consent },
+        error: parsed.error,
+        values: {
+          track: errTrack,
+          placement_interest: str(b.placement_interest, 60),
+          preferred_issue: str(b.preferred_issue, 80),
+          company: str(b.company, 160),
+          name: str(b.name, 120),
+          email: str(b.email, 320).toLowerCase(),
+          phone: str(b.phone, 40),
+          website: str(b.website, 240),
+          category: str(b.category, 120),
+          preferred_format: str(b.preferred_format, 40).toLowerCase(),
+          specialty: str(b.specialty, 120),
+          expertise_pitch: str(b.expertise_pitch, 240),
+          monthly_inquiry_cap: str(b.monthly_inquiry_cap, 20),
+          message: str(b.message, 1000),
+          consent: b.consent === true || b.consent === "true" || b.consent === "on" || b.consent === "1",
+        },
       }),
     );
     return;
   }
 
-  const leadTest = isTestLead({ email, name, company });
-  const id = `local_paper:${createHash("sha256").update(`${email}|${pubSlug}|${preferredFormat}|${qrCode}|${Date.now()}`).digest("hex").slice(0, 20)}`;
+  const lp = parsed.data;
+  const leadTest = isTestLead({ email: lp.email, name: lp.name, company: lp.company });
+  const id = `local_paper:${createHash("sha256").update(`${lp.email}|${pubSlug}|${lp.track}|${lp.preferredFormat}|${lp.qrCode}|${Date.now()}`).digest("hex").slice(0, 20)}`;
   await upsertLeadSafe({
     id,
     source: "local_paper_request",
-    sourceRef: qrCode || pubSlug,
-    name,
-    company,
-    email,
+    sourceRef: lp.qrCode || pubSlug,
+    name: lp.name,
+    company: lp.company,
+    phone: lp.phone || undefined,
+    email: lp.email,
     need: [
-      `Format: ${preferredFormat}`,
-      `Category: ${category}`,
+      `Track: ${lp.track}`,
+      lp.placementInterest && `Placement: ${lp.placementInterest}`,
+      lp.preferredIssue && `Preferred issue: ${lp.preferredIssue}`,
+      lp.specialty && `Specialty: ${lp.specialty}`,
+      lp.monthlyInquiryCap !== null && `Monthly inquiry cap: ${lp.monthlyInquiryCap}`,
+      `Format: ${lp.preferredFormat}`,
+      `Category: ${lp.category}`,
       `Edition: ${pubSlug} / ${issue}`,
-      qrCode && `QR: ${qrCode}`,
-      message && `Note: ${message}`,
+      lp.qrCode && `QR: ${lp.qrCode}`,
+      lp.message && `Note: ${lp.message}`,
     ].filter(Boolean).join("\n").slice(0, 1000),
     pagePath: `/editions/${pubSlug}/request`,
     utmSource: utmSource || undefined,
@@ -330,34 +421,48 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
     utmCampaign: utmCampaign || undefined,
     isTest: leadTest,
     meta: {
-      category,
-      preferred_format: preferredFormat,
-      ...(qrCode ? { qr: qrCode } : {}),
-      ...(brClick ? { br_click: brClick } : {}),
+      track: lp.track,
+      category: lp.category,
+      preferred_format: lp.preferredFormat,
+      ...(lp.placementInterest ? { placement_interest: lp.placementInterest } : {}),
+      ...(lp.preferredIssue ? { preferred_issue: lp.preferredIssue } : {}),
+      ...(lp.specialty ? { specialty: lp.specialty } : {}),
+      ...(lp.expertisePitch ? { expertise_pitch: lp.expertisePitch } : {}),
+      ...(lp.monthlyInquiryCap !== null ? { monthly_inquiry_cap: lp.monthlyInquiryCap } : {}),
+      ...(lp.qrCode ? { qr: lp.qrCode } : {}),
+      ...(lp.brClick ? { br_click: lp.brClick } : {}),
       pub_slug: pubSlug,
       pub_issue: issue,
       consent_at: new Date().toISOString(),
     },
   });
 
-  if (qrCode || brClick) {
-    await recordQrRequestAttribution({ qrCode: qrCode || null, clickId: brClick || null, dedupeRef: id, isTest: leadTest }).catch(() => undefined);
+  if (lp.qrCode || lp.brClick) {
+    await recordQrRequestAttribution({ qrCode: lp.qrCode || null, clickId: lp.brClick || null, dedupeRef: id, isTest: leadTest }).catch(() => undefined);
   }
   if (!leadTest) {
     await sendIntake({
       kind: "local_paper_request",
-      email,
-      name,
-      company,
-      message: message || undefined,
+      email: lp.email,
+      name: lp.name,
+      company: lp.company,
+      phone: lp.phone || undefined,
+      website: lp.website || undefined,
+      message: lp.message || undefined,
       path: `/editions/${pubSlug}/request`,
       meta: {
         source: "local_paper_request",
-        category,
-        preferred_format: preferredFormat,
+        track: lp.track,
+        category: lp.category,
+        preferred_format: lp.preferredFormat,
+        ...(lp.placementInterest ? { placement_interest: lp.placementInterest } : {}),
+        ...(lp.preferredIssue ? { preferred_issue: lp.preferredIssue } : {}),
+        ...(lp.specialty ? { specialty: lp.specialty } : {}),
+        ...(lp.expertisePitch ? { expertise_pitch: lp.expertisePitch } : {}),
+        ...(lp.monthlyInquiryCap !== null ? { monthly_inquiry_cap: lp.monthlyInquiryCap } : {}),
         consent: "yes",
-        ...(qrCode ? { qr_code: qrCode } : {}),
-        ...(brClick ? { br_click: brClick } : {}),
+        ...(lp.qrCode ? { qr_code: lp.qrCode } : {}),
+        ...(lp.brClick ? { br_click: lp.brClick } : {}),
         pub_slug: pubSlug,
         pub_issue: issue,
       },
@@ -367,19 +472,25 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
   await sendSalesAlert({
     via: alertSiteOf(req),
     event: "inquiry",
-    title: `local paper request: ${company}`,
+    title: `local paper request (${lp.track}): ${lp.company}`,
     rows: [
       ["Form", "local_paper_request"],
-      ["Company", company],
-      ["Name", name],
-      ["Email", email],
-      ["Category", category],
-      ["Format", preferredFormat],
+      ["Track", lp.track],
+      ...(lp.placementInterest ? [["Placement", lp.placementInterest] as [string, string]] : []),
+      ...(lp.preferredIssue ? [["Preferred issue", lp.preferredIssue] as [string, string]] : []),
+      ...(lp.specialty ? [["Specialty", lp.specialty] as [string, string]] : []),
+      ...(lp.monthlyInquiryCap !== null ? [["Monthly inquiry cap", String(lp.monthlyInquiryCap)] as [string, string]] : []),
+      ["Company", lp.company],
+      ["Name", lp.name],
+      ["Email", lp.email],
+      ...(lp.phone ? [["Phone", lp.phone] as [string, string]] : []),
+      ["Category", lp.category],
+      ["Format", lp.preferredFormat],
       ["Edition", `${pubSlug}/${issue}`],
-      ...(qrCode ? [["QR code", qrCode] as [string, string]] : []),
-      ...(message ? [["Note", message] as [string, string]] : []),
+      ...(lp.qrCode ? [["QR code", lp.qrCode] as [string, string]] : []),
+      ...(lp.message ? [["Note", lp.message] as [string, string]] : []),
     ],
-    replyTo: email,
+    replyTo: lp.email,
     isTest: leadTest,
   }).catch(() => undefined);
 
