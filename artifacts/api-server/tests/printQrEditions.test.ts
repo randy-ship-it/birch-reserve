@@ -702,7 +702,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 47 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 48 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -712,7 +712,7 @@ test("mounted Rosedale 01 bundle: 47 active files, gated 404/noindex, 200 with p
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 47, "mounted Rosedale 01 bundle must contain 47 active files");
+  assert.equal(allFiles.length, 48, "mounted Rosedale 01 bundle must contain 48 active files");
   assert.equal(allFiles.includes("robots.txt"), false);
   assert.equal(allFiles.includes("vercel.json"), false);
   assert.equal(allFiles.includes("assets/img/trusted-stretchwell-rosedale.jpg"), false);
@@ -720,6 +720,7 @@ test("mounted Rosedale 01 bundle: 47 active files, gated 404/noindex, 200 with p
   assert.equal(allFiles.includes("assets/img/og-edition.png"), true);
   assert.equal(allFiles.includes("assets/img/og-survey.png"), true);
   assert.equal(allFiles.includes("assets/img/calm-joints-wordmark.png"), true);
+  assert.equal(allFiles.includes("assets/img/rosedale-drumsnab-house.jpg"), true);
 
   const htmlPages = [
     "",
