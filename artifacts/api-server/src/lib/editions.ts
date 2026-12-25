@@ -327,6 +327,25 @@ const LP_PLACEMENTS = new Set<string>(LOCAL_PAPER_PLACEMENTS);
 const LP_CAPS = new Set<number>(LOCAL_PAPER_INQUIRY_CAPS);
 const lpStr = (v: unknown, max = 300) => (typeof v === "string" ? v.trim().slice(0, max) : typeof v === "number" ? String(v).slice(0, max) : "");
 
+/** Normalize a website URL or @instagram handle consistently across JS and no-JS intake paths. */
+export function normalizeLocalPaperWebsite(raw: unknown): string | undefined {
+  const s = lpStr(raw, 400);
+  if (!s) return undefined;
+  if (/^@[A-Za-z0-9._]{1,30}$/.test(s)) {
+    return `https://instagram.com/${s.slice(1)}`;
+  }
+  const withProto = /^https?:\/\//i.test(s) ? s : `https://${s}`;
+  try {
+    const u = new URL(withProto);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
+    if (!u.hostname || !u.hostname.includes(".")) return undefined;
+    u.hash = "";
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseLocalPaperRequest(
   body: Record<string, unknown>,
   fields: Record<string, unknown> = {},
@@ -526,85 +545,103 @@ const REQUEST_PAGE_CSS = `:root{
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:var(--rq-paper);color:var(--rq-ink);font-family:var(--rq-sans);font-size:15px;line-height:1.58;-webkit-font-smoothing:antialiased;overflow-x:clip}
 a{color:var(--rq-ink);text-underline-offset:3px}
-.rq-head{position:sticky;top:0;z-index:20;background:rgba(250,249,246,.96);backdrop-filter:blur(8px);border-bottom:1px solid rgba(148,163,184,.4)}
-.rq-head-in{max-width:1000px;margin:0 auto;padding:10px 20px;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:10px 18px;flex-wrap:wrap}
-.rq-brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--rq-bl);outline-offset:2px}
+.rq-head{position:sticky;top:0;z-index:20;background:rgba(250,249,246,.96);backdrop-filter:blur(8px);border-bottom:1px solid rgba(148,163,184,.35)}
+.rq-head-in{max-width:980px;margin:0 auto;padding:8px 20px;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
+.rq-brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none}
 .rq-dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--rq-em);flex:0 0 auto}
 .rq-dot-bl{background:var(--rq-bl)}
-.rq-wordmark{font-family:var(--rq-serif);font-size:20px;line-height:1.1;color:var(--rq-ink);font-weight:500}
+.rq-wordmark{font-family:var(--rq-serif);font-size:20px;line-height:1.1;color:var(--rq-ink);font-weight:500;white-space:nowrap}
 .rq-wordmark i{font-style:italic}
-.rq-area{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag)}
-.rq-nav{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
-.rq-nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;color:var(--rq-ag);text-decoration:none}
+.rq-area{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag);white-space:nowrap}
+.rq-nav{display:flex;align-items:center;gap:4px 6px;flex-wrap:wrap}
+.rq-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;color:var(--rq-ag);text-decoration:none}
 .rq-nav a:hover{background:#F1F5F9;color:var(--rq-ink)}
 .rq-nav a[aria-current=page]{color:var(--rq-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--rq-em)}
-.rq-wrap{max-width:1000px;margin:0 auto;padding:38px 20px 68px}
-.rq-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag);margin-bottom:12px}
-.rq-h1{font-family:var(--rq-serif);font-size:clamp(32px,4.8vw,48px);line-height:1.08;font-weight:500;margin:0 0 12px;letter-spacing:-.02em;color:var(--rq-ink)}
-.rq-h2{font-family:var(--rq-serif);font-size:clamp(22px,3vw,30px);line-height:1.18;font-weight:500;margin:0 0 8px;color:var(--rq-ink);letter-spacing:-.015em}
-.rq-h3{font-size:16px;font-weight:600;margin:0 0 6px;color:var(--rq-ink)}
-.rq-lede{font-size:17px;color:var(--rq-ink);max-width:640px;margin:0 0 8px}
-.rq-sub{font-size:15px;color:var(--rq-ag);max-width:660px;margin:0 0 22px}
-.rq-note{font-size:13px;color:var(--rq-ag);margin:10px 0 0;line-height:1.5}
-.rq-sec{margin-top:42px}
-.rq-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
-.rq-door{text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:12px;width:100%;padding:22px;border-radius:14px;border:1.5px solid rgba(148,163,184,.5);background:#FFFFFF;color:var(--rq-ink);cursor:pointer;font-family:inherit;transition:border-color .15s,box-shadow .15s,transform .15s}
-.rq-door:hover{border-color:var(--rq-ink)}
+.rq-wrap{max-width:980px;margin:0 auto;padding:28px 20px 64px}
+.rq-hero{max-width:680px}
+.rq-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag);margin-bottom:8px}
+.rq-h1{font-family:var(--rq-serif);font-size:clamp(30px,4.5vw,44px);line-height:1.08;font-weight:500;margin:0 0 10px;letter-spacing:-.02em;color:var(--rq-ink)}
+.rq-h2{font-family:var(--rq-serif);font-size:clamp(22px,2.8vw,28px);line-height:1.18;font-weight:500;margin:0 0 6px;color:var(--rq-ink);letter-spacing:-.015em}
+.rq-h3{font-size:15.5px;font-weight:600;margin:0 0 5px;color:var(--rq-ink)}
+.rq-lede{font-size:16px;color:var(--rq-ag);max-width:600px;margin:0;line-height:1.55}
+.rq-sub{font-size:14.5px;color:var(--rq-ag);max-width:620px;margin:0 0 20px;line-height:1.55}
+.rq-note{font-size:12.5px;color:var(--rq-ag);margin:0;line-height:1.5}
+.rq-sec{margin-top:44px}
+.rq-doors-kicker{font-size:11.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--rq-ag);margin:24px 0 10px}
+.rq-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.rq-door{text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:20px 22px;border-radius:14px;border:1.5px solid rgba(148,163,184,.48);background:#FFFFFF;color:var(--rq-ink);cursor:pointer;font-family:inherit;transition:transform .16s cubic-bezier(.2,.8,.2,1),opacity .16s ease}
+.rq-door:hover{border-color:var(--rq-ink);transform:translateY(-1px)}
+.rq-door:active{transform:translateY(0)}
 .rq-door[aria-selected="true"][data-door="anchor_sponsor"]{border-color:var(--rq-em);box-shadow:0 0 0 3px rgba(0,184,99,.14)}
 .rq-door[aria-selected="true"][data-door="specialist_contributor"]{border-color:var(--rq-bl);box-shadow:0 0 0 3px rgba(0,145,218,.14)}
 .rq-door-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .rq-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border:1px solid rgba(148,163,184,.5);background:var(--rq-paper);color:var(--rq-ink)}
 .rq-pill-em{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
 .rq-pill-bl{background:#F0F9FF;border-color:#BAE6FD;color:#075985}
-.rq-door-title{font-family:var(--rq-serif);font-size:23px;line-height:1.15;font-weight:500;margin:8px 0 6px;color:var(--rq-ink)}
-.rq-door-copy{font-size:13.5px;color:var(--rq-ag);margin:0;line-height:1.55}
-.rq-door-foot{padding-top:10px;border-top:1px solid var(--rq-line);font-size:12px;font-weight:600;color:var(--rq-ink);display:flex;justify-content:space-between;gap:8px;align-items:center}
-.rq-panel{margin-top:20px;background:#FFFFFF;border:1px solid rgba(148,163,184,.45);border-radius:14px;padding:28px}
+.rq-door-title{font-family:var(--rq-serif);font-size:22px;line-height:1.15;font-weight:500;margin:8px 0 5px;color:var(--rq-ink)}
+.rq-door-copy{font-size:13.5px;color:var(--rq-ag);margin:0;line-height:1.52}
+.rq-door-foot{padding-top:10px;border-top:1px solid var(--rq-line);font-size:12px;font-weight:600;color:var(--rq-ag);display:flex;justify-content:space-between;gap:8px;align-items:center}
+.rq-door[aria-selected="true"] .rq-door-foot{color:var(--rq-ink)}
+.rq-door-state{display:inline-flex;align-items:center;gap:6px}
+.rq-panel{margin-top:18px;background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-radius:16px;padding:28px;animation:rqReveal .18s cubic-bezier(.2,.8,.2,1)}
 .rq-panel[hidden]{display:none}
+@keyframes rqReveal{from{opacity:.01;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.rq-panel-head{padding-bottom:18px;margin-bottom:20px;border-bottom:1px solid var(--rq-line)}
 .rq-form{display:grid;gap:16px;max-width:740px}
 .rq-row{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .rq-field{display:grid;gap:6px}
 .rq-field label{font-size:13px;font-weight:600;color:var(--rq-ink)}
-.rq-field input[type=text],.rq-field input[type=email],.rq-field input[type=tel],.rq-field input[type=url],.rq-field select,.rq-field textarea{width:100%;min-height:42px;padding:9px 12px;border:1px solid rgba(148,163,184,.65);border-radius:8px;background:#FFFFFF;color:var(--rq-ink);font-family:inherit;font-size:14px}
-.rq-field textarea{min-height:94px;resize:vertical}
+.rq-field-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:var(--rq-ag)}
+.rq-field input[type=text],.rq-field input[type=email],.rq-field input[type=tel],.rq-field input[type=url],.rq-field select,.rq-field textarea{width:100%;min-height:44px;padding:10px 12px;border:1px solid rgba(148,163,184,.65);border-radius:9px;background:#FFFFFF;color:var(--rq-ink);font-family:inherit;font-size:14.5px}
+.rq-field textarea{min-height:88px;resize:vertical}
 .rq-field input:focus,.rq-field select:focus,.rq-field textarea:focus{outline:2px solid var(--rq-bl);outline-offset:1px;border-color:var(--rq-bl)}
 .rq-option-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.rq-opt{display:flex;align-items:flex-start;gap:9px;padding:12px 13px;border:1.5px solid rgba(148,163,184,.5);border-radius:10px;background:var(--rq-paper);cursor:pointer;font-size:13.5px;line-height:1.4}
+.rq-opt{display:flex;align-items:flex-start;gap:9px;min-height:44px;padding:13px 14px;border:1.5px solid rgba(148,163,184,.48);border-radius:10px;background:var(--rq-paper);cursor:pointer;font-size:13.5px;line-height:1.4;transition:transform .16s cubic-bezier(.2,.8,.2,1),opacity .16s ease}
 .rq-opt:hover{border-color:var(--rq-ink);background:#FFFFFF}
-.rq-opt:has(input:checked){border-color:var(--rq-em);background:#FFFFFF;box-shadow:0 0 0 2px rgba(0,184,99,.12)}
-.rq-opt-bl:has(input:checked){border-color:var(--rq-bl);box-shadow:0 0 0 2px rgba(0,145,218,.12)}
-.rq-opt input{margin-top:3px;accent-color:var(--rq-em);flex:0 0 auto}
+.rq-opt:has(input:checked),.rq-opt.is-checked{border-color:var(--rq-em);background:#FFFFFF;box-shadow:0 0 0 2px rgba(0,184,99,.12)}
+.rq-opt-bl:has(input:checked),.rq-opt-bl.is-checked{border-color:var(--rq-bl);box-shadow:0 0 0 2px rgba(0,145,218,.12)}
+.rq-opt:has(input:focus-visible){outline:2px solid var(--rq-bl);outline-offset:2px}
+.rq-opt input{margin-top:3px;width:16px;height:16px;accent-color:var(--rq-em);flex:0 0 auto}
 .rq-opt-bl input{accent-color:var(--rq-bl)}
 .rq-opt strong{display:block;color:var(--rq-ink);font-size:13.5px}
 .rq-opt span{display:block;color:var(--rq-ag);font-size:12px;margin-top:2px}
-.rq-radios{display:flex;flex-wrap:wrap;gap:10px}
-.rq-radio{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid rgba(148,163,184,.6);border-radius:8px;background:#FFFFFF;font-size:14px;cursor:pointer}
-.rq-radio input{accent-color:var(--rq-em)}
-.rq-standard{background:var(--rq-paper);border:1px solid rgba(148,163,184,.45);border-radius:12px;padding:18px 20px;margin-bottom:20px}
+.rq-radios{display:flex;flex-wrap:wrap;gap:8px}
+.rq-radio{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1.5px solid rgba(148,163,184,.55);border-radius:9px;background:#FFFFFF;font-size:14px;font-weight:500;cursor:pointer}
+.rq-radio:has(input:checked),.rq-radio.is-checked{border-color:var(--rq-em);background:#F0FDF4;color:var(--rq-ink)}
+.rq-radio:has(input:focus-visible){outline:2px solid var(--rq-bl);outline-offset:2px}
+.rq-radio input{width:16px;height:16px;accent-color:var(--rq-em)}
+.rq-standard{background:var(--rq-paper);border:1px solid rgba(148,163,184,.42);border-radius:12px;padding:16px 18px;margin-bottom:20px}
 .rq-standard-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:12px}
 .rq-standard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
-.rq-standard-item{font-size:13px;color:var(--rq-ag);line-height:1.48}
+.rq-standard-item{display:flex;align-items:flex-start;gap:8px;font-size:13px;color:var(--rq-ag);line-height:1.45}
+.rq-standard-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;background:#F0F9FF;border:1px solid #BAE6FD;color:#075985;font-size:11px;font-weight:700;flex:0 0 auto;margin-top:1px}
 .rq-standard-item strong{color:var(--rq-ink)}
-.rq-standard-window{margin-top:12px;padding-top:10px;border-top:1px solid var(--rq-line);font-size:12.5px;color:var(--rq-ag);line-height:1.5}
-.rq-check{display:flex;align-items:flex-start;gap:10px;font-size:13px;color:var(--rq-ag);cursor:pointer;line-height:1.5}
-.rq-check input{margin-top:3px;width:16px;height:16px;flex:0 0 auto;accent-color:var(--rq-em)}
-.rq-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 24px;border-radius:999px;background:var(--rq-em);color:#FFFFFF;font-size:14.5px;font-weight:600;text-decoration:none;border:1.5px solid var(--rq-em);cursor:pointer;font-family:inherit;transition:background .15s}
-.rq-cta:hover{background:#009952;border-color:#009952}
+.rq-standard-window{margin-top:12px;padding-top:10px;border-top:1px solid var(--rq-line);font-size:12.5px;color:var(--rq-ag);line-height:1.48}
+.rq-check{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:6px 0;font-size:13px;color:var(--rq-ag);cursor:pointer;line-height:1.5}
+.rq-check input{margin-top:2px;width:18px;height:18px;flex:0 0 auto;accent-color:var(--rq-em)}
+.rq-cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding-top:4px}
+.rq-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 26px;border-radius:999px;background:var(--rq-em);color:#FFFFFF;font-size:14.5px;font-weight:600;text-decoration:none;border:1.5px solid var(--rq-em);cursor:pointer;font-family:inherit;transition:transform .16s cubic-bezier(.2,.8,.2,1),opacity .16s ease}
+.rq-cta:hover{background:#009952;border-color:#009952;transform:translateY(-1px)}
+.rq-cta:active{transform:translateY(0)}
 .rq-cta-bl{background:var(--rq-bl);border-color:var(--rq-bl)}
 .rq-cta-bl:hover{background:#0279B8;border-color:#0279B8}
-.rq-cta:disabled{opacity:.65;cursor:not-allowed}
+.rq-cta:disabled{opacity:.65;cursor:not-allowed;transform:none}
+.rq-trust{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--rq-ag);line-height:1.45;max-width:440px}
 .rq-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .rq-status{padding:12px 14px;border-radius:10px;font-size:14px;margin:0 0 14px}
 .rq-status-err{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}
 .rq-grid{display:grid;gap:14px}
 .rq-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .rq-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
-.rq-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-radius:12px;padding:20px}
+.rq-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:20px}
 .rq-step-num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:999px;background:var(--rq-paper);border:1px solid var(--rq-si);font-size:12px;font-weight:600;color:var(--rq-ink);margin-bottom:10px}
-.rq-foot{border-top:1px solid rgba(148,163,184,.4);margin-top:56px;padding:24px 20px 44px;color:var(--rq-ag);font-size:13px}
-.rq-foot-in{max-width:1000px;margin:0 auto;display:grid;gap:8px}
+.rq-foot{border-top:1px solid rgba(148,163,184,.38);margin-top:52px;padding:24px 20px 44px;color:var(--rq-ag);font-size:13px}
+.rq-foot-in{max-width:980px;margin:0 auto;display:grid;gap:8px}
+.rq-foot a{display:inline-flex;align-items:center;min-height:36px}
 @media(max-width:800px){.rq-doors,.rq-option-grid,.rq-standard-grid,.rq-grid-3,.rq-grid-4{grid-template-columns:1fr}}
-@media(max-width:640px){.rq-head{position:static}.rq-wrap{padding:24px 16px 56px}.rq-panel{padding:20px 16px}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}}`;
+@media(max-width:640px){.rq-head{position:static}.rq-area{display:none}.rq-wrap{padding:20px 16px 52px}.rq-panel{padding:20px 16px}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}.rq-cta{width:100%}.rq-foot a{min-height:44px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}`;
 
 /** GET /editions/:pubSlug/request : isolated two-door request funnel (Track A + Track B). */
 export function renderEditionRequestPage(input: RequestPageInput): string {
@@ -691,15 +728,14 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 </header>
 
 <main class="rq-wrap">
-  <section aria-labelledby="ed-hero-title">
+  <section class="rq-hero" aria-labelledby="ed-hero-title">
     <span class="rq-eyebrow"><span class="rq-dot" aria-hidden="true"></span>${esc(editionLabel)}</span>
     <h1 class="rq-h1" id="ed-hero-title">Friends of the Chapter</h1>
-    <p class="rq-lede">A small number of local names appear in each issue. Committed inventory, by request.</p>
-    <p class="rq-sub">Choose your path below: reserve committed print and digital space in an upcoming issue, or apply as a Local Specialist Contributor with zero upfront commitment.</p>
+    <p class="rq-lede">Committed inventory, by request. Choose a placement track below and our editorial team replies directly by email.</p>
   </section>
 
   <section id="request-form" aria-labelledby="ed-doors-title">
-    <h2 class="rq-h2" id="ed-doors-title" style="font-size:18px;font-family:var(--rq-sans);font-weight:600;color:var(--rq-ag);letter-spacing:.04em;text-transform:uppercase">Select an inquiry door</h2>
+    <h2 class="rq-doors-kicker" id="ed-doors-title">Choose your track</h2>
     <div class="rq-doors" role="tablist" aria-label="Partner and contributor tracks">
       <button
         type="button"
@@ -707,20 +743,21 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         id="door-tab-a"
         role="tab"
         data-door="anchor_sponsor"
+        tabindex="${activeTrack === "anchor_sponsor" ? "0" : "-1"}"
         aria-selected="${activeTrack === "anchor_sponsor" ? "true" : "false"}"
         aria-controls="door-panel-a"
       >
         <div>
           <div class="rq-door-head">
             <span class="rq-pill rq-pill-em">Door 1 · Track A</span>
-            <span class="rq-note" style="margin:0;font-weight:600">By request only</span>
+            <span class="rq-note" style="font-weight:600">By request only</span>
           </div>
           <div class="rq-door-title">Reserve Issue Space</div>
-          <p class="rq-door-copy">Half-Page, Full-Page, or Inquire-Within Advertorial / One-Page Write-Up. Includes print placement, companion digital edition, and a permanent tracked QR code.</p>
+          <p class="rq-door-copy">Half Page, Full Page, or Advertorial / One-Page Write-Up. Print, companion digital edition, and a permanent tracked QR code.</p>
         </div>
         <div class="rq-door-foot">
           <span>Committed space · Category separation</span>
-          <span aria-hidden="true">&rarr;</span>
+          <span class="rq-door-state" data-door-state="anchor_sponsor">${activeTrack === "anchor_sponsor" ? "Selected" : "Choose Door 1"} <span aria-hidden="true">&rarr;</span></span>
         </div>
       </button>
 
@@ -730,20 +767,21 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         id="door-tab-b"
         role="tab"
         data-door="specialist_contributor"
+        tabindex="${activeTrack === "specialist_contributor" ? "0" : "-1"}"
         aria-selected="${activeTrack === "specialist_contributor" ? "true" : "false"}"
         aria-controls="door-panel-b"
       >
         <div>
           <div class="rq-door-head">
             <span class="rq-pill rq-pill-bl">Door 2 · Track B</span>
-            <span class="rq-note" style="margin:0;font-weight:600">$0 Upfront</span>
+            <span class="rq-note" style="font-weight:600">$0 Upfront</span>
           </div>
           <div class="rq-door-title">Local Specialist Contributor</div>
-          <p class="rq-door-copy">For vetted local specialists including private chefs, personal trainers, and wellness practitioners. $0 upfront and $50 CAD per validated inquiry up to a monthly cap you choose.</p>
+          <p class="rq-door-copy">For vetted local specialists (private chefs, trainers, wellness practitioners). $0 upfront and $50 CAD per validated inquiry up to your monthly cap.</p>
         </div>
         <div class="rq-door-foot">
-          <span>4-point validation · 72-hour review window</span>
-          <span aria-hidden="true">&rarr;</span>
+          <span>4-point validation · 72-hour review</span>
+          <span class="rq-door-state" data-door-state="specialist_contributor">${activeTrack === "specialist_contributor" ? "Selected" : "Choose Door 2"} <span aria-hidden="true">&rarr;</span></span>
         </div>
       </button>
     </div>
@@ -757,9 +795,10 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
       aria-labelledby="door-tab-a"
       ${activeTrack === "anchor_sponsor" ? "" : "hidden"}
     >
-      <span class="rq-pill rq-pill-em">Door 1 · Track A · Reserve Issue Space</span>
-      <h2 class="rq-h2" style="margin-top:10px">Request Issue Space</h2>
-      <p class="rq-sub" style="margin-bottom:20px">Pricing remains request-only while pre-fulfillment. Tell us your preferred placement and issue, and our editorial team will reply by email with availability, creative specs, and timing.</p>
+      <div class="rq-panel-head">
+        <h2 class="rq-h2">Request Issue Space</h2>
+        <p class="rq-note">Share your preferred placement and issue. Our editorial team replies by email with availability, creative specs, and timing.</p>
+      </div>
 
       <form class="rq-form" id="local-paper-request-form" method="post" action="${postHref}" data-thanks="${esc(thanksHref)}" data-track="anchor_sponsor">
         ${sharedHidden}
@@ -768,21 +807,21 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         <div class="rq-field">
           <label>Placement interest</label>
           <div class="rq-option-grid" role="radiogroup" aria-label="Placement interest">
-            <label class="rq-opt">
+            <label class="rq-opt${placement === "half_page" ? " is-checked" : ""}">
               <input type="radio" name="placement_interest" value="half_page"${placement === "half_page" ? " checked" : ""} required>
               <div>
                 <strong>Half Page</strong>
                 <span>Limited committed spaces in print + digital</span>
               </div>
             </label>
-            <label class="rq-opt">
+            <label class="rq-opt${placement === "full_page" ? " is-checked" : ""}">
               <input type="radio" name="placement_interest" value="full_page"${placement === "full_page" ? " checked" : ""}>
               <div>
                 <strong>Full Page</strong>
                 <span>Dedicated page with category separation</span>
               </div>
             </label>
-            <label class="rq-opt">
+            <label class="rq-opt${placement === "advertorial" ? " is-checked" : ""}">
               <input type="radio" name="placement_interest" value="advertorial"${placement === "advertorial" ? " checked" : ""}>
               <div>
                 <strong>Advertorial / One-Page Write-Up</strong>
@@ -795,7 +834,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         <div class="rq-row">
           <div class="rq-field">
             <label for="lp-company">Business name</label>
-            <input id="lp-company" type="text" name="company" required maxlength="160" autocomplete="organization" value="${esc(v.company ?? "")}">
+            <input id="lp-company" type="text" name="company" required maxlength="160" autocomplete="organization" inputmode="text" data-sync="company" value="${esc(v.company ?? "")}">
           </div>
           <div class="rq-field">
             <label for="lp-category">Category</label>
@@ -816,9 +855,9 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
           <div class="rq-field">
             <label>Preferred format</label>
             <div class="rq-radios" role="radiogroup" aria-label="Preferred format">
-              <label class="rq-radio"><input type="radio" name="preferred_format" value="both"${fmt === "both" ? " checked" : ""} required> Both</label>
-              <label class="rq-radio"><input type="radio" name="preferred_format" value="print"${fmt === "print" ? " checked" : ""}> Print</label>
-              <label class="rq-radio"><input type="radio" name="preferred_format" value="digital"${fmt === "digital" ? " checked" : ""}> Digital</label>
+              <label class="rq-radio${fmt === "both" ? " is-checked" : ""}"><input type="radio" name="preferred_format" value="both"${fmt === "both" ? " checked" : ""} required> Both</label>
+              <label class="rq-radio${fmt === "print" ? " is-checked" : ""}"><input type="radio" name="preferred_format" value="print"${fmt === "print" ? " checked" : ""}> Print</label>
+              <label class="rq-radio${fmt === "digital" ? " is-checked" : ""}"><input type="radio" name="preferred_format" value="digital"${fmt === "digital" ? " checked" : ""}> Digital</label>
             </div>
           </div>
         </div>
@@ -826,32 +865,32 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         <div class="rq-row">
           <div class="rq-field">
             <label for="lp-name">Contact name</label>
-            <input id="lp-name" type="text" name="name" required maxlength="120" autocomplete="name" value="${esc(v.name ?? "")}">
+            <input id="lp-name" type="text" name="name" required maxlength="120" autocomplete="name" inputmode="text" data-sync="name" value="${esc(v.name ?? "")}">
           </div>
           <div class="rq-field">
             <label for="lp-email">Email</label>
-            <input id="lp-email" type="email" name="email" required maxlength="320" autocomplete="email" value="${esc(v.email ?? "")}">
+            <input id="lp-email" type="email" name="email" required maxlength="320" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" data-sync="email" value="${esc(v.email ?? "")}">
           </div>
         </div>
 
         <div class="rq-field">
           <label for="lp-phone">Phone <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
-          <input id="lp-phone" type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="(416) 555-0140" value="${esc(v.phone ?? "")}">
+          <input id="lp-phone" type="tel" name="phone" maxlength="40" autocomplete="tel" inputmode="tel" data-sync="phone" placeholder="(416) 555-0140" value="${esc(v.phone ?? "")}">
         </div>
 
         <div class="rq-field">
           <label for="lp-message">Short note <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
-          <textarea id="lp-message" name="message" maxlength="1000" placeholder="Timing, category goals, or questions about editorial specs">${esc(v.message ?? "")}</textarea>
+          <textarea id="lp-message" name="message" maxlength="1000" inputmode="text" placeholder="Timing, category goals, or questions about editorial specs">${esc(v.message ?? "")}</textarea>
         </div>
 
         <label class="rq-check">
-          <input type="checkbox" name="consent" value="true" required${v.consent ? " checked" : ""}>
+          <input type="checkbox" name="consent" value="true" required data-sync-check="consent"${v.consent ? " checked" : ""}>
           <span>I'd like to hear back by email about committed space in the edition. Unsubscribe any time.</span>
         </label>
 
-        <div>
+        <div class="rq-cta-row">
           <button class="rq-cta" type="submit" id="lp-submit">Request issue space</button>
-          <p class="rq-note">Requests only while pre-fulfillment; curated editorial acceptance applies to every placement. No payment is collected on this page.</p>
+          <span class="rq-trust"><span class="rq-dot" aria-hidden="true"></span>No payment today · Curated editorial acceptance · Replies by email</span>
         </div>
       </form>
     </div>
@@ -863,23 +902,24 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
       aria-labelledby="door-tab-b"
       ${activeTrack === "specialist_contributor" ? "" : "hidden"}
     >
-      <span class="rq-pill rq-pill-bl">Door 2 · Track B · Local Specialist Contributor</span>
-      <h2 class="rq-h2" style="margin-top:10px">Apply as a Local Specialist Contributor</h2>
-      <p class="rq-sub" style="margin-bottom:16px">Contribute practical neighbourhood expertise inside The Birch at $0 upfront. You pay $50 CAD only for validated local inquiries routed through our concierge QR intake, capped at the monthly limit you choose.</p>
+      <div class="rq-panel-head">
+        <h2 class="rq-h2">Apply as a Local Specialist Contributor</h2>
+        <p class="rq-note">Contribute neighbourhood expertise at $0 upfront. Pay $50 CAD only for validated inquiries routed via Birch concierge QR, capped monthly.</p>
+      </div>
 
       <div class="rq-standard" aria-label="4-point validation standard and review window">
         <div class="rq-standard-head">
-          <strong style="font-size:14px;color:var(--rq-ink)">4-Point Validation Standard</strong>
+          <strong style="font-size:13.5px;color:var(--rq-ink)">4-Point Validation Standard</strong>
           <span class="rq-pill rq-pill-bl">$0 Upfront · $50 CAD / Validated Inquiry</span>
         </div>
         <div class="rq-standard-grid">
-          <div class="rq-standard-item"><strong>1. Verified contact:</strong> Real email and phone confirmed via gated Birch concierge QR forms.</div>
-          <div class="rq-standard-item"><strong>2. Catchment postal code + intent:</strong> Reader confirms M4W or M4T fit and specific service interest.</div>
-          <div class="rq-standard-item"><strong>3. Single-contributor delivery only:</strong> Each inquiry is delivered solely to you, never shared or auctioned.</div>
-          <div class="rq-standard-item"><strong>4. 30-day dedupe:</strong> Repeat inquiries from the same reader within 30 days are never billed twice.</div>
+          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">1</span><div><strong>Verified contact:</strong> Real email and phone confirmed via gated Birch concierge QR forms.</div></div>
+          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">2</span><div><strong>Catchment postal code + intent:</strong> Reader confirms M4W or M4T fit and service interest.</div></div>
+          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">3</span><div><strong>Single-contributor delivery only:</strong> Delivered solely to you, never shared or auctioned.</div></div>
+          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">4</span><div><strong>30-day dedupe:</strong> Repeat inquiries from the same reader within 30 days are never billed twice.</div></div>
         </div>
         <div class="rq-standard-window">
-          <strong>72-hour auto-approval window:</strong> Every delivered inquiry opens a 72-hour review window so you can flag any out-of-scope inquiry before it counts against your monthly cap. Inquiries not flagged within 72 hours auto-approve cleanly.
+          <strong>72-hour auto-approval window:</strong> Flag any out-of-scope inquiry within 72 hours before it counts toward your monthly cap; unflagged inquiries auto-approve cleanly.
         </div>
       </div>
 
@@ -891,37 +931,40 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         <div class="rq-row">
           <div class="rq-field">
             <label for="sp-specialty">Specialty</label>
-            <input id="sp-specialty" type="text" name="specialty" required maxlength="120" placeholder="Private chef, Pilates trainer, sports physio, skin specialist" value="${esc(v.specialty ?? "")}">
+            <input id="sp-specialty" type="text" name="specialty" required maxlength="120" autocomplete="organization-title" inputmode="text" placeholder="Private chef, Pilates trainer, sports physio, skin specialist" value="${esc(v.specialty ?? "")}">
           </div>
           <div class="rq-field">
             <label for="sp-company">Practice or business name <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
-            <input id="sp-company" type="text" name="company" maxlength="160" autocomplete="organization" placeholder="Your practice or studio name" value="${esc(v.company ?? "")}">
+            <input id="sp-company" type="text" name="company" maxlength="160" autocomplete="organization" inputmode="text" data-sync="company" placeholder="Your practice or studio name" value="${esc(v.company ?? "")}">
           </div>
         </div>
 
         <div class="rq-field">
-          <label for="sp-pitch">1-line expertise pitch</label>
-          <input id="sp-pitch" type="text" name="expertise_pitch" required maxlength="180" placeholder="Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families" value="${esc(v.expertise_pitch ?? "")}">
+          <div class="rq-field-meta">
+            <label for="sp-pitch">1-line expertise pitch</label>
+            <span id="sp-pitch-count">${(v.expertise_pitch ?? "").length} / 180</span>
+          </div>
+          <input id="sp-pitch" type="text" name="expertise_pitch" required maxlength="180" inputmode="text" placeholder="Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families" value="${esc(v.expertise_pitch ?? "")}">
         </div>
 
         <div class="rq-field">
           <label>Monthly inquiry cap</label>
           <div class="rq-option-grid" role="radiogroup" aria-label="Monthly inquiry cap">
-            <label class="rq-opt rq-opt-bl">
+            <label class="rq-opt rq-opt-bl${inquiryCap === 5 ? " is-checked" : ""}">
               <input type="radio" name="monthly_inquiry_cap" value="5"${inquiryCap === 5 ? " checked" : ""} required>
               <div>
                 <strong>5 / month</strong>
                 <span>Up to 5 validated inquiries per month</span>
               </div>
             </label>
-            <label class="rq-opt rq-opt-bl">
+            <label class="rq-opt rq-opt-bl${inquiryCap === 10 ? " is-checked" : ""}">
               <input type="radio" name="monthly_inquiry_cap" value="10"${inquiryCap === 10 ? " checked" : ""}>
               <div>
                 <strong>10 / month</strong>
                 <span>Up to 10 validated inquiries per month</span>
               </div>
             </label>
-            <label class="rq-opt rq-opt-bl">
+            <label class="rq-opt rq-opt-bl${inquiryCap === 20 ? " is-checked" : ""}">
               <input type="radio" name="monthly_inquiry_cap" value="20"${inquiryCap === 20 ? " checked" : ""}>
               <div>
                 <strong>20 / month</strong>
@@ -934,33 +977,33 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         <div class="rq-row">
           <div class="rq-field">
             <label for="sp-name">Contact name</label>
-            <input id="sp-name" type="text" name="name" required maxlength="120" autocomplete="name" value="${esc(v.name ?? "")}">
+            <input id="sp-name" type="text" name="name" required maxlength="120" autocomplete="name" inputmode="text" data-sync="name" value="${esc(v.name ?? "")}">
           </div>
           <div class="rq-field">
             <label for="sp-email">Email</label>
-            <input id="sp-email" type="email" name="email" required maxlength="320" autocomplete="email" value="${esc(v.email ?? "")}">
+            <input id="sp-email" type="email" name="email" required maxlength="320" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" data-sync="email" value="${esc(v.email ?? "")}">
           </div>
         </div>
 
         <div class="rq-row">
           <div class="rq-field">
             <label for="sp-phone">Phone <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
-            <input id="sp-phone" type="tel" name="phone" maxlength="40" autocomplete="tel" placeholder="(416) 555-0190" value="${esc(v.phone ?? "")}">
+            <input id="sp-phone" type="tel" name="phone" maxlength="40" autocomplete="tel" inputmode="tel" data-sync="phone" placeholder="(416) 555-0190" value="${esc(v.phone ?? "")}">
           </div>
           <div class="rq-field">
             <label for="sp-website">Website or Instagram <span style="font-weight:400;color:var(--rq-ag)">(optional)</span></label>
-            <input id="sp-website" type="text" name="website" maxlength="240" placeholder="yourpractice.ca or @handle" value="${esc(v.website ?? "")}">
+            <input id="sp-website" type="text" name="website" maxlength="240" autocomplete="url" inputmode="url" autocapitalize="none" spellcheck="false" placeholder="yourpractice.ca or @handle" value="${esc(v.website ?? "")}">
           </div>
         </div>
 
         <label class="rq-check">
-          <input type="checkbox" name="consent" value="true" required${v.consent ? " checked" : ""}>
+          <input type="checkbox" name="consent" value="true" required data-sync-check="consent"${v.consent ? " checked" : ""}>
           <span>I'd like to hear back by email about contributing as a Local Specialist. Unsubscribe any time.</span>
         </label>
 
-        <div>
+        <div class="rq-cta-row">
           <button class="rq-cta rq-cta-bl" type="submit" id="sp-submit">Apply as a local specialist</button>
-          <p class="rq-note">Curated editorial acceptance applies. No card or upfront payment is collected on this page.</p>
+          <span class="rq-trust"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>$0 upfront · Adjust or pause cap anytime · Curated acceptance</span>
         </div>
       </form>
     </div>
@@ -968,44 +1011,44 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 
   <section class="rq-sec" aria-labelledby="ed-includes-title">
     <h2 class="rq-h2" id="ed-includes-title">What a place includes</h2>
-    <div class="rq-grid rq-grid-3">
+    <div class="rq-grid rq-grid-3" style="margin-top:14px">
       <div class="rq-card">
         <h3 class="rq-h3">Print page</h3>
-        <p class="rq-note" style="margin-top:0">A dedicated page or module printed in the neighbourhood issue, clearly labelled as paid display.</p>
+        <p class="rq-note">A dedicated page or module printed in the neighbourhood issue, clearly labelled as paid display.</p>
       </div>
       <div class="rq-card">
         <h3 class="rq-h3">Digital edition placement</h3>
-        <p class="rq-note" style="margin-top:0">Matching placement inside the companion digital edition for readers who scan into the issue.</p>
+        <p class="rq-note">Matching placement inside the companion digital edition for readers who scan into the issue.</p>
       </div>
       <div class="rq-card">
         <h3 class="rq-h3">Tracked QR with a scan report</h3>
-        <p class="rq-note" style="margin-top:0">A permanent print QR code tied to your placement, with aggregate scan and response reporting.</p>
+        <p class="rq-note">A permanent print QR code tied to your placement, with aggregate scan and response reporting.</p>
       </div>
     </div>
   </section>
 
   <section class="rq-sec" aria-labelledby="ed-how-title">
     <h2 class="rq-h2" id="ed-how-title">How it works</h2>
-    <div class="rq-grid rq-grid-4">
+    <div class="rq-grid rq-grid-4" style="margin-top:14px">
       <div class="rq-card">
         <div class="rq-step-num">1</div>
         <h3 class="rq-h3">Choose your door</h3>
-        <p class="rq-note" style="margin-top:0">Request issue space under Track A or apply as a Local Specialist under Track B.</p>
+        <p class="rq-note">Request issue space under Track A or apply as a Local Specialist under Track B.</p>
       </div>
       <div class="rq-card">
         <div class="rq-step-num">2</div>
         <h3 class="rq-h3">We reply by email</h3>
-        <p class="rq-note" style="margin-top:0">Our editorial team replies directly with availability, category separation, and timing.</p>
+        <p class="rq-note">Our editorial team replies directly with availability, category separation, and timing.</p>
       </div>
       <div class="rq-card">
         <div class="rq-step-num">3</div>
         <h3 class="rq-h3">Artwork and proof</h3>
-        <p class="rq-note" style="margin-top:0">Review your page proof and permanent print QR code before anything goes to press.</p>
+        <p class="rq-note">Review your page proof and permanent print QR code before anything goes to press.</p>
       </div>
       <div class="rq-card">
         <div class="rq-step-num">4</div>
         <h3 class="rq-h3">Live in print &amp; digital</h3>
-        <p class="rq-note" style="margin-top:0">Your placement runs in the issue alongside companion digital attribution reporting.</p>
+        <p class="rq-note">Your placement runs in the issue alongside companion digital attribution reporting.</p>
       </div>
     </div>
   </section>
@@ -1024,26 +1067,149 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
   var tabB = document.getElementById("door-tab-b");
   var panelA = document.getElementById("door-panel-a");
   var panelB = document.getElementById("door-panel-b");
+  var formA = document.getElementById("local-paper-request-form");
+  var formB = document.getElementById("local-paper-specialist-form");
   var status = document.getElementById("ed-form-status");
+  var stateA = document.querySelector('[data-door-state="anchor_sponsor"]');
+  var stateB = document.querySelector('[data-door-state="specialist_contributor"]');
+  var pitchInput = document.getElementById("sp-pitch");
+  var pitchCount = document.getElementById("sp-pitch-count");
+  var currentTrack = ${JSON.stringify(activeTrack)};
 
-  function setDoor(track) {
+  function syncSharedFields(fromForm, toForm) {
+    if (!fromForm || !toForm) return;
+    var keys = ["company", "name", "email", "phone"];
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var src = fromForm.querySelector('[data-sync="' + k + '"]');
+      var dst = toForm.querySelector('[data-sync="' + k + '"]');
+      if (src && dst && dst.value !== src.value) {
+        dst.value = src.value;
+      }
+    }
+    var srcChk = fromForm.querySelector('[data-sync-check="consent"]');
+    var dstChk = toForm.querySelector('[data-sync-check="consent"]');
+    if (srcChk && dstChk) dstChk.checked = srcChk.checked;
+  }
+
+  function wireLiveSync(fromForm, toForm) {
+    if (!fromForm || !toForm) return;
+    var synced = fromForm.querySelectorAll("[data-sync]");
+    for (var i = 0; i < synced.length; i++) {
+      synced[i].addEventListener("input", function(ev) {
+        var k = ev.target.getAttribute("data-sync");
+        var dst = toForm.querySelector('[data-sync="' + k + '"]');
+        if (dst && dst.value !== ev.target.value) dst.value = ev.target.value;
+      });
+    }
+    var chk = fromForm.querySelector('[data-sync-check="consent"]');
+    if (chk) {
+      chk.addEventListener("change", function() {
+        var dst = toForm.querySelector('[data-sync-check="consent"]');
+        if (dst) dst.checked = chk.checked;
+      });
+    }
+  }
+
+  function syncUrl(track) {
+    if (!window.history || !window.history.replaceState || !window.URL) return;
+    try {
+      var u = new URL(window.location.href);
+      u.searchParams.set("track", track);
+      if (track === "anchor_sponsor" && formA) {
+        var sel = formA.querySelector('input[name="placement_interest"]:checked');
+        if (sel && sel.value) u.searchParams.set("placement_interest", sel.value);
+      } else {
+        u.searchParams.delete("placement_interest");
+      }
+      window.history.replaceState(null, "", u.pathname + (u.search ? u.search : "") + u.hash);
+    } catch (_e) {}
+  }
+
+  function syncRadioGroupClasses(form) {
+    if (!form) return;
+    var labels = form.querySelectorAll(".rq-opt, .rq-radio");
+    for (var i = 0; i < labels.length; i++) {
+      var inp = labels[i].querySelector('input[type="radio"]');
+      if (inp) labels[i].classList.toggle("is-checked", inp.checked);
+    }
+  }
+
+  function setDoor(track, opts) {
     var isB = track === "specialist_contributor";
-    if (tabA) tabA.setAttribute("aria-selected", isB ? "false" : "true");
-    if (tabB) tabB.setAttribute("aria-selected", isB ? "true" : "false");
+    if (track !== currentTrack) {
+      syncSharedFields(currentTrack === "specialist_contributor" ? formB : formA, isB ? formB : formA);
+    }
+    currentTrack = isB ? "specialist_contributor" : "anchor_sponsor";
+    if (tabA) {
+      tabA.setAttribute("aria-selected", isB ? "false" : "true");
+      tabA.setAttribute("tabindex", isB ? "-1" : "0");
+    }
+    if (tabB) {
+      tabB.setAttribute("aria-selected", isB ? "true" : "false");
+      tabB.setAttribute("tabindex", isB ? "0" : "-1");
+    }
+    if (stateA) stateA.innerHTML = (isB ? "Choose Door 1" : "Selected") + ' <span aria-hidden="true">&rarr;</span>';
+    if (stateB) stateB.innerHTML = (isB ? "Selected" : "Choose Door 2") + ' <span aria-hidden="true">&rarr;</span>';
     if (panelA) panelA.hidden = isB;
     if (panelB) panelB.hidden = !isB;
     if (status) status.innerHTML = "";
+    if (!opts || opts.updateUrl !== false) syncUrl(currentTrack);
+    if (opts && opts.focusTab) {
+      var targetTab = isB ? tabB : tabA;
+      if (targetTab) targetTab.focus();
+    }
   }
 
   if (tabA) tabA.addEventListener("click", function(){ setDoor("anchor_sponsor"); });
   if (tabB) tabB.addEventListener("click", function(){ setDoor("specialist_contributor"); });
 
+  function onTabKeydown(ev) {
+    if (ev.key === "ArrowRight" || ev.key === "ArrowDown") {
+      ev.preventDefault();
+      setDoor(currentTrack === "anchor_sponsor" ? "specialist_contributor" : "anchor_sponsor", { focusTab: true });
+    } else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") {
+      ev.preventDefault();
+      setDoor(currentTrack === "specialist_contributor" ? "anchor_sponsor" : "specialist_contributor", { focusTab: true });
+    } else if (ev.key === "Home") {
+      ev.preventDefault();
+      setDoor("anchor_sponsor", { focusTab: true });
+    } else if (ev.key === "End") {
+      ev.preventDefault();
+      setDoor("specialist_contributor", { focusTab: true });
+    }
+  }
+  if (tabA) tabA.addEventListener("keydown", onTabKeydown);
+  if (tabB) tabB.addEventListener("keydown", onTabKeydown);
+
+  wireLiveSync(formA, formB);
+  wireLiveSync(formB, formA);
+
+  if (formA) {
+    formA.addEventListener("change", function(ev) {
+      syncRadioGroupClasses(formA);
+      if (ev.target && ev.target.name === "placement_interest" && currentTrack === "anchor_sponsor") {
+        syncUrl("anchor_sponsor");
+      }
+    });
+  }
+  if (formB) {
+    formB.addEventListener("change", function() { syncRadioGroupClasses(formB); });
+  }
+  if (pitchInput && pitchCount) {
+    pitchInput.addEventListener("input", function() {
+      pitchCount.textContent = pitchInput.value.length + " / 180";
+    });
+  }
+
   function wireForm(formId, btnId) {
     var form = document.getElementById(formId);
     var btn = document.getElementById(btnId);
     if (!form || !window.fetch) return;
+    var defaultLabel = btn ? btn.textContent : "";
     form.addEventListener("submit", function(ev){
       ev.preventDefault();
+      if (typeof form.reportValidity === "function" && !form.reportValidity()) return;
       var fd = new FormData(form);
       var track = String(fd.get("track") || form.getAttribute("data-track") || "anchor_sponsor");
       var fields = {
@@ -1083,7 +1249,10 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
           utm_campaign: String(fd.get("utm_campaign") || "")
         }
       };
-      if (btn) btn.disabled = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Sending...";
+      }
       if (status) status.innerHTML = "";
       fetch("/v1/leads", {
         method: "POST",
@@ -1094,13 +1263,19 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
           if (res.ok && res.d && res.d.ok) {
             window.location.assign(form.getAttribute("data-thanks") || "/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request");
           } else {
-            if (btn) btn.disabled = false;
-            if (status) status.innerHTML = '<p class="rq-status rq-status-err" role="alert">' + String((res.d && res.d.error) || "Please check your details and try again.").replace(/</g, "&lt;") + '</p>';
+            if (btn) { btn.disabled = false; btn.textContent = defaultLabel; }
+            if (status) {
+              status.innerHTML = '<p class="rq-status rq-status-err" role="alert">' + String((res.d && res.d.error) || "Please check your details and try again.").replace(/</g, "&lt;") + '</p>';
+              status.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
           }
         })
         .catch(function(){
-          if (btn) btn.disabled = false;
-          if (status) status.innerHTML = '<p class="rq-status rq-status-err" role="alert">Could not send right now. Please try again.</p>';
+          if (btn) { btn.disabled = false; btn.textContent = defaultLabel; }
+          if (status) {
+            status.innerHTML = '<p class="rq-status rq-status-err" role="alert">Could not send right now. Please try again.</p>';
+            status.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
         });
     });
   }
@@ -1181,16 +1356,16 @@ export function renderReaderEditionPage(input: ReaderEditionInput): string {
       <div class="ed-row">
         <div class="ed-field">
           <label for="ed-reader-first-name">First name</label>
-          <input id="ed-reader-first-name" type="text" name="first_name" required maxlength="80" autocomplete="given-name" value="${esc(sv.first_name ?? "")}">
+          <input id="ed-reader-first-name" type="text" name="first_name" required maxlength="80" autocomplete="given-name" inputmode="text" value="${esc(sv.first_name ?? "")}">
         </div>
         <div class="ed-field">
           <label for="ed-reader-postal">Postal code</label>
-          <input id="ed-reader-postal" type="text" name="postal_code" required maxlength="10" autocomplete="postal-code" placeholder="M4W 1A8" value="${esc(sv.postal_code ?? "")}">
+          <input id="ed-reader-postal" type="text" name="postal_code" required maxlength="10" autocomplete="postal-code" inputmode="text" autocapitalize="characters" placeholder="M4W 1A8" value="${esc(sv.postal_code ?? "")}">
         </div>
       </div>
       <div class="ed-field">
         <label for="ed-reader-email">Email</label>
-        <input id="ed-reader-email" type="email" name="email" required maxlength="320" autocomplete="email" placeholder="you@example.com" value="${esc(sv.email ?? "")}">
+        <input id="ed-reader-email" type="email" name="email" required maxlength="320" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="you@example.com" value="${esc(sv.email ?? "")}">
       </div>
       <label class="ed-check">
         <input type="checkbox" name="consent" value="true" required${sv.consent ? " checked" : ""}>

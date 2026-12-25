@@ -1,16 +1,16 @@
 /**
- * Isolated, draft-gated edition routes:
+ * Isolated edition routes:
  *   GET  /thebirch                           (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
- *   GET  /thebirch/rosedale/request          (draft-gated 302 alias -> /editions/rosedale/request)
- *   GET  /thebirch/rosedale/checkout-preview (draft-gated 302 alias -> /editions/rosedale/checkout-preview)
+ *   GET  /thebirch/rosedale/request          (open no-login noindex 302 alias -> /editions/rosedale/request)
+ *   GET  /thebirch/rosedale/checkout-preview (open no-login noindex unlinked 302 alias -> /editions/rosedale/checkout-preview)
  *   GET  /thebirch/rosedale/media-kit        (draft-gated 302 alias -> /thebirch/media-kit)
  *   GET  /thebirch/media-kit                 (draft-gated hosted Media Kit overview page)
- *   GET  /editions/:pubSlug/request
- *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
- *   GET  /editions/:pubSlug/checkout-preview (hidden noindex self-serve print checkout staging preview)
- *   POST /editions/:pubSlug/checkout-preview/stage (staging payload validator; zero live Stripe charges)
+ *   GET  /editions/:pubSlug/request          (open no-login noindex two-door request funnel)
+ *   POST /editions/:pubSlug/request          (open no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
+ *   GET  /editions/:pubSlug/checkout-preview (open no-login noindex unlinked self-serve print checkout staging preview)
+ *   POST /editions/:pubSlug/checkout-preview/stage (open staging payload validator; zero live Stripe charges)
  *   GET  /editions/:pubSlug/:issue/thanks
  *   GET  /editions/:pubSlug/:issue/live      (real Postgres-backed aggregate counts; zero PII)
  *   POST /editions/:pubSlug/:issue/event     (cookieless privacy-first aggregate analytics beacon; zero PII/IP)
@@ -63,6 +63,7 @@ import {
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
   normalizeCanadianPostalCode,
+  normalizeLocalPaperWebsite,
   parseLocalPaperRequest,
   renderBirchMediaKitPage,
   renderEditionNotFoundPage,
@@ -76,6 +77,7 @@ import {
 import {
   renderEditionCheckoutPreviewPage,
   validateCheckoutPreviewSubmission,
+  type CheckoutPreviewTier,
 } from "../lib/editionCheckoutPreview";
 
 const PREVIEW_COOKIE = "br_ed_preview";
@@ -165,6 +167,15 @@ function checkPreviewGate(
   return true;
 }
 
+function captureOptionalPreviewCookie(req: Request, res: Response): void {
+  const expected = (process.env.EDITIONS_PREVIEW_TOKEN ?? "").trim();
+  const fromQuery = str(req.query.preview, 200);
+  if (expected && fromQuery && safeEqual(fromQuery, expected)) {
+    const secure = isHttps(req) ? "; Secure" : "";
+    res.append("Set-Cookie", `${PREVIEW_COOKIE}=${encodeURIComponent(expected)}; Path=/; Max-Age=86400; HttpOnly; SameSite=Lax${secure}`);
+  }
+}
+
 const ALIAS_PASSTHROUGH_PARAMS = [
   "preview",
   "qr",
@@ -172,6 +183,9 @@ const ALIAS_PASSTHROUGH_PARAMS = [
   "br_click",
   "track",
   "placement_interest",
+  "tier",
+  "placement_tier",
+  "editorial_polish",
   "utm_source",
   "utm_medium",
   "utm_campaign",
@@ -234,13 +248,15 @@ router.get(["/thebirch/rosedale/survey", "/thebirch/rosedale/survey/"], (req: Re
 });
 
 router.get(["/thebirch/rosedale/request", "/thebirch/rosedale/request/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/request"));
 });
 
 router.get(["/thebirch/rosedale/checkout-preview", "/thebirch/rosedale/checkout-preview/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/checkout-preview"));
 });
@@ -262,17 +278,24 @@ const CHECKOUT_PREVIEW_STAGE_LIMITER = limiter({ windowMs: 10 * 60_000, max: 40 
 const CHECKOUT_PREVIEW_STAGE_SALT = randomBytes(16).toString("hex");
 
 router.get(["/editions/:pubSlug/checkout-preview", "/editions/:pubSlug/checkout-preview/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
   const pubSlug = validSlug(req.params.pubSlug);
   if (!pubSlug) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
   }
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
+  const rawTier = str(req.query.tier ?? req.query.placement_tier, 30).toLowerCase();
+  const initialTier: CheckoutPreviewTier = rawTier === "half_page" ? "half_page" : "full_page";
+  const rawPolish = str(req.query.editorial_polish, 10).toLowerCase();
+  const initialEditorialPolish = rawPolish === "true" || rawPolish === "1" || rawPolish === "yes";
   res.type("html").send(
     renderEditionCheckoutPreviewPage({
       pubSlug,
       defaultIssue: defaultIssue(),
+      initialTier,
+      initialEditorialPolish,
       qrCode: cleanCode(req.query.qr ?? req.query.code) || cleanCode(readCookie(req, EDITION_QR_COOKIE)) || cleanCode(readCookie(req, "br_qr")),
       brClick: cleanClick(req.query.br_click) || cleanClick(readCookie(req, EDITION_CLICK_COOKIE)),
       utmSource: str(req.query.utm_source, 120),
@@ -283,7 +306,7 @@ router.get(["/editions/:pubSlug/checkout-preview", "/editions/:pubSlug/checkout-
 });
 
 router.post(["/editions/:pubSlug/checkout-preview/stage", "/editions/:pubSlug/checkout-preview/stage/"], jsonBody, (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { json: true, alwaysNoIndex: true, publicCache: "private, no-store", noCookie: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "private, no-store" });
   const pubSlug = validSlug(req.params.pubSlug);
   if (!pubSlug) {
     res.status(404).json({ ok: false, error: "Edition not available." });
@@ -305,12 +328,13 @@ router.post(["/editions/:pubSlug/checkout-preview/stage", "/editions/:pubSlug/ch
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
 router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
   const pubSlug = validSlug(req.params.pubSlug);
   if (!pubSlug) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
   }
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   const rawTrack = str(req.query.track, 40).toLowerCase();
   const initialTrack: LocalPaperTrack =
@@ -336,7 +360,7 @@ router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: 
 });
 
 router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formBody, async (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
   const pubSlug = validSlug(req.params.pubSlug);
   if (!pubSlug) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
@@ -447,7 +471,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
       name: lp.name,
       company: lp.company,
       phone: lp.phone || undefined,
-      website: lp.website || undefined,
+      website: normalizeLocalPaperWebsite(lp.website),
       message: lp.message || undefined,
       path: `/editions/${pubSlug}/request`,
       meta: {
