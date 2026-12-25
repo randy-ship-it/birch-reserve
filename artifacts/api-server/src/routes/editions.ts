@@ -3,6 +3,7 @@
  *   GET  /thebirch                           (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale                  (draft-gated 302 alias -> /editions/rosedale/01)
  *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
+ *   GET  /thebirch/rosedale/request          (draft-gated 302 alias -> /editions/rosedale/request)
  *   GET  /editions/:pubSlug/request
  *   POST /editions/:pubSlug/request          (no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
  *   GET  /editions/:pubSlug/:issue/thanks
@@ -216,6 +217,12 @@ router.get(["/thebirch/rosedale/survey", "/thebirch/rosedale/survey/"], (req: Re
   if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/01/survey.html"));
+});
+
+router.get(["/thebirch/rosedale/request", "/thebirch/rosedale/request/"], (req: Request, res: Response) => {
+  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  captureEditionQrCookies(req, res);
+  res.redirect(302, buildAliasRedirectTarget(req, "/editions/rosedale/request"));
 });
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
