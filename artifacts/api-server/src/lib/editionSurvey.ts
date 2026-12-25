@@ -63,7 +63,7 @@ export const ROSEDALE_01_V1_WRITE_IN_LIMITS: Record<string, number> = {
 };
 
 export const ROSEDALE_01_V2_QUESTIONS: Record<string, SurveyQuestionSpec> = {
-  q1: single(["25_34", "35_44", "45_54", "55_64", "65_plus"]),
+  q1: single(["under_25", "25_34", "35_44", "45_54", "55_64", "65_plus"]),
   q2: single(["single", "living_apart", "partnered_no_kids", "partnered_kids", "starting_fresh"]),
   q3: single(["under_2", "2_5", "6_15", "15_plus", "born_raised"]),
   q4: single(["under_25k", "25k_75k", "75k_200k", "200k_plus", "no_comment"]),
@@ -161,7 +161,7 @@ export function getSurveySpec(surveyId: string, version?: number): SurveyVersion
 
 const POSTAL_PREFIXES = new Set<string>(["M4W", "M4T", "Other"]);
 const PROFILES = new Set<string>(["woman", "man", "undisclosed"]);
-const UNDER45_AGE_OPTIONS = new Set<string>(["25_34", "35_44"]);
+const UNDER45_AGE_OPTIONS = new Set<string>(["under_25", "25_34", "35_44"]);
 const PLUS45_AGE_OPTIONS = new Set<string>(["45_54", "55_64", "65_plus"]);
 const SUBMISSION_ID_RE = /^[A-Za-z0-9_-]{8,128}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

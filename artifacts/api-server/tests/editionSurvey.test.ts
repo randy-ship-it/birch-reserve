@@ -92,6 +92,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
           ["survey.css", /text\/css/i],
           ["survey-config.js", /javascript/i],
           ["assets/img/calm-joints-card.jpg", /image\/jpeg/i],
+          ["assets/img/calm-joints-wordmark.png", /image\/png/i],
           ["assets/img/salmon-centerpiece.jpg", /image\/jpeg/i],
         ];
 
@@ -690,7 +691,7 @@ test("GET /results (v2): auth, v1 row isolation, q22 never returned, multi-selec
             2,
             "M4W",
             "woman",
-            { q1: "35_44", q4: "25k_75k", q8: ["strength", "pilates_yoga"] },
+            { q1: i <= 14 ? "under_25" : "35_44", q4: "25k_75k", q8: ["strength", "pilates_yoga"] },
             { q22: `off the record secret ${i}` },
             false,
           );
@@ -777,6 +778,15 @@ test("GET /results (v2): auth, v1 row isolation, q22 never returned, multi-selec
         });
 
         // q1 itself: M4W/M4T and woman/man unlock, while under45/45plus remain withheld (tautological)
+        assert.equal(data50.questions.q1!.all.n, 50);
+        assert.deepEqual(data50.questions.q1!.all.options, {
+          under_25: 5,
+          "25_34": 9,
+          "35_44": 11,
+          "45_54": 10,
+          "55_64": 9,
+          "65_plus": 6,
+        });
         assert.equal(data50.questions.q1!.segments.M4W.n, 25);
         assert.equal(data50.questions.q1!.segments.M4T.n, 25);
         assert.deepEqual(data50.questions.q1!.segments.under45, { withheld: true });
@@ -928,6 +938,7 @@ test("banned-copy grep across artifacts/api-server/src/editions/rosedale/01/", (
     ["AI-generated", /ai-generated/i],
     ["Quiet Intel", /quiet\s*intel/i],
     ["5,000 houses", /5,000\s+houses/i],
+    ["Rosedale won't say", /rosedale\s+won'?t\s+say/i],
     ["em/en dash", /[\u2014\u2013]|&mdash;|&ndash;/i],
   ];
 
@@ -1061,13 +1072,22 @@ test("POST /event & GET /analytics: cookieless privacy-first beacons, strict val
         });
         assert.equal(rMissingChapter.status, 400);
 
-        // 3) Accept all 7 valid events (including text/plain sendBeacon body), zero cookies, strip PII-like fields
+        const rBadSponsorChapter = await fetch(eventUrl, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({ event_name: "sponsor_click", target_key: "calm_joints", chapter_num: 9 }),
+        });
+        assert.equal(rBadSponsorChapter.status, 400);
+
+        // 3) Accept all valid events (including text/plain sendBeacon body), zero cookies, strip PII-like fields
         const events = [
           { event_name: "page_view", page_slug: "survey", ref_source: "utm:print", email: "secret@example.com", name: "Alice", ip: "1.2.3.4", answers: { q17: "weekly" } },
           { event_name: "page_view", page_slug: "the-split-after-nine", ref_source: "email@leak.com" },
           { event_name: "survey_start", page_slug: "survey", ref_source: "qr:lp-rosedale-01-survey" },
           { event_name: "chapter_view", page_slug: "survey", chapter: 6 },
           { event_name: "expert_link_click", page_slug: "survey", target_key: "oreilly_global_40s" },
+          { event_name: "sponsor_click", page_slug: "survey", target_key: "calm_joints" },
+          { event_name: "sponsor_click", page_slug: "survey", target_key: "calm_joints", chapter_num: 3 },
           { event_name: "share_click", page_slug: "survey", target_key: "hero_share" },
           { event_name: "survey_submit", page_slug: "survey" },
           { event_name: "survey_unlock", page_slug: "survey" },
@@ -1127,20 +1147,23 @@ test("POST /event & GET /analytics: cookieless privacy-first beacons, strict val
             byPage: Array<{ pageSlug: string; count: number }>;
             byChapter: Array<{ chapter: number; count: number }>;
             byExpertLink: Array<{ targetKey: string; count: number }>;
+            bySponsorLink: Array<{ targetKey: string; count: number }>;
             byRefSource: Array<{ refSource: string; count: number }>;
           };
         };
         assert.equal(keyBody.ok, true);
-        assert.equal(keyBody.summary.totalEvents, 8, "is_test row must be excluded by default");
+        assert.equal(keyBody.summary.totalEvents, 10, "is_test row must be excluded by default");
         assert.equal(keyBody.summary.byEvent.page_view, 2);
         assert.equal(keyBody.summary.byEvent.survey_start, 1);
         assert.equal(keyBody.summary.byEvent.chapter_view, 1);
         assert.equal(keyBody.summary.byEvent.expert_link_click, 1);
+        assert.equal(keyBody.summary.byEvent.sponsor_click, 2);
         assert.equal(keyBody.summary.byEvent.share_click, 1);
         assert.equal(keyBody.summary.byEvent.survey_submit, 1);
         assert.equal(keyBody.summary.byEvent.survey_unlock, 1);
         assert.deepEqual(keyBody.summary.byChapter, [{ chapter: 6, count: 1 }]);
         assert.deepEqual(keyBody.summary.byExpertLink, [{ targetKey: "oreilly_global_40s", count: 1 }]);
+        assert.deepEqual(keyBody.summary.bySponsorLink, [{ targetKey: "calm_joints", count: 2 }]);
         assert.ok(keyBody.summary.byRefSource.some((r) => r.refSource === "utm:print" && r.count === 1));
         assert.ok(keyBody.summary.byRefSource.some((r) => r.refSource === "qr:lp-rosedale-01-survey" && r.count === 1));
 
@@ -1151,7 +1174,7 @@ test("POST /event & GET /analytics: cookieless privacy-first beacons, strict val
         });
         assert.equal(rCookie.status, 200);
         const cookieBody = (await rCookie.json()) as { summary: { totalEvents: number } };
-        assert.equal(cookieBody.summary.totalEvents, 9);
+        assert.equal(cookieBody.summary.totalEvents, 11);
 
         // 7) GET /analytics also succeeds with signed Friday ?k= link token
         const kTok = sign("ana", { v: "1", by: "owner@birchreserve.net" }, 3600_000);
@@ -1162,17 +1185,21 @@ test("POST /event & GET /analytics: cookieless privacy-first beacons, strict val
   );
 });
 
-test("question_skip allow-list, zero PII storage, and < 10 withholding gate on 'Rosedale won't say' in both /results and /analytics", async () => {
+test("question_skip allow-list, zero PII storage, and < 10 withholding gate on 'Questions left blank' in both /results and /analytics", async () => {
   const pg = await freshSurveyDb(false);
   await store.db();
   const surveyJs = fs.readFileSync(
     path.resolve(process.cwd(), "src/editions/rosedale/01/survey.js"),
     "utf8",
   );
-  assert.ok(surveyJs.includes("even what Rosedale won't say stays anonymous"), "Chapter 06 header must note anonymous aggregate silence");
+  assert.ok(
+    surveyJs.includes("Skipping any question is completely fine. We only count aggregate skip rates, so your answers stay anonymous."),
+    "Chapter 06 header must note anonymous aggregate skip rates",
+  );
+  assert.doesNotMatch(surveyJs, /rosedale\s+won'?t\s+say/i, "survey.js must not contain literal 'Rosedale won't say'");
   assert.ok(
     surveyJs.includes("The questions the neighbourhood skipped most will unlock here once enough neighbours weigh in."),
-    "Unlocked results must include the < 10 placeholder copy for Rosedale won't say",
+    "Unlocked results must include the < 10 placeholder copy for Questions left blank",
   );
 
   await withEnv(
@@ -1367,6 +1394,174 @@ test("question_skip allow-list, zero PII storage, and < 10 withholding gate on '
         assert.deepEqual(byQ.get("q17"), { questionId: "q17", chapter: 6, skipCount: 8, skipRate: 80 });
         assert.deepEqual(byQ.get("q18"), { questionId: "q18", chapter: 6, skipCount: 4, skipRate: 40 });
         assert.deepEqual(byQ.get("q22"), { questionId: "q22", chapter: 7, skipCount: 7, skipRate: 70 });
+      });
+    },
+  );
+});
+
+test("Calm Joints survey sponsor placements: wordmark asset, UTM/rel/tracking attributes, and zero banned copy/dashes", () => {
+  const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
+  const logoPath = path.join(bundleDir, "assets/img/calm-joints-wordmark.png");
+  assert.ok(fs.existsSync(logoPath), "calm-joints-wordmark.png must exist in rosedale/01/assets/img");
+
+  // Verify PNG header and exact 1600x437 dimensions
+  const png = fs.readFileSync(logoPath);
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a", "calm-joints-wordmark.png must be a valid PNG");
+  assert.equal(png.readUInt32BE(16), 1600, "calm-joints-wordmark.png width must be 1600");
+  assert.equal(png.readUInt32BE(20), 437, "calm-joints-wordmark.png height must be 437");
+
+  const surveyHtml = fs.readFileSync(path.join(bundleDir, "survey.html"), "utf8");
+  const surveyJs = fs.readFileSync(path.join(bundleDir, "survey.js"), "utf8");
+  const surveyCss = fs.readFileSync(path.join(bundleDir, "survey.css"), "utf8");
+
+  // 1) Landing page sponsor band in survey.html
+  assert.ok(
+    surveyHtml.includes('src="/editions/rosedale/01/assets/img/calm-joints-wordmark.png"'),
+    "survey.html must render calm-joints-wordmark.png",
+  );
+  assert.ok(surveyHtml.includes("Sponsored · Health &amp; Fitness"), "survey.html must label Sponsored · Health & Fitness");
+  assert.ok(surveyHtml.includes("Visit calmjoints.org"), "survey.html must include Visit calmjoints.org link");
+  const htmlSponsorAnchors = [...surveyHtml.matchAll(/<a\b[^>]*data-sponsor-link="calm_joints"[^>]*>/gi)].map((m) => m[0]!);
+  assert.equal(htmlSponsorAnchors.length, 1, "survey.html must include one Calm Joints sponsor anchor");
+  for (const tag of htmlSponsorAnchors) {
+    assert.ok(
+      tag.includes('href="https://calmjoints.org/?utm_source=thebirch&amp;utm_medium=survey&amp;utm_campaign=rosedale-01"'),
+      `survey.html sponsor anchor must use exact UTM URL: ${tag}`,
+    );
+    assert.match(tag, /target="_blank"/i);
+    assert.match(tag, /rel="noopener noreferrer"/i);
+  }
+
+  // 2) Chapter 03 & Unlocked Results placements + sponsor_click tracking in survey.js
+  assert.ok(
+    surveyJs.includes("https://calmjoints.org/?utm_source=thebirch&utm_medium=survey&utm_campaign=rosedale-01"),
+    "survey.js must use exact Calm Joints UTM URL",
+  );
+  assert.ok(
+    surveyJs.includes("/editions/rosedale/01/assets/img/calm-joints-wordmark.png"),
+    "survey.js must reference calm-joints-wordmark.png",
+  );
+  assert.ok(surveyJs.includes("'data-sponsor-link':'calm_joints'"), "survey.js must tag sponsor links with data-sponsor-link=calm_joints");
+  assert.ok(surveyJs.includes("'data-sponsor-chapter':'3'"), "survey.js must tag Chapter 03 / Health sponsor links with chapter 3");
+  assert.ok(surveyJs.includes("trackEvent('sponsor_click'"), "survey.js must log sponsor_click events");
+  assert.ok(surveyJs.includes("renderSponsor('chapter')"), "survey.js must render sponsor card in Chapter 03");
+  assert.ok(surveyJs.includes("renderSponsor('results')"), "survey.js must render sponsor strip in Exercise & Health results");
+
+  // 3) Zero em/en dashes across survey.html, survey.js, and survey.css
+  for (const [name, content] of [
+    ["survey.html", surveyHtml],
+    ["survey.js", surveyJs],
+    ["survey.css", surveyCss],
+  ] as const) {
+    assert.doesNotMatch(content, /[\u2014\u2013]|&mdash;|&ndash;/i, `${name} must contain zero em/en dashes`);
+  }
+
+  // 4) Age question q1 includes Under 25 (18-24) while keeping all existing keys intact
+  assert.ok(surveyJs.includes('["under_25","Under 25 (18-24)"]'), "survey.js q1 must include Under 25 (18-24)");
+  for (const key of ['"25_34"', '"35_44"', '"45_54"', '"55_64"', '"65_plus"']) {
+    assert.ok(surveyJs.includes(key), `survey.js q1 must preserve backward-compatible key ${key}`);
+  }
+});
+
+test("POST /submit accepts q1=under_25 and stores it cleanly without breaking existing brackets", async () => {
+  const pg = await freshSurveyDb(true);
+  await withEnv(
+    { EDITIONS_PREVIEW_TOKEN: "under25-tok", EDITIONS_PUBLIC_ENABLED: undefined },
+    async () => {
+      await withServer(async (baseUrl) => {
+        const url = `${baseUrl}/editions/rosedale/01/survey/api/submit`;
+        const r = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-editions-preview": "under25-tok" },
+          body: JSON.stringify({
+            surveyId: "rosedale-01",
+            version: 2,
+            submissionId: "sub-under25-0001",
+            postalPrefix: "M4W",
+            profile: "woman",
+            answers: { q1: "under_25", q7: "4_5" },
+            writeIns: {},
+          }),
+        });
+        assert.equal(r.status, 200);
+        assert.equal(r.headers.get("set-cookie"), null);
+        const schema = store.adSchema();
+        const rows = await pg.query<{ answers: Record<string, unknown> }>(
+          `SELECT answers FROM ${schema}.edition_survey_responses WHERE submission_id = 'sub-under25-0001'`,
+        );
+        assert.equal(rows.rows.length, 1);
+        assert.equal(rows.rows[0]!.answers.q1, "under_25");
+      });
+    },
+  );
+});
+
+test("Editorial Results Preview: explicit Example/Illustrative labeling in HTML/JS, zero fake numbers in /survey/api/results, and 401 when locked", async () => {
+  await freshSurveyDb(true);
+  const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
+  const surveyHtml = fs.readFileSync(path.join(bundleDir, "survey.html"), "utf8");
+  const surveyJs = fs.readFileSync(path.join(bundleDir, "survey.js"), "utf8");
+
+  // 1) Explicit Example / Illustrative preview labeling in survey.html and survey.js
+  assert.match(surveyHtml, /Illustrative preview · Example data/i);
+  assert.match(surveyHtml, /Example preview/i);
+  assert.match(surveyHtml, /Example figures showing the layout only\. Real Rosedale results replace this automatically once enough neighbours weigh in\./);
+  assert.match(surveyHtml, /<meta name="robots" content="noindex, nofollow">/i);
+  assert.doesNotMatch(surveyHtml, /rosedale\s+won'?t\s+say/i);
+
+  assert.ok(surveyJs.includes("Illustrative preview \\u00b7 Example data"), "survey.js must carry Illustrative preview label");
+  assert.ok(
+    surveyJs.includes("Example figures showing the layout only. Real Rosedale results replace this automatically once enough neighbours weigh in."),
+    "survey.js must carry calm illustrative disclaimer",
+  );
+  assert.ok(surveyJs.includes("All (Example)"), "survey.js split switcher must label All (Example) during preview mode");
+  assert.ok(surveyJs.includes("Real answers collected so far: "), "survey.js must show real answer count honestly");
+  assert.ok(surveyJs.includes("Questions ") && surveyJs.includes("'left blank'"), "survey.js must title skip module 'Questions left blank'");
+  assert.doesNotMatch(surveyJs, /rosedale\s+won'?t\s+say/i);
+
+  // 2) /survey/api/results remains 401 when locked and NEVER returns fake numbers when real n < 10
+  await withEnv(
+    { EDITIONS_PREVIEW_TOKEN: "preview-check-tok", EDITIONS_PUBLIC_ENABLED: undefined },
+    async () => {
+      await withServer(async (baseUrl) => {
+        const apiBase = `${baseUrl}/editions/rosedale/01/survey/api`;
+        const previewHdr = { "x-editions-preview": "preview-check-tok", "content-type": "application/json" };
+
+        const rLocked = await fetch(`${apiBase}/results`, { headers: previewHdr });
+        assert.equal(rLocked.status, 401);
+        assert.equal(rLocked.headers.get("x-robots-tag"), "noindex, nofollow");
+
+        const rUnlock = await fetch(`${apiBase}/unlock`, {
+          method: "POST",
+          headers: previewHdr,
+          body: JSON.stringify({
+            surveyId: "rosedale-01",
+            firstName: "Nora",
+            email: "nora@example.com",
+            postalCode: "M4W 1A1",
+            optIn: false,
+          }),
+        });
+        assert.equal(rUnlock.status, 200);
+        const { resultsToken } = (await rUnlock.json()) as { resultsToken: string };
+
+        const rReal = await fetch(`${apiBase}/results`, {
+          headers: { "x-editions-preview": "preview-check-tok", authorization: `Bearer ${resultsToken}` },
+        });
+        assert.equal(rReal.status, 200);
+        assert.equal(rReal.headers.get("x-robots-tag"), "noindex, nofollow");
+        const realBody = (await rReal.json()) as {
+          questions: Record<string, { all: { n: number; withheld?: boolean; options?: Record<string, number> } }>;
+          wontSay: { sampleCount: number; withheld: boolean; questions: unknown[] };
+        };
+        assert.equal(realBody.wontSay.sampleCount, 0);
+        assert.equal(realBody.wontSay.withheld, true);
+        assert.deepEqual(realBody.wontSay.questions, []);
+        for (const qId of ["q1", "q4", "q7", "q17"]) {
+          assert.equal(realBody.questions[qId]!.all.n, 0);
+          assert.equal(realBody.questions[qId]!.all.withheld, true);
+          assert.equal(realBody.questions[qId]!.all.options, undefined);
+        }
       });
     },
   );
