@@ -1073,22 +1073,35 @@ test("reusable Postgres-backed reader signup + FSA normalization + CASL consent 
   }
 });
 
-test("birchreserve.net hub home page includes restrained 2027 neighbourhood rollout line with zero broken 404 links or banned terms", () => {
+test("birchreserve.net hub home page teases The Birch circular with request-only CTA and zero banned terms", () => {
   const rolloutPath = path.resolve(process.cwd(), "../clinichub-media/src/components/br/neighbourhood-rollout.tsx");
   const homePath = path.resolve(process.cwd(), "../clinichub-media/src/pages/br/home.tsx");
   const rolloutSrc = fs.readFileSync(rolloutPath, "utf8");
   const homeSrc = fs.readFileSync(homePath, "utf8");
 
   const expectedCopy =
-    "Local wellness inspiration, neighbourhood by neighbourhood. Launching in Rosedale and Summerhill (M4W & M4T) in early 2027, with Moore Park, Forest Hill, North Toronto, and The Beaches next.";
-  assert.ok(rolloutSrc.includes(expectedCopy), "rollout component must contain exact approved 2027 copy");
+    "Reserve committed space in The Birch, our print and digital local wellness circular. First issue opens in Rosedale and Moore Park (M4W & M4T) in early 2027, expanding across the GTA's top neighbourhoods.";
+  assert.ok(rolloutSrc.includes('data-testid="home-neighbourhood-rollout"'), "rollout section must keep home-neighbourhood-rollout testid");
+  assert.ok(rolloutSrc.includes('id="home-rollout-label"'), "rollout eyebrow must keep home-rollout-label id");
+  assert.ok(rolloutSrc.includes("The Birch · Local wellness circular"), "rollout eyebrow must match approved copy");
+  assert.ok(rolloutSrc.includes(expectedCopy), "rollout component must contain exact approved The Birch copy");
+  assert.ok(
+    rolloutSrc.includes("Print page, companion digital edition, and tracked QR reporting. By request only."),
+    "rollout component must contain exact approved supporting line",
+  );
   assert.ok(homeSrc.includes("<NeighbourhoodRollout"), "home page must render <NeighbourhoodRollout />");
 
-  // Must not link live homepage visitors to draft-gated /editions/* (would 404 while EDITIONS_PUBLIC_ENABLED is off)
-  assert.doesNotMatch(rolloutSrc, /href=|\/editions\//i, "rollout block must stay plain unlinked text while editions are gated");
+  // Single request-only CTA linking to /editions/rosedale/request with rel="nofollow" (never Issue 01 preview)
+  const hrefs = [...rolloutSrc.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, ["/editions/rosedale/request"], "rollout block must contain only the request-only CTA href");
+  assert.ok(rolloutSrc.includes('rel="nofollow"'), "rollout CTA must include rel=nofollow");
+  assert.ok(rolloutSrc.includes('data-testid="home-rollout-cta"'), "rollout CTA must include home-rollout-cta testid");
+  assert.ok(rolloutSrc.includes("Request a place"), "rollout CTA must read Request a place");
+  assert.doesNotMatch(rolloutSrc, /\/editions\/rosedale\/01|\/thebirch/i, "rollout block must not link directly to Issue 01 preview");
+
   assert.doesNotMatch(
     rolloutSrc,
-    /scale\s*health|scalehealth|\bexclusive\b|\balign\b|\bchi\b|clairvoyant|mullet\s*realty|\bgordon\b|\bullman\b|\brandy\b|\bfounder\b|affluent|well-heeled|\$190|\$490|—|–/i,
+    /scale\s*health|scalehealth|\bexclusive\b|\balign\b|\bchi\b|clairvoyant|mullet\s*realty|\bgordon\b|\bullman\b|\brandy\b|\bgilling\b|\bfounder\b|affluent|well-heeled|\$190|\$490|\$1,?900|\$10k|rate\s*card|checkout|—|–/i,
     "rollout block must contain zero banned terms, hype, pricing, or em/en dashes",
   );
 });
