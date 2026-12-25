@@ -5,8 +5,9 @@
  *   GET  /thebirch/rosedale/survey           (draft-gated 302 alias -> /editions/rosedale/01/survey.html)
  *   GET  /thebirch/rosedale/request          (open no-login noindex 302 alias -> /editions/rosedale/request)
  *   GET  /thebirch/rosedale/checkout-preview (open no-login noindex unlinked 302 alias -> /editions/rosedale/checkout-preview)
- *   GET  /thebirch/rosedale/media-kit        (draft-gated 302 alias -> /thebirch/media-kit)
- *   GET  /thebirch/media-kit                 (draft-gated hosted Media Kit overview page)
+ *   GET  /thebirch/rosedale/media-kit        (open no-login noindex 302 alias -> /thebirch/media-kit)
+ *   GET  /thebirch/media-kit                 (open no-login noindex hosted Media Kit overview page)
+ *   GET  /thebirch/rosedale/routes           (open no-login noindex full-screen GPS route & drop proof map wrapper)
  *   GET  /editions/:pubSlug/request          (open no-login noindex two-door request funnel)
  *   POST /editions/:pubSlug/request          (open no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
  *   GET  /editions/:pubSlug/checkout-preview (open no-login noindex unlinked self-serve print checkout staging preview)
@@ -66,6 +67,7 @@ import {
   normalizeLocalPaperWebsite,
   parseLocalPaperRequest,
   renderBirchMediaKitPage,
+  renderBirchRosedaleRoutesPage,
   renderEditionNotFoundPage,
   renderEditionRequestPage,
   renderEditionThanksPage,
@@ -262,15 +264,24 @@ router.get(["/thebirch/rosedale/checkout-preview", "/thebirch/rosedale/checkout-
 });
 
 router.get(["/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   res.redirect(302, buildAliasRedirectTarget(req, "/thebirch/media-kit"));
 });
 
 router.get(["/thebirch/media-kit", "/thebirch/media-kit/"], (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res, { alwaysNoIndex: true })) return;
+  setRobotsHeaders(res, { alwaysNoIndex: true });
+  captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   res.type("html").send(renderBirchMediaKitPage());
+});
+
+router.get(["/thebirch/rosedale/routes", "/thebirch/rosedale/routes/"], (req: Request, res: Response) => {
+  setRobotsHeaders(res, { alwaysNoIndex: true });
+  captureOptionalPreviewCookie(req, res);
+  captureEditionQrCookies(req, res);
+  res.type("html").send(renderBirchRosedaleRoutesPage());
 });
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/checkout-preview */

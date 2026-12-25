@@ -38,7 +38,7 @@ export function reportOnlyCsp(env: NodeJS.ProcessEnv = process.env): string {
     "img-src 'self' data: blob: https:",
     "media-src 'self' blob: data: https://*.elevenlabs.io",
     `connect-src 'self' ${BIRCH} https://plausible.io https://*.elevenlabs.io wss://*.elevenlabs.io https://api.x.ai wss://api.x.ai https://challenges.cloudflare.com https://api.stripe.com https://*.clerk.accounts.dev https://clerk.birchreserve.net https://*.google-analytics.com https://*.analytics.google.com https://vitals.vercel-insights.com`,
-    `frame-src 'self' ${BIRCH} https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://cal.com https://*.elevenlabs.io`,
+    `frame-src 'self' ${BIRCH} https://challenges.cloudflare.com https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://cal.com https://*.elevenlabs.io https://fridayapp.org`,
     "worker-src 'self' blob:",
     "form-action 'self' https://checkout.stripe.com",
     "base-uri 'self'",
