@@ -212,7 +212,7 @@ export default function BrHome() {
       {/* 5. Trusted Agency Partners (Randy Nov 24 2026 t8289u; rate-card model, same as /agencies). */}
       <TrustedAgencyPartners />
 
-      {/* 5b. Restrained 2027 neighbourhood rollout line (plain unlinked text while editions stay draft-gated). */}
+      {/* 5b. The Birch, Rosedale discovery card (Preview Issue 01, Media Kit, Request a Place). */}
       <NeighbourhoodRollout />
 
       {/* 2c. Categories + Questions brands ask moved up: strip under the hero, compact questions by the kit CTA (Nov 21). */}
