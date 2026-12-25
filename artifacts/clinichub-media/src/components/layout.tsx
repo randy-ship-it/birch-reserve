@@ -37,6 +37,7 @@ const NAV_LINKS = [
   { href: '/rates', label: 'Rates' },
   { href: '/hubs', label: 'Clinic layers' },
   { href: '/media-kit', label: 'Media kit' },
+  { href: '/thebirch/rosedale', label: 'The Birch', nofollow: true },
   { href: '/agencies', label: 'Agencies' },
   { href: '/buyers', label: 'Buyers' },
 ] as const;
@@ -44,6 +45,7 @@ const NAV_LINKS = [
 const FOOTER_COLS = [
   { label: 'Advertise', items: [{ href: '/advertise/brands', label: 'Brands' }, { href: '/advertise/local', label: 'Local businesses & studios' }, { href: '/rates', label: 'Rates' }, { href: '/match', label: 'Match your audience' }, { href: '/audiences', label: 'Audience insights' }, { href: '/media-kit', label: 'Media kit' }, { href: MEDIA_KIT_ONE_PAGER_HREF, label: 'Media kit PDF' }] },
   { label: 'Publish', items: [{ href: '/publish/brands', label: 'Brands' }, { href: '/publish/studios', label: 'Studios & retail' }, { href: 'https://www.scalehealth.ca/clinichubs', label: 'scalehealth.ca/clinichubs' }] },
+  { label: 'The Birch', items: [{ href: '/thebirch/rosedale', label: 'The Birch, Rosedale', nofollow: true }, { href: '/thebirch/media-kit', label: 'Media Kit', nofollow: true }, { href: '/thebirch/rosedale/request', label: 'Partner & Advertiser Inquiries', nofollow: true }] },
   { label: 'More', items: [{ href: '/blog', label: 'Blog' }, { href: '/hubs', label: 'Clinic layers' }, { href: '/agencies', label: 'Agencies' }, { href: '/partners', label: 'Partnerships' }, { href: '/media-buyers', label: 'Media buyers' }, { href: '/buyers', label: 'Buyers' }, { href: '/llms.txt', label: 'llms.txt' }, { href: '/inventory', label: 'Partner inventory' }, { href: '/insights', label: 'Insights' }, { href: '/about', label: 'About' }, { href: '/terms', label: 'Terms' }, { href: '/privacy', label: 'Privacy' }] },
 ] as const;
 
@@ -124,7 +126,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
 
           {/* Desktop Nav: Advertise (Brands / Local) · Publish (Brands / Studios) · tools */}
-          <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-sm [&>a]:whitespace-nowrap text-foreground" data-testid="main-nav">
+          <nav className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-sm [&>a]:whitespace-nowrap text-foreground" data-testid="main-nav">
             {NAV_GROUPS.map((g) => (
               <div key={g.label} className="group relative">
                 <button type="button" className="inline-flex items-center gap-1 py-5 font-medium hover:text-foreground/70" aria-haspopup="true">
@@ -141,7 +143,14 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             ))}
             {NAV_LINKS.map((l) => (
-              <a key={l.href} href={l.href} className="hover:text-foreground/70 transition-colors">{l.label}</a>
+              <a
+                key={l.href}
+                href={l.href}
+                rel={'nofollow' in l && l.nofollow ? 'nofollow' : undefined}
+                className="hover:text-foreground/70 transition-colors"
+              >
+                {l.label}
+              </a>
             ))}
             <span className="hidden xl:inline-flex"><CurrencyToggle className="[&_button]:min-h-8 [&_button]:min-w-9" /></span>
             <KitCta placement="nav" size="sm" sub={null} testId="nav-kit-cta" />
@@ -184,7 +193,15 @@ export function Layout({ children }: { children: ReactNode }) {
             ))}
             <div className="flex flex-col">
               {NAV_LINKS.map((l) => (
-                <a key={l.href} href={l.href} onClick={() => setMobileMenuOpen(false)} className="border-b border-border/60 py-3 font-medium">{l.label}</a>
+                <a
+                  key={l.href}
+                  href={l.href}
+                  rel={'nofollow' in l && l.nofollow ? 'nofollow' : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="border-b border-border/60 py-3 font-medium"
+                >
+                  {l.label}
+                </a>
               ))}
             </div>
           </div>
@@ -225,12 +242,20 @@ export function Layout({ children }: { children: ReactNode }) {
             </p>
           </div>
 
-          <div className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-3 sm:gap-16">
+          <div className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-4 sm:gap-10 lg:gap-12">
             {FOOTER_COLS.map((c) => (
               <div key={c.label} className="flex min-w-0 flex-col gap-0 text-sm md:gap-3">
                 <span className="text-xs font-medium uppercase tracking-widest text-foreground/50 mb-1">{c.label}</span>
                 {c.items.map((it) => (
-                  <a key={it.href} href={it.href} className="break-words py-2.5 hover:text-foreground/70 transition-colors md:py-0">{/* URL-style labels break after the slash, not mid-word (design cal, Nov 23 2026). */}{it.label.includes("/") ? <>{it.label.slice(0, it.label.indexOf("/") + 1)}<wbr />{it.label.slice(it.label.indexOf("/") + 1)}</> : it.label}</a>
+                  <a
+                    key={it.href}
+                    href={it.href}
+                    rel={'nofollow' in it && it.nofollow ? 'nofollow' : undefined}
+                    className="break-words py-2.5 hover:text-foreground/70 transition-colors md:py-0"
+                  >
+                    {/* URL-style labels break after the slash, not mid-word (design cal, Nov 23 2026). */}
+                    {it.label.includes("/") && !it.label.startsWith("/") ? <>{it.label.slice(0, it.label.indexOf("/") + 1)}<wbr />{it.label.slice(it.label.indexOf("/") + 1)}</> : it.label}
+                  </a>
                 ))}
               </div>
             ))}

@@ -150,22 +150,25 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   assert.ok(
     html.includes('<div class="wrap finq" aria-label="Work With Us">') &&
       html.includes('<div class="finq-k"><span class="dot em"></span>Work With Us</div>') &&
+      html.includes('<a class="finq-sec" href="/thebirch/media-kit">Media kit</a>') &&
       html.includes('<a class="finq-sec" href="/editions/rosedale/request">Local partner request</a>'),
-    `${label}: must include styled .finq Work With Us footer band`,
+    `${label}: must include styled .finq Work With Us footer band with Media kit and Local partner request links`,
   );
 
-  // Allowed links: /editions/*, /v1/ads/qr/*, #anchors, colophon Birch Reserve / agencies links, Calm Joints sponsored link, and explicit editorial local studio URLs (never /buy, /v1/ads/c, or /ads/admin/)
+  // Allowed links: /editions/*, /thebirch/media-kit, /v1/ads/qr/*, #anchors, colophon Birch Reserve / agencies links, Calm Joints sponsored link, and explicit editorial local studio URLs (never /buy, /v1/ads/c, or /ads/admin/)
   assert.doesNotMatch(html, /\/ads\/admin\//i, `${label}: must never reference admin-authenticated /ads/admin/ URLs`);
   assert.doesNotMatch(html, /<svg\b[^>]*\bclass="qr"/i, `${label}: must not contain placeholder <svg class="qr"> markup`);
   assert.ok(html.includes('<script async src="/ads/px.js"></script>'), `${label}: must load /ads/px.js`);
   const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
   assert.ok(hrefs.includes("https://birchreserve.net"), `${label}: must include https://birchreserve.net footer link`);
   assert.ok(hrefs.includes("https://birchreserve.net/agencies"), `${label}: must keep agencies link intact`);
+  assert.ok(hrefs.includes("/thebirch/media-kit"), `${label}: must link to /thebirch/media-kit`);
   assert.ok(hrefs.includes("/editions/rosedale/request"), `${label}: must link local partner requests to /editions/rosedale/request`);
   for (const href of hrefs) {
     assert.notEqual(href, "/", `${label}: must not link to relative root /`);
     assert.ok(
       href.startsWith("/editions/") ||
+        href === "/thebirch/media-kit" ||
         href.startsWith("/v1/ads/qr/birch-rs01-") ||
         href.startsWith("#") ||
         href === "/agencies" ||
@@ -203,11 +206,11 @@ function assertEditionIsolationAndHygiene(html: string, label: string): void {
   assert.doesNotMatch(visible, /\bclairvoyant\b|\bmedvibe\b|\bfriday\b/i, `${label}: must contain zero forbidden internal names`);
   assert.doesNotMatch(visible, /\brandy\b|\bfounder\b/i, `${label}: must contain zero personal names or Founder title`);
 
-  // Every <a href="..."> must stay strictly inside /editions/* or page anchors (#...)
+  // Every <a href="..."> must stay strictly inside /editions/*, /thebirch/media-kit, or page anchors (#...)
   const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
   for (const href of hrefs) {
     assert.ok(
-      href.startsWith("/editions/") || href.startsWith("#"),
+      href.startsWith("/editions/") || href === "/thebirch/media-kit" || href.startsWith("#"),
       `${label}: link "${href}" escapes isolated edition routes`,
     );
   }
@@ -1163,11 +1166,15 @@ test("reusable Postgres-backed reader signup + FSA normalization + CASL consent 
   }
 });
 
-test("birchreserve.net hub home page teases The Birch circular with request-only CTA and zero banned terms", () => {
+test("birchreserve.net discovery: top nav, footer, homepage card, and /agencies banner link cleanly to The Birch with zero banned terms", () => {
   const rolloutPath = path.resolve(process.cwd(), "../clinichub-media/src/components/br/neighbourhood-rollout.tsx");
   const homePath = path.resolve(process.cwd(), "../clinichub-media/src/pages/br/home.tsx");
+  const layoutPath = path.resolve(process.cwd(), "../clinichub-media/src/components/layout.tsx");
+  const agenciesPath = path.resolve(process.cwd(), "../clinichub-media/src/pages/br/agencies.tsx");
   const rolloutSrc = fs.readFileSync(rolloutPath, "utf8");
   const homeSrc = fs.readFileSync(homePath, "utf8");
+  const layoutSrc = fs.readFileSync(layoutPath, "utf8");
+  const agenciesSrc = fs.readFileSync(agenciesPath, "utf8");
 
   const expectedCopy =
     "Reserve committed space in The Birch, our print and digital local wellness circular. First issue opens in Rosedale and Moore Park (M4W & M4T) in early 2027, expanding across the GTA's top neighbourhoods.";
@@ -1181,19 +1188,216 @@ test("birchreserve.net hub home page teases The Birch circular with request-only
   );
   assert.ok(homeSrc.includes("<NeighbourhoodRollout"), "home page must render <NeighbourhoodRollout />");
 
-  // Single request-only CTA linking to /editions/rosedale/request with rel="nofollow" (never Issue 01 preview)
+  // Three clear discovery CTAs on homepage card: Preview Issue 01, View Media Kit, Request a Place
   const hrefs = [...rolloutSrc.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(hrefs, ["/editions/rosedale/request"], "rollout block must contain only the request-only CTA href");
-  assert.ok(rolloutSrc.includes('rel="nofollow"'), "rollout CTA must include rel=nofollow");
-  assert.ok(rolloutSrc.includes('data-testid="home-rollout-cta"'), "rollout CTA must include home-rollout-cta testid");
-  assert.ok(rolloutSrc.includes("Request a place"), "rollout CTA must read Request a place");
-  assert.doesNotMatch(rolloutSrc, /\/editions\/rosedale\/01|\/thebirch/i, "rollout block must not link directly to Issue 01 preview");
-
+  assert.deepEqual(
+    hrefs,
+    ["/thebirch/rosedale", "/thebirch/media-kit", "/thebirch/rosedale/request"],
+    "rollout card must expose Preview Issue 01, View Media Kit, and Request a Place links",
+  );
+  assert.ok(rolloutSrc.includes("Preview Issue 01"), "rollout card must label Preview Issue 01");
+  assert.ok(rolloutSrc.includes("View Media Kit"), "rollout card must label View Media Kit");
+  assert.ok(rolloutSrc.includes("Request a Place"), "rollout card must label Request a Place");
+  assert.ok(rolloutSrc.includes('data-testid="home-rollout-preview"'), "rollout card must include home-rollout-preview testid");
+  assert.ok(rolloutSrc.includes('data-testid="home-rollout-media-kit"'), "rollout card must include home-rollout-media-kit testid");
+  assert.ok(rolloutSrc.includes('data-testid="home-rollout-cta"'), "rollout card must include home-rollout-cta testid");
+  for (const hex of ["#FAF9F6", "#0F172A", "#00B863", "#0091DA", "#94A3B8", "#64748B"]) {
+    assert.ok(rolloutSrc.includes(hex), `rollout card must use palette token ${hex}`);
+  }
   assert.doesNotMatch(
     rolloutSrc,
-    /scale\s*health|scalehealth|\bexclusive\b|\balign\b|\bchi\b|clairvoyant|mullet\s*realty|\bgordon\b|\bullman\b|\brandy\b|\bgilling\b|\bfounder\b|affluent|well-heeled|\$190|\$490|\$1,?900|\$10k|rate\s*card|checkout|—|–/i,
+    /scale\s*health|scalehealth|\bexclusive\b|\balign\b|\bchi\b|clairvoyant|mullet\s*realty|\bgordon\b|\bullman\b|\brandy\b|\bgilling\b|\bfounder\b|affluent|well-heeled|\$190|\$490|\$1,?900|\$10k|rate\s*card|checkout|house[\s_-]*ad|house\s*partner|our\s*brand|\/v1\/ads\/c|—|–/i,
     "rollout block must contain zero banned terms, hype, pricing, or em/en dashes",
   );
+
+  // Top nav + footer discovery links in layout.tsx
+  assert.match(layoutSrc, /href:\s*'\/thebirch\/rosedale',\s*label:\s*'The Birch'/);
+  assert.match(layoutSrc, /label:\s*'The Birch',\s*items:/);
+  assert.match(layoutSrc, /href:\s*'\/thebirch\/rosedale',\s*label:\s*'The Birch, Rosedale'/);
+  assert.match(layoutSrc, /href:\s*'\/thebirch\/media-kit',\s*label:\s*'Media Kit'/);
+  assert.match(layoutSrc, /href:\s*'\/thebirch\/rosedale\/request',\s*label:\s*'Partner & Advertiser Inquiries'/);
+
+  // /agencies top banner points The Birch sponsors to request-only pages while preserving existing ad-network flows
+  assert.ok(agenciesSrc.includes('data-testid="agencies-the-birch-banner"'), "/agencies must include The Birch top banner");
+  assert.ok(agenciesSrc.includes('href="/thebirch/media-kit"'), "/agencies banner must link to /thebirch/media-kit");
+  assert.ok(agenciesSrc.includes('href="/thebirch/rosedale/request"'), "/agencies banner must link to /thebirch/rosedale/request");
+});
+
+test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redirect): draft-gated, noindex, coverage map, demographics, flatplan, pilot disclosure, zero ad pricing or banned terms", async () => {
+  await freshDb();
+
+  assert.equal(
+    PUBLIC_SITEMAP_PATHS.some((p) => p.includes("/thebirch")),
+    false,
+    "PUBLIC_SITEMAP_PATHS must not include /thebirch/media-kit",
+  );
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  process.env.EDITIONS_PREVIEW_TOKEN = "media-kit-gate-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+
+  try {
+    await withServer(async (baseUrl) => {
+      // 1) Gate closed -> 404 + noindex + no-store
+      for (const p of ["/thebirch/media-kit", "/thebirch/media-kit/", "/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"]) {
+        const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
+        assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.match(rUnauth.headers.get("cache-control") ?? "", /no-store/i);
+      }
+
+      // 2) /thebirch/rosedale/media-kit (and trailing slash) -> 302 to /thebirch/media-kit preserving params
+      for (const p of ["/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"]) {
+        const rRedir = await fetch(
+          `${baseUrl}${p}?preview=media-kit-gate-token&utm_source=birch&utm_medium=nav`,
+          { redirect: "manual" },
+        );
+        assert.equal(rRedir.status, 302, `${p} must redirect 302`);
+        assert.match(rRedir.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.equal(
+          rRedir.headers.get("location"),
+          "/thebirch/media-kit?preview=media-kit-gate-token&utm_source=birch&utm_medium=nav",
+        );
+      }
+
+      // 3) GET /thebirch/media-kit with preview token -> 200 + noindex + full content & strict hygiene
+      const rKit = await fetch(`${baseUrl}/thebirch/media-kit?preview=media-kit-gate-token`);
+      assert.equal(rKit.status, 200);
+      assert.match(rKit.headers.get("content-type") ?? "", /text\/html/i);
+      assert.match(rKit.headers.get("x-robots-tag") ?? "", /noindex/i);
+      const html = await rKit.text();
+      const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
+
+      // Required content checks (aligned digit-for-digit with Media Kit PDF Page 04)
+      for (const expected of [
+        "Issue 01 · February 2027 · M4W &amp; M4T",
+        "5,000",
+        "1,000",
+        "70/30 20-page flatplan",
+        "Tier 01",
+        "Tier 02",
+        "Tier 03",
+        "Tier 04",
+        "/v1/ads/qr/:code",
+        "/ads/embed.js",
+        "/ads/px.js",
+        "br_click",
+        "30-day",
+        "472",
+        "11.5 km",
+        "3.4%",
+        "26",
+        "Separate Toronto door-drop pilot, Dec 2026; not Issue 01 Rosedale results",
+        // Page 04 headline KPIs + full 2021 Census comparison table (M4W | M4T | Rosedale-Moore Park)
+        "Who lives here, and who trades here",
+        "$292K",
+        "$290K",
+        "$334K",
+        "$104K",
+        "$114K",
+        "$122K",
+        "56.0%",
+        "49.2%",
+        "57.6%",
+        "44.0%",
+        "50.7%",
+        "42.4%",
+        "$2.55M",
+        "$2.27M",
+        "$2.66M",
+        "2,005",
+        "1,720",
+        "3,490",
+        "6,070",
+        "3,375",
+        "6,365",
+        "15,296",
+        "10,332",
+        "20,080",
+        "25,628",
+        "8,071",
+        "5,099",
+        "9,879",
+        "44.8",
+        "46.8",
+        "50.0",
+        "68.3%",
+        "66.3%",
+        "66.9%",
+        "1.9",
+        "2.0",
+        "Statistics Canada, 2021 Census of Population, FSA profiles for M4W and M4T",
+        "City of Toronto Neighbourhood Profiles 2021, Rosedale-Moore Park (98)",
+        // Page 04 verified OpenStreetMap mapped venues (25 December 2026, deduplicated)
+        "Approximate local businesses, M4W and M4T",
+        "167",
+        "78",
+        "Restaurants, cafes and bakeries",
+        "21",
+        "Dental, optometry and medical",
+        "20",
+        "Boutiques, home and design",
+        "16",
+        "Salons, spas and beauty",
+        "Grocery and specialty food",
+        "10",
+        "Fitness, pilates and studios",
+        "6",
+        "Veterinary and pet",
+        "OpenStreetMap via Overpass API, 25 December 2026, deduplicated",
+        // Page 04 real-boundary map legend items
+        "Rosedale-Moore Park (City neighbourhood 98)",
+        "Business strips",
+        "Cemetery",
+        "M4W",
+        "M4T",
+        'href="/thebirch/rosedale/request"',
+        'href="/thebirch/rosedale"',
+        'href="/"',
+      ]) {
+        assert.ok(html.includes(expected), `/thebirch/media-kit missing expected content: ${expected}`);
+      }
+      assert.match(
+        html,
+        /<svg class="mk-map-svg"[^>]*viewBox="0 0 560 470"/,
+        "/thebirch/media-kit must render real-boundary Statistics Canada / City of Toronto vector SVG map",
+      );
+      assert.doesNotMatch(html, /font-family="KPx|font-family="KFr/, "/thebirch/media-kit map SVG must not use broken PDF font aliases");
+      assert.doesNotMatch(
+        html,
+        /300\+\s*approximate|180 to 240|40 to 60|60 to 90/i,
+        "/thebirch/media-kit must not include rough unverified corridor estimates",
+      );
+
+      // Strict hygiene: ONLY verified 2021 Census dollar figures allowed; zero ad pricing or rate cards
+      const dollarMatches = [...visible.matchAll(/\$[0-9][0-9.,A-Za-z]*/g)].map((m) => m[0]);
+      assert.deepEqual(
+        dollarMatches,
+        ["$334K", "$2.66M", "$292K", "$290K", "$334K", "$104K", "$114K", "$122K", "$2.55M", "$2.27M", "$2.66M"],
+        `/thebirch/media-kit must contain only verified 2021 Census $ figures, found: ${dollarMatches.join(", ")}`,
+      );
+      assert.doesNotMatch(html, /\$190|\$490|\$133|\$344|\$1,?900|\$10k|test pilot|rate card|starting at|add to cart|\/buy\b/i, "/thebirch/media-kit must contain zero ad pricing or checkout copy");
+      assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, "/thebirch/media-kit must contain zero /v1/ads/c links");
+      assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, "/thebirch/media-kit must contain zero em/en dashes");
+      assert.doesNotMatch(visible, /\bexclusive\b/i, "/thebirch/media-kit must contain zero 'exclusive'");
+      assert.doesNotMatch(visible, /our brand|house[\s_-]*ad|house partner/i, "/thebirch/media-kit must contain zero 'Our brand', 'House ad', or 'House partner'");
+      assert.doesNotMatch(visible, /scale\s*health|scalehealth|\balign\b|\bchi\b|mullet\s*realty|\bmullet\b|\bclairvoyant\b|\bmedvibe\b|\bfriday\b|\brandy\b|\bfounder\b/i, "/thebirch/media-kit must contain zero banned names/titles");
+
+      // Bidirectional navigation check: /editions/rosedale/request links back to /thebirch/media-kit
+      const rReq = await fetch(`${baseUrl}/editions/rosedale/request`, {
+        headers: { "x-editions-preview": "media-kit-gate-token" },
+      });
+      assert.equal(rReq.status, 200);
+      const reqHtml = await rReq.text();
+      assert.ok(reqHtml.includes('href="/thebirch/media-kit"'), "/editions/rosedale/request must link to /thebirch/media-kit");
+    });
+  } finally {
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+  }
 });
 
 test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rosedale/request): gated 404/noindex when off, 302 preserving preview + qr + UTM params", async () => {

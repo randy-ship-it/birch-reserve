@@ -165,6 +165,39 @@ export default function BrAgencies() {
     <div data-testid="br-agencies">
       <JsonLd data={{ "@context": "https://schema.org", "@type": "Service", name: "Birch Reserve agency placements", provider: { "@type": "Organization", name: "Birch Reserve" }, areaServed: ["CA", "US"], serviceType: "Retail media / post-purchase advertising", url: "https://birchreserve.net/agencies" }} />
 
+      {/* Top callout clarifying that The Birch, Rosedale is request-only with zero public rate card */}
+      <div className="border-b border-[#94A3B8]/35 bg-[#FAF9F6]" data-testid="agencies-the-birch-banner">
+        <div className="container mx-auto flex max-w-6xl flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-sm text-[#0F172A]">
+            <span className="mt-1.5 size-2 shrink-0 rounded-full bg-[#00B863]" aria-hidden="true" />
+            <p className="leading-snug">
+              <span className="font-semibold">The Birch, Rosedale (print &amp; digital local circular):</span>{" "}
+              <span className="text-[#64748B]">
+                Sponsorships are request-only with zero public rate card. The agency terms and self-serve pricing below apply to the Birch Reserve clinic-layer ad network.
+              </span>
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            <a
+              href="/thebirch/media-kit"
+              rel="nofollow"
+              data-testid="agencies-birch-media-kit"
+              className="inline-flex min-h-9 items-center rounded-full border border-[#94A3B8]/70 bg-white px-4 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#0F172A] hover:bg-[#0F172A] hover:text-white"
+            >
+              View Media Kit
+            </a>
+            <a
+              href="/thebirch/rosedale/request"
+              rel="nofollow"
+              data-testid="agencies-birch-request"
+              className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[#0F172A] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#00B863]"
+            >
+              Request a Place <span aria-hidden="true">→</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
       {/* 1. Hero: the offer first. */}
       <Section pad="hero" className="border-b border-[#0b1f3a]/10">
         <div className="grid items-center gap-8 md:gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
