@@ -149,7 +149,7 @@ export function workingRegionLabel(pubSlug: string): string {
 
 export function workingAreaTag(pubSlug: string): string {
   if (pubSlug === "rosedale") return "Rosedale · M4W & M4T";
-  return `${workingRegionLabel(pubSlug)} · Working edition`;
+  return `${workingRegionLabel(pubSlug)} · Neighbourhood edition`;
 }
 
 const EDITION_CSS = `${TOKENS_CSS}
@@ -214,6 +214,9 @@ a{color:var(--br-ink);text-underline-offset:3px}
 
 function editionShell(opts: {
   title: string;
+  description?: string;
+  canonical?: string;
+  ogImage?: string;
   pubSlug: string;
   issue: string;
   active: "reader" | "request" | "thanks";
@@ -223,6 +226,9 @@ function editionShell(opts: {
   const readerHref = `/editions/${encodeURIComponent(opts.pubSlug)}/${encodeURIComponent(opts.issue)}`;
   const requestHref = `/editions/${encodeURIComponent(opts.pubSlug)}/request`;
   const area = workingAreaTag(opts.pubSlug);
+  const desc = opts.description ?? "Digital edition and partner inquiries for The Birch neighbourhood publication.";
+  const ogImg = opts.ogImage ?? (opts.pubSlug === "rosedale" ? "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png" : undefined);
+  const canonical = opts.canonical;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -230,6 +236,20 @@ function editionShell(opts: {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>${esc(opts.title)}</title>
+<meta name="description" content="${esc(desc)}">
+${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ""}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(opts.pubSlug === "rosedale" ? "The Birch, Rosedale" : "Birch Reserve")}">
+<meta property="og:title" content="${esc(opts.title)}">
+<meta property="og:description" content="${esc(desc)}">
+${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ""}
+${ogImg ? `<meta property="og:image" content="${esc(ogImg)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ""}
+<meta name="twitter:card" content="${ogImg ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${esc(opts.title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -253,7 +273,7 @@ function editionShell(opts: {
 <footer class="ed-foot">
   <div class="ed-foot-in">
     <div>Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · <a href="${readerHref}">Digital edition</a></div>
-    <div>Working draft edition. Publisher legal name and mailing address to be confirmed before press.</div>
+    <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.</div>
   </div>
 </footer>
 ${opts.scripts ?? ""}
@@ -301,9 +321,10 @@ export function renderEditionRequestPage(input: RequestPageInput): string {
   const thanksHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request`;
   const postHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
 
+  const editionLabel = pubSlug === "rosedale" ? `The Birch, Rosedale · Issue ${issue}` : `${region} · Issue ${issue}`;
   const body = `
 <section aria-labelledby="ed-hero-title">
-  <span class="ed-eyebrow">${esc(region)} · Working Edition</span>
+  <span class="ed-eyebrow">${esc(editionLabel)}</span>
   <h1 class="ed-h1" id="ed-hero-title">Friends of the Chapter</h1>
   <p class="ed-lede">A small number of local names appear in each issue. Committed inventory, by request.</p>
   <p class="ed-sub">Print page, digital edition, and a tracked QR code, so you can see what your page did.</p>
@@ -479,7 +500,9 @@ export function renderEditionRequestPage(input: RequestPageInput): string {
 </script>`;
 
   return editionShell({
-    title: `Request a place · ${region} Working Edition · Birch Reserve`,
+    title: pubSlug === "rosedale" ? "Request a place | The Birch, Rosedale" : `Request a place | ${region} Edition`,
+    description: `Partner inquiries for ${pubSlug === "rosedale" ? "The Birch, Rosedale" : `the ${region} edition`}. Print page, digital edition placement, and tracked QR reporting, by request.`,
+    canonical: `https://birchreserve.net/editions/${encodeURIComponent(pubSlug)}/request`,
     pubSlug,
     issue,
     active: "request",
@@ -517,21 +540,21 @@ export function renderReaderEditionPage(input: ReaderEditionInput): string {
 
   const body = `
 <section aria-labelledby="ed-reader-title">
-  <span class="ed-eyebrow">${esc(region)} · Issue ${esc(issue)} · Draft Edition</span>
-  <h1 class="ed-h1" id="ed-reader-title">${esc(region)} Digital Edition — Issue ${esc(issue)}</h1>
-  <p class="ed-lede">Companion pages, local notes, and neighbourhood extras for readers of Issue ${esc(issue)}. Working title to be confirmed before press.</p>
+  <span class="ed-eyebrow">${esc(region)} · Issue ${esc(issue)} · Digital Edition</span>
+  <h1 class="ed-h1" id="ed-reader-title">${esc(region)} Digital Edition · Issue ${esc(issue)}</h1>
+  <p class="ed-lede">Companion pages, local notes, and neighbourhood extras for readers of Issue ${esc(issue)}.</p>
 </section>
 
 <section class="ed-sec" aria-labelledby="ed-chapters-title">
   <h2 class="ed-h2" id="ed-chapters-title">In this issue</h2>
   <div class="ed-grid ed-grid-2">
     <article class="ed-card">
-      <span class="ed-pill">Pages 01–04</span>
+      <span class="ed-pill">Pages 01 to 04</span>
       <h3 class="ed-h3" style="margin-top:10px">Neighbourhood notes &amp; permit map</h3>
       <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Local planning notices, street-level notes, and the companion permit lookup for readers who scanned from the print pages.</p>
     </article>
     <article class="ed-card">
-      <span class="ed-pill">Pages 05–08</span>
+      <span class="ed-pill">Pages 05 to 08</span>
       <h3 class="ed-h3" style="margin-top:10px">After Nine &amp; community guide</h3>
       <p class="ed-note" style="margin-top:0;color:var(--br-ink-2)">Evening spots, neighbourhood recommendations, and reader notes collected for the chapter.</p>
     </article>

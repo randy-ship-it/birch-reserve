@@ -252,6 +252,19 @@ const DDL = (s: string) => [
     updated_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (survey_id, email))`,
   `CREATE INDEX IF NOT EXISTS edition_survey_unlocks_token ON ${s}.edition_survey_unlocks (survey_id, results_token_hash)`,
+  // Lightweight anonymous edition reader interactions (Blind Table ballot, Ask After Nine, nominations).
+  `CREATE TABLE IF NOT EXISTS ${s}.edition_reader_notes (
+    id bigserial PRIMARY KEY,
+    pub_slug text NOT NULL,
+    issue text NOT NULL,
+    kind text NOT NULL,
+    topic text,
+    choice text,
+    message text,
+    postal_prefix text,
+    is_test boolean NOT NULL DEFAULT false,
+    created_day date NOT NULL DEFAULT CURRENT_DATE)`,
+  `CREATE INDEX IF NOT EXISTS edition_reader_notes_pub_kind ON ${s}.edition_reader_notes (pub_slug, issue, kind) WHERE is_test = false`,
 ];
 
 let ready: Promise<void> | null = null;
@@ -1476,3 +1489,57 @@ export async function getEditionLiveSummary(pubSlug: string, issue: string): Pro
     updatedAt: new Date().toISOString(),
   };
 }
+
+export interface EditionReaderNote {
+  id: number;
+  pubSlug: string;
+  issue: string;
+  kind: string;
+  topic: string | null;
+  choice: string | null;
+  message: string | null;
+  postalPrefix: string | null;
+  isTest: boolean;
+}
+
+export async function recordEditionReaderNote(input: {
+  pubSlug: string;
+  issue: string;
+  kind: "blind_table_vote" | "nomination" | "after_nine";
+  topic?: string | null;
+  choice?: string | null;
+  message?: string | null;
+  postalPrefix?: string | null;
+  isTest?: boolean;
+}): Promise<EditionReaderNote> {
+  const p = await db();
+  const { rows } = await p.query(
+    `INSERT INTO ${S()}.edition_reader_notes
+      (pub_slug, issue, kind, topic, choice, message, postal_prefix, is_test)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     RETURNING id, pub_slug, issue, kind, topic, choice, message, postal_prefix, is_test`,
+    [
+      input.pubSlug,
+      input.issue,
+      input.kind,
+      input.topic ?? null,
+      input.choice ?? null,
+      input.message ?? null,
+      input.postalPrefix ?? null,
+      Boolean(input.isTest),
+    ],
+  );
+  const row = rows[0]!;
+  return {
+    id: num(row.id),
+    pubSlug: String(row.pub_slug),
+    issue: String(row.issue),
+    kind: String(row.kind),
+    topic: row.topic == null ? null : String(row.topic),
+    choice: row.choice == null ? null : String(row.choice),
+    message: row.message == null ? null : String(row.message),
+    postalPrefix: row.postal_prefix == null ? null : String(row.postal_prefix),
+    isTest: Boolean(row.is_test),
+  };
+}
+
