@@ -1693,10 +1693,12 @@ a{color:var(--mk-ink)}
 .mk-swatch{width:14px;height:10px;border-radius:2px;display:inline-block;flex:0 0 auto}
 .mk-swatch-dash{width:18px;height:0;border-top:2px dashed #0091DA;display:inline-block;flex:0 0 auto}
 .mk-swatch-dot{width:11px;height:11px;border-radius:999px;background:#0091DA;border:2px solid #FAF9F6;box-shadow:0 0 0 1.5px #0091DA;display:inline-block;flex:0 0 auto}
-.mk-kpi-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.mk-kpi-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
 .mk-kpi{border-top:2.5px solid var(--mk-em);padding-top:10px}
 .mk-kpi-v{font-family:var(--br-serif);font-size:clamp(24px,2.8vw,32px);line-height:1.08;color:var(--mk-ink);font-weight:500}
 .mk-kpi-l{font-size:12px;color:var(--mk-ag);margin-top:5px;line-height:1.35}
+.mk-kpi-note{font-size:12px;color:var(--mk-ag);margin:0 0 16px;padding:8px 10px;background:#FAF9F6;border:1px solid #E2E8F0;border-left:2.5px solid var(--mk-em);border-radius:6px;line-height:1.45}
+.mk-kpi-note strong{color:var(--mk-ink)}
 .mk-table-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .mk-census{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
 .mk-census thead th{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mk-ag);text-align:right;padding:0 0 8px 8px;border-bottom:1.5px solid var(--mk-ink);vertical-align:bottom}
@@ -1865,7 +1867,7 @@ export function renderBirchMediaKitPage(): string {
         <span class="mk-eyebrow"><span class="mk-dot mk-dot-bl" aria-hidden="true"></span>Distribution &amp; Demographics · M4W &amp; M4T</span>
         <h2 class="mk-h2" id="mk-map-title">Who lives here, and who trades here</h2>
       </div>
-      <p class="mk-secdeck">The pilot postal areas, M4W and M4T, cover Rosedale, Moore Park and Summerhill. Census figures sit beside the City neighbourhood, Rosedale-Moore Park.</p>
+      <p class="mk-secdeck">The pilot postal areas, M4W and M4T, cover Rosedale, Moore Park and Summerhill. Detached home sale prices and 2021 Census figures sit beside the City neighbourhood, Rosedale-Moore Park.</p>
     </div>
 
     <div class="mk-map-layout">
@@ -1882,20 +1884,21 @@ export function renderBirchMediaKitPage(): string {
       </figure>
 
       <div class="mk-card" id="demographics">
-        <div class="mk-kpi-strip" aria-label="Headline 2021 Census metrics">
+        <div class="mk-kpi-strip" aria-label="Headline Rosedale-Moore Park metrics">
           <div class="mk-kpi">
             <div class="mk-kpi-v">$334K</div>
             <div class="mk-kpi-l">average household income, Rosedale-Moore Park</div>
           </div>
           <div class="mk-kpi">
-            <div class="mk-kpi-v">$2.66M</div>
-            <div class="mk-kpi-l">average dwelling value, Rosedale-Moore Park</div>
+            <div class="mk-kpi-v">$4.3M</div>
+            <div class="mk-kpi-l">average detached home sale price, Rosedale-Moore Park</div>
           </div>
           <div class="mk-kpi">
             <div class="mk-kpi-v">25,628</div>
             <div class="mk-kpi-l">residents across M4W and M4T</div>
           </div>
         </div>
+        <p class="mk-kpi-note"><strong>Detached home sales:</strong> TRREB MLS, C09, 12 months Dec 2025 to Nov 2026, 85 detached sales; median $3.55M; Nov 2026 avg $4.43M.</p>
 
         <div class="mk-table-wrap">
           <table class="mk-census" aria-label="2021 Census comparison for M4W, M4T, and Rosedale-Moore Park">
@@ -1914,7 +1917,7 @@ export function renderBirchMediaKitPage(): string {
               <tr class="mk-census-grp"><th colspan="4" scope="colgroup">Homes and tenure</th></tr>
               <tr><th scope="row">Owner households</th><td>56.0%</td><td>49.2%</td><td>57.6%</td></tr>
               <tr><th scope="row">Renter households</th><td>44.0%</td><td>50.7%</td><td>42.4%</td></tr>
-              <tr class="mk-census-em"><th scope="row">Average dwelling value</th><td>$2.55M</td><td>$2.27M</td><td>$2.66M</td></tr>
+              <tr class="mk-census-em"><th scope="row">Average dwelling value (all owner-occupied)</th><td>$2.55M</td><td>$2.27M</td><td>$2.66M</td></tr>
               <tr><th scope="row">Ground-level homes</th><td>2,005</td><td>1,720</td><td>3,490</td></tr>
               <tr><th scope="row">Apartments</th><td>6,070</td><td>3,375</td><td>6,365</td></tr>
               <tr class="mk-census-grp"><th colspan="4" scope="colgroup">People</th></tr>
@@ -1926,6 +1929,7 @@ export function renderBirchMediaKitPage(): string {
             </tbody>
           </table>
         </div>
+        <p class="mk-fine"><strong>Why the 2021 Census dwelling value ($2.66M) is lower:</strong> The Census figure blends all owner-occupied dwellings in Rosedale-Moore Park, including 6,365 apartments and condos (which average roughly $800K to $890K and pull the blended number down). The Birch distributes to ground-level freehold doors.</p>
       </div>
     </div>
 
@@ -1969,7 +1973,7 @@ export function renderBirchMediaKitPage(): string {
         </div>
       </div>
       <p class="mk-fine"><strong>Transparency note:</strong> Approximate count of mapped venues inside M4W and M4T from OpenStreetMap via Overpass API, 25 December 2026, deduplicated; categories do not overlap. These figures are approximate mapped neighbourhood counts, not advertiser or Birch Reserve partner counts.</p>
-      <p class="mk-fine">Income, tenure, dwelling value, age and education: Statistics Canada, 2021 Census of Population, FSA profiles for M4W and M4T, and City of Toronto Neighbourhood Profiles 2021, Rosedale-Moore Park (98). Dwelling value is the average value estimated by owners. Ground-level homes are single-detached, semi-detached, row, duplex and other single-attached. Map: Statistics Canada FSA boundaries, 2021; City of Toronto neighbourhoods, centreline and green space. Area-level benchmarks are not audience or campaign guarantees.</p>
+      <p class="mk-fine"><strong>Sources:</strong> Detached home sale prices: TRREB MLS® System / Market Watch (District C09, Rosedale-Moore Park, Dec 2025 to Nov 2026; 85 detached sales, compiled via Valery/WOWA/TRREB C09 reports). Income, tenure, dwelling value, age and education: Statistics Canada, 2021 Census of Population, FSA profiles for M4W and M4T, and City of Toronto Neighbourhood Profiles 2021, Rosedale-Moore Park (98). Census dwelling value is the owner-estimated average across all owner-occupied dwellings (including apartments and condos). Ground-level homes are single-detached, semi-detached, row, duplex and other single-attached. Map: Statistics Canada FSA boundaries, 2021; City of Toronto neighbourhoods, centreline and green space. Area-level benchmarks are not audience or campaign guarantees.</p>
     </div>
   </section>
 
