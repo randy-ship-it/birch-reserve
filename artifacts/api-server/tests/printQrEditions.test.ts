@@ -87,13 +87,32 @@ const VERIFIED_EXPERT_URLS = new Set([
   "https://www.psychologytoday.com/ca/blog/all-about-sex/202504/most-americans-wish-they-had-more-sex",
 ]);
 
+const VERIFIED_ESCAPES_URLS = new Set([
+  "https://www.comohotels.com/turks-and-caicos/como-parrot-cay",
+  "https://www.aman.com/resorts/amanyara",
+  "https://www.faena.com/miami-beach",
+  "https://www.fourseasons.com/surfside/",
+  "https://palmheights.com/",
+  "https://www.ritzcarlton.com/en/hotels/gcmrz-the-ritz-carlton-grand-cayman/overview/",
+  "https://www.ritzcarlton.com/en/hotels/lirrz-nekajui-a-ritz-carlton-reserve/overview/",
+  "https://auberge.com/altagracia/",
+  "https://www.lesereno.com/",
+  "https://travel.gc.ca/",
+]);
+
 function assertMountedEditionHygiene(html: string, label: string): void {
   // Strip <style> and <script> before checking visible copy
   const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
+  const isEscapesEditorial = label.includes("48-hours-north.html");
 
-  // Zero prices, rate cards, checkout, /buy, or /v1/ads/c links
-  assert.doesNotMatch(html, /\$/i, `${label}: must contain zero dollar signs`);
-  assert.doesNotMatch(visible, /\b(?:190|490|133|344)\b/i, `${label}: must contain zero rate-card prices in visible copy`);
+  // Zero ad rate-card prices, checkout, /buy, or /v1/ads/c links (Escapes editorial carries verified hotel/airline sample fares)
+  if (!isEscapesEditorial) {
+    assert.doesNotMatch(html, /\$/i, `${label}: must contain zero dollar signs`);
+    assert.doesNotMatch(visible, /\b(?:190|490|133|344)\b/i, `${label}: must contain zero rate-card prices in visible copy`);
+  } else {
+    assert.doesNotMatch(visible, /\b(?:190|490|133)\b/i, `${label}: must contain zero ad rate-card prices in visible copy`);
+    assert.doesNotMatch(html, /palmheightsgrandcayman/i, `${label}: must never link unofficial palmheightsgrandcayman domain`);
+  }
   assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b/i, `${label}: must contain zero checkout/rate-card copy`);
   assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
   assert.doesNotMatch(html, /scale\s*health|scalehealth/i, `${label}: must contain zero Scale Health mentions`);
@@ -156,7 +175,8 @@ function assertMountedEditionHygiene(html: string, label: string): void {
         href === "https://calmjoints.org/?utm_source=thebirch&amp;utm_medium=survey&amp;utm_campaign=rosedale-01" ||
         href === "https://stretchwell.ca" ||
         href === "https://www.imprintpilates.com" ||
-        VERIFIED_EXPERT_URLS.has(href),
+        VERIFIED_EXPERT_URLS.has(href) ||
+        (isEscapesEditorial && VERIFIED_ESCAPES_URLS.has(href)),
       `${label}: unexpected link "${href}"`,
     );
   }
@@ -708,7 +728,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 53 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
+test("mounted Rosedale 01 bundle: 57 active files, gated 404/noindex, 200 with preview token, OG cards, zero banned terms or traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -718,7 +738,15 @@ test("mounted Rosedale 01 bundle: 53 active files, gated 404/noindex, 200 with p
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 53, "mounted Rosedale 01 bundle must contain 53 active files (48 + 5 permanent QR SVGs)");
+  assert.equal(allFiles.length, 57, "mounted Rosedale 01 bundle must contain 57 active files (48 + 5 permanent QR SVGs + 4 escape photos)");
+  for (const img of [
+    "escape-parrot-cay.jpg",
+    "escape-faena-miami.jpg",
+    "escape-palm-heights.jpg",
+    "escape-nekajui.jpg",
+  ]) {
+    assert.equal(allFiles.includes(`assets/img/${img}`), true, `missing escape photo assets/img/${img}`);
+  }
   for (const code of [
     "birch-rs01-cj-escapes",
     "birch-rs01-cj-home",
@@ -824,8 +852,51 @@ test("mounted Rosedale 01 bundle: 53 active files, gated 404/noindex, 200 with p
       assert.ok(moveHtml.includes('href="https://www.imprintpilates.com"'), "move-and-recover.html must keep Imprint Pilates link");
       assert.ok(moveHtml.includes('id="one-walk"'), "move-and-recover.html must keep One Walk Up Yonge section");
 
+      // Upgraded Escapes page (48-hours-north.html URL preserved) with 4 nonstop YYZ stays, verified credits, fare table, and preserved Calm Joints + QR
+      const rEscapes = await fetch(`${baseUrl}/editions/rosedale/01/48-hours-north.html`, { headers: hdrs });
+      const escapesHtml = await rEscapes.text();
+      assert.doesNotMatch(escapesHtml, /Vett|Scandinave|Blue Mountain|Horseshoe Valley|Nordic Spa|48 Hours North|Weekend Trips North/i, "48-hours-north.html must not contain retired Ontario spa copy");
+      for (const expected of [
+        "/editions/rosedale/01/assets/img/escape-parrot-cay.jpg",
+        "/editions/rosedale/01/assets/img/escape-faena-miami.jpg",
+        "/editions/rosedale/01/assets/img/escape-palm-heights.jpg",
+        "/editions/rosedale/01/assets/img/escape-nekajui.jpg",
+        "Courtesy of COMO Hotels and Resorts",
+        "Courtesy of Faena Miami Beach",
+        "Courtesy of Palm Heights",
+        "Courtesy of Nekajui, a Ritz-Carlton Reserve",
+        "https://www.comohotels.com/turks-and-caicos/como-parrot-cay",
+        "https://www.faena.com/miami-beach",
+        "https://palmheights.com/",
+        "https://www.ritzcarlton.com/en/hotels/lirrz-nekajui-a-ritz-carlton-reserve/overview/",
+        "https://www.lesereno.com/",
+        "YYZ-PLS",
+        "YYZ-MIA",
+        "YYZ-GCM",
+        "YYZ-LIR",
+        "YYZ-SJO",
+        'href="/v1/ads/qr/birch-rs01-cj-escapes"',
+        'src="/editions/rosedale/01/assets/qr/birch-rs01-cj-escapes.svg"',
+      ]) {
+        assert.ok(escapesHtml.includes(expected), `48-hours-north.html missing "${expected}"`);
+      }
+      for (const escImg of [
+        "escape-parrot-cay.jpg",
+        "escape-faena-miami.jpg",
+        "escape-palm-heights.jpg",
+        "escape-nekajui.jpg",
+      ]) {
+        const rEscImg = await fetch(`${baseUrl}/editions/rosedale/01/assets/img/${escImg}`, { headers: hdrs });
+        assert.equal(rEscImg.status, 200, `${escImg} must return 200`);
+        assert.match(rEscImg.headers.get("content-type") ?? "", /image\/jpeg/i);
+        assert.ok((await rEscImg.arrayBuffer()).byteLength > 100_000, `${escImg} must serve full JPEG payload`);
+      }
+
       const rCoverCheck = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
       const coverCheckHtml = await rCoverCheck.text();
+      assert.doesNotMatch(coverCheckHtml, /48 Hours North|48 Hours in the Birches|Weekend Trips North|Escapes North|Vett|Scandinave|Blue Mountain/i, "index.html must not contain stale Ontario spa teasers");
+      assert.ok(coverCheckHtml.includes("Four Nonstop Escapes"), "index.html must tease Four Nonstop Escapes");
+      assert.ok(coverCheckHtml.includes("/editions/rosedale/01/assets/img/escape-parrot-cay.jpg"), "index.html must feature escape-parrot-cay.jpg");
       const coverBodyOnly = coverCheckHtml.replace(/<head[\s\S]*?<\/head>/i, "");
       assert.ok(coverBodyOnly.includes("birchreserve.net/thebirch/rosedale"), "cover must display clean short URL");
       assert.doesNotMatch(coverBodyOnly, /birchreserve\.net\/editions\/rosedale\/01/, "cover must not display long /editions/rosedale/01 URL");
