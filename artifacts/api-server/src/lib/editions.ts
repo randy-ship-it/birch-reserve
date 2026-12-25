@@ -18,6 +18,29 @@ export const EDITION_ISSUE_RE = /^[a-z0-9][a-z0-9-]{0,20}$/;
 export const EDITION_SIGNUP_PURPOSE =
   "Get the monthly publication and occasional updates on what is happening in your neighbourhood.";
 
+/** Editorial photography from Rosedale Issue 01 displayed on the open /editions/rosedale/request showcase. */
+export const ROSEDALE_REQUEST_SHOWCASE_IMAGES = [
+  "assets/img/cover.jpg",
+  "assets/img/dinner.jpg",
+  "assets/img/objects.jpg",
+  "assets/img/cafe.jpg",
+  "assets/img/home.jpg",
+  "assets/img/brunch.jpg",
+  "assets/img/escape-parrot-cay.jpg",
+] as const;
+
+const ROSEDALE_OPEN_SHOWCASE_ASSETS = new Set<string>([
+  ...ROSEDALE_REQUEST_SHOWCASE_IMAGES,
+  "assets/img/og-edition.png",
+]);
+
+/** Returns true only for the verified editorial images surfaced on the open request page (always served noindex). */
+export function isOpenEditionShowcaseAsset(pubSlug: string, issue: string, relPath: string): boolean {
+  if (pubSlug !== "rosedale" || issue !== "01") return false;
+  const clean = relPath.replace(/^\/+|\/+$/g, "");
+  return ROSEDALE_OPEN_SHOWCASE_ASSETS.has(clean);
+}
+
 const CA_POSTAL_RE = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/;
 
 /**
@@ -538,6 +561,7 @@ const REQUEST_PAGE_CSS = `:root{
   --rq-si:#94A3B8;
   --rq-ag:#64748B;
   --rq-line:#E2E8F0;
+  --rq-frame-bg:#F3F1EC;
   --rq-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --rq-serif:Fraunces,Georgia,serif;
   --rq-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -547,7 +571,7 @@ html,body{margin:0;padding:0;background:var(--rq-paper);color:var(--rq-ink);font
 a{color:var(--rq-ink);text-underline-offset:3px}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--rq-bl);outline-offset:2px}
 .rq-head{position:sticky;top:0;z-index:20;background:rgba(250,249,246,.96);backdrop-filter:blur(8px);border-bottom:1px solid rgba(148,163,184,.35)}
-.rq-head-in{max-width:980px;margin:0 auto;padding:8px 20px;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
+.rq-head-in{max-width:1060px;margin:0 auto;padding:8px 20px;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:8px 18px;flex-wrap:wrap}
 .rq-brand{display:inline-flex;align-items:center;gap:10px;min-height:44px;text-decoration:none}
 .rq-dot{display:inline-block;width:8px;height:8px;border-radius:999px;background:var(--rq-em);flex:0 0 auto}
 .rq-dot-bl{background:var(--rq-bl)}
@@ -558,23 +582,53 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .rq-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:500;color:var(--rq-ag);text-decoration:none}
 .rq-nav a:hover{background:#F1F5F9;color:var(--rq-ink)}
 .rq-nav a[aria-current=page]{color:var(--rq-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--rq-em)}
-.rq-wrap{max-width:980px;margin:0 auto;padding:28px 20px 64px}
+.rq-wrap{max-width:1060px;margin:0 auto;padding:24px 20px 64px}
 .rq-hero{max-width:680px}
-.rq-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag);margin-bottom:8px}
-.rq-h1{font-family:var(--rq-serif);font-size:clamp(30px,4.5vw,44px);line-height:1.08;font-weight:500;margin:0 0 10px;letter-spacing:-.02em;color:var(--rq-ink)}
+.rq-hero-split{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr);gap:28px;align-items:center}
+.rq-hero-copy{min-width:0}
+.rq-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rq-ag);margin-bottom:10px}
+.rq-h1{font-family:var(--rq-serif);font-size:clamp(32px,4.4vw,46px);line-height:1.06;font-weight:500;margin:0 0 12px;letter-spacing:-.024em;color:var(--rq-ink)}
 .rq-h2{font-family:var(--rq-serif);font-size:clamp(22px,2.8vw,28px);line-height:1.18;font-weight:500;margin:0 0 6px;color:var(--rq-ink);letter-spacing:-.015em}
 .rq-h3{font-size:15.5px;font-weight:600;margin:0 0 5px;color:var(--rq-ink)}
-.rq-lede{font-size:16px;color:var(--rq-ag);max-width:600px;margin:0;line-height:1.55}
+.rq-lede{font-size:16px;color:var(--rq-ag);max-width:520px;margin:0;line-height:1.58}
+.rq-hero-specs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px;padding-top:16px;border-top:1px solid rgba(148,163,184,.36);max-width:520px}
+.rq-spec-v{font-family:var(--rq-serif);font-size:18px;line-height:1.15;font-weight:500;color:var(--rq-ink)}
+.rq-spec-l{font-size:11.5px;color:var(--rq-ag);margin-top:3px;line-height:1.38}
+.rq-showcase{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:12px;align-items:stretch}
+.rq-cover-frame{background:#FFFFFF;border:1px solid rgba(148,163,184,.34);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0;overflow:hidden;box-shadow:0 18px 36px -22px rgba(15,23,42,.22),0 4px 10px -6px rgba(15,23,42,.08)}
+.rq-cover-bar{display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;padding:0 2px}
+.rq-cover-mast{font-family:var(--rq-serif);font-size:12.5px;font-weight:500;color:var(--rq-ink);letter-spacing:-.01em;white-space:nowrap}
+.rq-cover-mast i{font-style:italic}
+.rq-cover-iss{font-family:var(--rq-mono);font-size:9px;font-weight:500;letter-spacing:.07em;text-transform:uppercase;color:var(--rq-ag);white-space:nowrap}
+.rq-cover-media{position:relative;flex:1 1 auto;min-height:224px;aspect-ratio:3/3.45;border-radius:7px;overflow:hidden;background:var(--rq-frame-bg)}
+.rq-cover-media img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:50% 18%}
+.rq-cover-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:2px 2px 0;font-size:11px;color:var(--rq-ag);line-height:1.3}
+.rq-cover-foot span:first-child{display:inline-flex;align-items:center;gap:6px;color:var(--rq-ink);font-weight:500}
+.rq-spread-col{display:grid;gap:12px;grid-template-rows:minmax(0,1fr) auto;min-width:0}
+.rq-spread-frame{background:#FFFFFF;border:1px solid rgba(148,163,184,.34);border-radius:12px;padding:9px 9px 10px;display:flex;flex-direction:column;gap:7px;min-width:0;overflow:hidden;box-shadow:0 16px 32px -22px rgba(15,23,42,.18),0 3px 8px -5px rgba(15,23,42,.06)}
+.rq-spread-media{aspect-ratio:16/10;border-radius:7px;overflow:hidden;background:var(--rq-frame-bg)}
+.rq-spread-media img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 34%}
+.rq-spread-cap{font-size:11px;color:var(--rq-ag);line-height:1.35;padding:0 2px}
+.rq-spread-cap strong{color:var(--rq-ink);font-weight:600}
+.rq-folio-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.34);border-radius:12px;padding:12px 13px;position:relative;overflow:hidden;box-shadow:0 12px 24px -20px rgba(15,23,42,.16)}
+.rq-folio-card::before{content:"";position:absolute;top:0;left:0;right:0;height:2.5px;background:linear-gradient(90deg,var(--rq-em) 0%,var(--rq-bl) 100%)}
+.rq-folio-k{font-family:var(--rq-mono);font-size:10px;font-weight:500;letter-spacing:.11em;text-transform:uppercase;color:var(--rq-ag)}
+.rq-folio-t{font-family:var(--rq-serif);font-size:15px;line-height:1.22;font-weight:500;color:var(--rq-ink);margin:4px 0 3px}
+.rq-folio-s{font-size:11.5px;color:var(--rq-ag);line-height:1.4;margin:0}
 .rq-sub{font-size:14.5px;color:var(--rq-ag);max-width:620px;margin:0 0 20px;line-height:1.55}
 .rq-note{font-size:12.5px;color:var(--rq-ag);margin:0;line-height:1.5}
 .rq-sec{margin-top:44px}
 .rq-doors-kicker{font-size:11.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--rq-ag);margin:24px 0 10px}
-.rq-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.rq-door{text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:20px 22px;border-radius:14px;border:1.5px solid rgba(148,163,184,.48);background:#FFFFFF;color:var(--rq-ink);cursor:pointer;font-family:inherit;transition:transform .16s cubic-bezier(.2,.8,.2,1),opacity .16s ease}
-.rq-door:hover{border-color:var(--rq-ink);transform:translateY(-1px)}
+.rq-doors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.rq-door{text-align:left;display:flex;flex-direction:column;justify-content:space-between;width:100%;min-height:44px;padding:0;overflow:hidden;border-radius:14px;border:1.5px solid rgba(148,163,184,.44);background:#FFFFFF;color:var(--rq-ink);cursor:pointer;font-family:inherit;box-shadow:0 8px 20px -18px rgba(15,23,42,.18);transition:transform .16s cubic-bezier(.2,.8,.2,1),border-color .16s ease,box-shadow .16s ease}
+.rq-door:hover{border-color:var(--rq-ink);transform:translateY(-2px);box-shadow:0 16px 32px -20px rgba(15,23,42,.24)}
 .rq-door:active{transform:translateY(0)}
-.rq-door[aria-selected="true"][data-door="anchor_sponsor"]{border-color:var(--rq-em);box-shadow:0 0 0 3px rgba(0,184,99,.14)}
-.rq-door[aria-selected="true"][data-door="specialist_contributor"]{border-color:var(--rq-bl);box-shadow:0 0 0 3px rgba(0,145,218,.14)}
+.rq-door[aria-selected="true"][data-door="anchor_sponsor"]{border-color:var(--rq-em);box-shadow:0 0 0 3px rgba(0,184,99,.14),0 14px 28px -20px rgba(15,23,42,.22)}
+.rq-door[aria-selected="true"][data-door="specialist_contributor"]{border-color:var(--rq-bl);box-shadow:0 0 0 3px rgba(0,145,218,.14),0 14px 28px -20px rgba(15,23,42,.22)}
+.rq-door-media{width:100%;aspect-ratio:16/9;max-height:172px;overflow:hidden;background:var(--rq-frame-bg);border-bottom:1px solid rgba(148,163,184,.26);flex:0 0 auto}
+.rq-door-media img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .38s cubic-bezier(.2,.8,.2,1)}
+.rq-door:hover .rq-door-media img{transform:scale(1.025)}
+.rq-door-body{padding:16px 20px 18px;display:flex;flex-direction:column;justify-content:space-between;gap:12px;flex:1 1 auto;width:100%}
 .rq-door-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .rq-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;border:1px solid rgba(148,163,184,.5);background:var(--rq-paper);color:var(--rq-ink)}
 .rq-pill-em{background:#ECFDF5;border-color:#A7F3D0;color:#065F46}
@@ -584,7 +638,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .rq-door-foot{padding-top:10px;border-top:1px solid var(--rq-line);font-size:12px;font-weight:600;color:var(--rq-ag);display:flex;justify-content:space-between;gap:8px;align-items:center}
 .rq-door[aria-selected="true"] .rq-door-foot{color:var(--rq-ink)}
 .rq-door-state{display:inline-flex;align-items:center;gap:6px}
-.rq-panel{margin-top:18px;background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-radius:16px;padding:28px;animation:rqReveal .18s cubic-bezier(.2,.8,.2,1)}
+.rq-panel{margin-top:18px;background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-radius:16px;padding:28px;animation:rqReveal .18s cubic-bezier(.2,.8,.2,1);box-shadow:0 12px 28px -24px rgba(15,23,42,.18)}
 .rq-panel[hidden]{display:none}
 @keyframes rqReveal{from{opacity:.01;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 .rq-panel-head{padding-bottom:18px;margin-bottom:20px;border-bottom:1px solid var(--rq-line)}
@@ -631,16 +685,25 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .rq-hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .rq-status{padding:12px 14px;border-radius:10px;font-size:14px;margin:0 0 14px}
 .rq-status-err{background:#FEF2F2;border:1px solid #FECACA;color:#991B1B}
+.rq-gallery-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 20px;margin-bottom:16px}
+.rq-gallery-sub{font-size:13.5px;color:var(--rq-ag);margin:0;max-width:420px;line-height:1.5}
+.rq-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.rq-frame{margin:0;background:#FFFFFF;border:1px solid rgba(148,163,184,.36);border-radius:12px;padding:10px 10px 14px;box-shadow:0 12px 26px -20px rgba(15,23,42,.18)}
+.rq-frame-media{aspect-ratio:3/2;border-radius:8px;overflow:hidden;background:var(--rq-frame-bg)}
+.rq-frame-media img{display:block;width:100%;height:100%;object-fit:cover}
+.rq-frame-cap{padding:10px 4px 0;display:grid;gap:3px}
+.rq-frame-k{font-family:var(--rq-mono);font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--rq-ink)}
+.rq-frame-line{font-size:12.5px;color:var(--rq-ag);line-height:1.45}
 .rq-grid{display:grid;gap:14px}
 .rq-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .rq-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .rq-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:20px}
 .rq-step-num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:999px;background:var(--rq-paper);border:1px solid var(--rq-si);font-size:12px;font-weight:600;color:var(--rq-ink);margin-bottom:10px}
 .rq-foot{border-top:1px solid rgba(148,163,184,.38);margin-top:52px;padding:24px 20px 44px;color:var(--rq-ag);font-size:13px}
-.rq-foot-in{max-width:980px;margin:0 auto;display:grid;gap:8px}
+.rq-foot-in{max-width:1060px;margin:0 auto;display:grid;gap:8px}
 .rq-foot a{display:inline-flex;align-items:center;min-height:36px}
-@media(max-width:800px){.rq-doors,.rq-option-grid,.rq-standard-grid,.rq-grid-3,.rq-grid-4{grid-template-columns:1fr}}
-@media(max-width:640px){.rq-head{position:static}.rq-area{display:none}.rq-wrap{padding:20px 16px 52px}.rq-panel{padding:20px 16px}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}.rq-cta{width:100%}.rq-foot a{min-height:44px}}
+@media(max-width:860px){.rq-hero-split{grid-template-columns:1fr;gap:20px}.rq-doors,.rq-option-grid,.rq-standard-grid,.rq-gallery,.rq-grid-3,.rq-grid-4{grid-template-columns:1fr}}
+@media(max-width:640px){.rq-head{position:static}.rq-area{display:none}.rq-wrap{padding:20px 16px 52px}.rq-hero-specs{gap:10px}.rq-showcase{gap:10px}.rq-cover-frame{padding:8px}.rq-cover-mast{font-size:11.5px}.rq-cover-iss{display:none}.rq-cover-media{min-height:176px}.rq-cover-foot{font-size:10px}.rq-folio-card{padding:10px 11px}.rq-folio-t{font-size:13.5px}.rq-door-media{max-height:164px}.rq-door-body{padding:14px 16px 16px}.rq-panel{padding:20px 16px}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}.rq-cta{width:100%}.rq-foot a{min-height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}`;
 
 /** GET /editions/:pubSlug/request : isolated two-door request funnel (Track A + Track B). */
@@ -728,10 +791,54 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 </header>
 
 <main class="rq-wrap">
-  <section class="rq-hero" aria-labelledby="ed-hero-title">
-    <span class="rq-eyebrow"><span class="rq-dot" aria-hidden="true"></span>${esc(editionLabel)}</span>
-    <h1 class="rq-h1" id="ed-hero-title">Friends of the Chapter</h1>
-    <p class="rq-lede">Committed inventory, by request. Choose a placement track below and our editorial team replies directly by email.</p>
+  <section class="${pubSlug === "rosedale" ? "rq-hero-split" : "rq-hero"}" aria-labelledby="ed-hero-title">
+    <div class="rq-hero-copy">
+      <span class="rq-eyebrow"><span class="rq-dot" aria-hidden="true"></span>${esc(editionLabel)}</span>
+      <h1 class="rq-h1" id="ed-hero-title">Friends of the Chapter</h1>
+      <p class="rq-lede">Committed inventory, by request. Choose a placement track below and our editorial team replies directly by email.</p>
+      ${pubSlug === "rosedale" ? `<div class="rq-hero-specs" aria-label="Issue 01 highlights">
+        <div>
+          <div class="rq-spec-v">5,000 doors</div>
+          <div class="rq-spec-l">M4W &amp; M4T print routes</div>
+        </div>
+        <div>
+          <div class="rq-spec-v">70 / 30</div>
+          <div class="rq-spec-l">20 print pages + digital</div>
+        </div>
+        <div>
+          <div class="rq-spec-v">Tracked QR</div>
+          <div class="rq-spec-l">Permanent print attribution</div>
+        </div>
+      </div>` : ""}
+    </div>
+    ${pubSlug === "rosedale" ? `<div class="rq-showcase" aria-label="The Birch, Rosedale Issue 01 editorial preview">
+      <figure class="rq-cover-frame" style="margin:0">
+        <div class="rq-cover-bar">
+          <span class="rq-cover-mast">The Birch, <i>Rosedale</i></span>
+          <span class="rq-cover-iss">01 · FEB 2027</span>
+        </div>
+        <div class="rq-cover-media">
+          <img src="/editions/rosedale/01/assets/img/cover.jpg" alt="The Birch, Rosedale Issue 01 cover photograph in winter birch light" width="1200" height="1600" fetchpriority="high" decoding="async">
+        </div>
+        <figcaption class="rq-cover-foot">
+          <span><span class="rq-dot" aria-hidden="true"></span>Print &amp; Digital</span>
+          <span>M4W · M4T</span>
+        </figcaption>
+      </figure>
+      <div class="rq-spread-col">
+        <figure class="rq-spread-frame" style="margin:0">
+          <div class="rq-spread-media">
+            <img src="/editions/rosedale/01/assets/img/dinner.jpg" alt="Sunlit Rosedale dining table editorial spread from Issue 01" width="1600" height="900" decoding="async">
+          </div>
+          <figcaption class="rq-spread-cap"><strong>Issue 01 Spread</strong> · Local culture, dining, wellness &amp; escapes</figcaption>
+        </figure>
+        <div class="rq-folio-card">
+          <div class="rq-folio-k">Archival Print · Companion Digital</div>
+          <div class="rq-folio-t">14 editorial pages, 6 sponsor pages max</div>
+          <p class="rq-folio-s">Labelled paid display with proof review before press.</p>
+        </div>
+      </div>
+    </div>` : ""}
   </section>
 
   <section id="request-form" aria-labelledby="ed-doors-title">
@@ -747,17 +854,22 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         aria-selected="${activeTrack === "anchor_sponsor" ? "true" : "false"}"
         aria-controls="door-panel-a"
       >
-        <div>
-          <div class="rq-door-head">
-            <span class="rq-pill rq-pill-em">Door 1 · Track A</span>
-            <span class="rq-note" style="font-weight:600">By request only</span>
+        ${pubSlug === "rosedale" ? `<div class="rq-door-media">
+          <img src="/editions/rosedale/01/assets/img/objects.jpg" alt="Sunlit ceramic, linen, and craft flatlay representing luxury print spread placement" width="1600" height="1200" decoding="async" style="object-position:50% 48%">
+        </div>` : ""}
+        <div class="rq-door-body">
+          <div>
+            <div class="rq-door-head">
+              <span class="rq-pill rq-pill-em">Door 1 · Track A</span>
+              <span class="rq-note" style="font-weight:600">By request only</span>
+            </div>
+            <div class="rq-door-title">Reserve Issue Space</div>
+            <p class="rq-door-copy">Half Page, Full Page, or Advertorial / One-Page Write-Up. Print, companion digital edition, and a permanent tracked QR code.</p>
           </div>
-          <div class="rq-door-title">Reserve Issue Space</div>
-          <p class="rq-door-copy">Half Page, Full Page, or Advertorial / One-Page Write-Up. Print, companion digital edition, and a permanent tracked QR code.</p>
-        </div>
-        <div class="rq-door-foot">
-          <span>Committed space · Category separation</span>
-          <span class="rq-door-state" data-door-state="anchor_sponsor">${activeTrack === "anchor_sponsor" ? "Selected" : "Choose Door 1"} <span aria-hidden="true">&rarr;</span></span>
+          <div class="rq-door-foot">
+            <span>Committed space · Category separation</span>
+            <span class="rq-door-state" data-door-state="anchor_sponsor">${activeTrack === "anchor_sponsor" ? "Selected" : "Choose Door 1"} <span aria-hidden="true">&rarr;</span></span>
+          </div>
         </div>
       </button>
 
@@ -771,17 +883,22 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         aria-selected="${activeTrack === "specialist_contributor" ? "true" : "false"}"
         aria-controls="door-panel-b"
       >
-        <div>
-          <div class="rq-door-head">
-            <span class="rq-pill rq-pill-bl">Door 2 · Track B</span>
-            <span class="rq-note" style="font-weight:600">$0 Upfront</span>
+        ${pubSlug === "rosedale" ? `<div class="rq-door-media">
+          <img src="/editions/rosedale/01/assets/img/cafe.jpg" alt="Neighbourhood artisan greeting a Rosedale resident across a sunlit marble counter" width="1600" height="900" decoding="async" style="object-position:50% 34%">
+        </div>` : ""}
+        <div class="rq-door-body">
+          <div>
+            <div class="rq-door-head">
+              <span class="rq-pill rq-pill-bl">Door 2 · Track B</span>
+              <span class="rq-note" style="font-weight:600">$0 Upfront</span>
+            </div>
+            <div class="rq-door-title">Local Specialist Contributor</div>
+            <p class="rq-door-copy">For vetted local specialists (private chefs, trainers, wellness practitioners). $0 upfront and $50 CAD per validated inquiry up to your monthly cap.</p>
           </div>
-          <div class="rq-door-title">Local Specialist Contributor</div>
-          <p class="rq-door-copy">For vetted local specialists (private chefs, trainers, wellness practitioners). $0 upfront and $50 CAD per validated inquiry up to your monthly cap.</p>
-        </div>
-        <div class="rq-door-foot">
-          <span>4-point validation · 72-hour review</span>
-          <span class="rq-door-state" data-door-state="specialist_contributor">${activeTrack === "specialist_contributor" ? "Selected" : "Choose Door 2"} <span aria-hidden="true">&rarr;</span></span>
+          <div class="rq-door-foot">
+            <span>4-point validation · 72-hour review</span>
+            <span class="rq-door-state" data-door-state="specialist_contributor">${activeTrack === "specialist_contributor" ? "Selected" : "Choose Door 2"} <span aria-hidden="true">&rarr;</span></span>
+          </div>
         </div>
       </button>
     </div>
@@ -1009,6 +1126,45 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
     </div>
   </section>
 
+  ${pubSlug === "rosedale" ? `<section class="rq-sec" aria-labelledby="ed-gallery-title">
+    <div class="rq-gallery-head">
+      <div>
+        <span class="rq-eyebrow"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>Editorial Quality</span>
+        <h2 class="rq-h2" id="ed-gallery-title">Inside Issue 01 · Rosedale &amp; Moore Park</h2>
+      </div>
+      <p class="rq-gallery-sub">Bright natural photography and neighbourhood reporting across print and companion digital pages.</p>
+    </div>
+    <div class="rq-gallery">
+      <figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="/editions/rosedale/01/assets/img/home.jpg" alt="Sunlit Rosedale wellness room with tall sash windows and linen treatment bed" width="1600" height="1200" loading="lazy" decoding="async" style="object-position:50% 45%">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">Wellness &amp; Recovery</span>
+          <span class="rq-frame-line">Studios, physio, and in-home wellness across M4W &amp; M4T.</span>
+        </figcaption>
+      </figure>
+      <figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="/editions/rosedale/01/assets/img/brunch.jpg" alt="Bright marble brunch table with crusty sourdough, soft-boiled eggs, citrus salad, and matcha" width="1600" height="1200" loading="lazy" decoding="async" style="object-position:50% 50%">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">Dining &amp; The Table</span>
+          <span class="rq-frame-line">Blind sourdough tastings, seasonal recipes, and local counters.</span>
+        </figcaption>
+      </figure>
+      <figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="/editions/rosedale/01/assets/img/escape-parrot-cay.jpg" alt="Aerial view of COMO Parrot Cay beachfront pools and turquoise water from Issue 01 Escapes" width="1800" height="1200" loading="lazy" decoding="async" style="object-position:50% 55%">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">Escapes &amp; Architecture</span>
+          <span class="rq-frame-line">Four nonstop winter stays from Pearson alongside local real estate.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>` : ""}
+
   <section class="rq-sec" aria-labelledby="ed-includes-title">
     <h2 class="rq-h2" id="ed-includes-title">What a place includes</h2>
     <div class="rq-grid rq-grid-3" style="margin-top:14px">
@@ -1057,7 +1213,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 <footer class="rq-foot">
   <div class="rq-foot-in">
     <div>Published by BirchReserve.Net · Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a> · ` : ""}<a href="${readerHref}">Digital edition</a></div>
-    <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.</div>
+    <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.${pubSlug === "rosedale" ? " COMO Parrot Cay photograph: Courtesy of COMO Hotels and Resorts." : ""}</div>
   </div>
 </footer>
 

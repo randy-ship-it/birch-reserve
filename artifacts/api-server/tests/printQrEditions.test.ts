@@ -808,8 +808,8 @@ test("mounted Rosedale 01 bundle: 59 active files, gated 404/noindex, 200 with p
 
   try {
     await withServer(async (baseUrl) => {
-      // 1) Gate closed -> 404 + noindex on every page, asset, and /live
-      for (const rel of ["", "one-rosedale.html", "birch-reserve-home.html", "styles.css", "site.js", "assets/img/cover.jpg", "assets/fonts/BodH-500.ttf", "live"]) {
+      // 1) Gate closed -> 404 + noindex on every gated page, non-showcase asset, and /live
+      for (const rel of ["", "one-rosedale.html", "birch-reserve-home.html", "styles.css", "site.js", "assets/img/bark.jpg", "assets/img/og-survey.png", "assets/fonts/BodH-500.ttf", "live"]) {
         const url = rel ? `${baseUrl}/editions/rosedale/01/${rel}` : `${baseUrl}/editions/rosedale/01`;
         const r = await fetch(url);
         assert.equal(r.status, 404, `unauthenticated ${url} must return 404`);
@@ -2195,6 +2195,70 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
       }
       assert.doesNotMatch(html, /#071A39/i, "request page must not use dark navy #071A39");
       assert.doesNotMatch(html, /checkout-preview/i, "request page must never link hidden checkout-preview");
+      const reqVisible = html
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<[^>]+>/g, " ");
+      assert.doesNotMatch(
+        reqVisible,
+        /\bmock\b|quiet\s*intel|house[\s_-]*ad|our\s+brand|hi\s+there/i,
+        "request page must contain zero retired/internal copy terms",
+      );
+
+      // Visual editorial polish: hero showcase, Door 1 & Door 2 photo banners, and 3-frame Issue 01 gallery
+      assert.ok(html.includes('class="rq-hero-split"'), "request page must render hero split showcase");
+      assert.ok(html.includes('class="rq-showcase"'), "request page must render Issue 01 cover + spread showcase");
+      assert.equal(
+        (html.match(/class="rq-door-media"/g) ?? []).length,
+        2,
+        "Door 1 and Door 2 cards must both include editorial thumbnail photography banners",
+      );
+      assert.ok(
+        html.includes("Inside Issue 01 · Rosedale &amp; Moore Park"),
+        "request page must render the Inside Issue 01 · Rosedale & Moore Park gallery",
+      );
+      assert.equal(
+        (html.match(/class="rq-frame"/g) ?? []).length,
+        3,
+        "Inside Issue 01 visual strip must render exactly 3 editorial frames",
+      );
+
+      // Every <img src="..."> on /editions/rosedale/request must point to an existing local repo asset, declare dimensions/decoding, and serve HTTP 200 without any preview token
+      const imgTags = [...html.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
+      assert.equal(imgTags.length, 7, "request page must render 7 editorial showcase images");
+      const seenImgSrcs = new Set<string>();
+      for (const tag of imgTags) {
+        const src = tag.match(/\bsrc="([^"]+)"/i)?.[1] ?? "";
+        assert.match(
+          src,
+          /^\/editions\/rosedale\/01\/assets\/img\/[a-z0-9-]+\.(?:jpg|jpeg|png|webp)$/i,
+          `unexpected image src "${src}" on /editions/rosedale/request`,
+        );
+        assert.equal(seenImgSrcs.has(src), false, `duplicate showcase image "${src}" on /editions/rosedale/request`);
+        seenImgSrcs.add(src);
+        assert.match(tag, /\bwidth="\d+"/, `image ${src} must include explicit width attribute`);
+        assert.match(tag, /\bheight="\d+"/, `image ${src} must include explicit height attribute`);
+        assert.match(tag, /\bdecoding="async"/, `image ${src} must include decoding="async"`);
+
+        const relFromBundle = src.replace(/^\/editions\/rosedale\/01\//, "");
+        const diskPath = path.resolve(process.cwd(), "src/editions/rosedale/01", relFromBundle);
+        assert.equal(fs.existsSync(diskPath), true, `missing image file on disk for ${src}`);
+
+        const rImg = await fetch(`${baseUrl}${src}`);
+        assert.equal(rImg.status, 200, `open GET ${src} must return HTTP 200 without a preview token`);
+        assert.match(rImg.headers.get("content-type") ?? "", /^image\//i, `${src} must serve an image content-type`);
+        assert.match(rImg.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i, `${src} must send noindex, nofollow`);
+        const bytes = await rImg.arrayBuffer();
+        assert.ok(bytes.byteLength > 10_000, `${src} must return non-empty image bytes`);
+      }
+      assert.match(
+        imgTags[0]!,
+        /cover\.jpg"[^>]*fetchpriority="high"/,
+        "hero cover visual must set fetchpriority=\"high\"",
+      );
+      for (const galleryTag of imgTags.slice(-3)) {
+        assert.match(galleryTag, /\bloading="lazy"/, "below-the-fold gallery frames must set loading=\"lazy\"");
+      }
 
       for (const expected of [
         "Reserve Issue Space",

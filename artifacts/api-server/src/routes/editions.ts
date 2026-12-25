@@ -63,6 +63,7 @@ import { isQaMarked, isTestLead } from "../lib/testTraffic";
 import {
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
+  isOpenEditionShowcaseAsset,
   normalizeCanadianPostalCode,
   normalizeLocalPaperWebsite,
   parseLocalPaperRequest,
@@ -1178,15 +1179,21 @@ router.get(["/editions/:pubSlug/:issue", "/editions/:pubSlug/:issue/"], (req: Re
 
 /* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue/*assetPath */
 router.get("/editions/:pubSlug/:issue/*assetPath", (req: Request, res: Response) => {
-  if (!checkPreviewGate(req, res)) return;
   const pubSlug = validSlug(req.params.pubSlug);
   const issue = validIssue(req.params.issue);
+  const rawAsset = (req.params as Record<string, string | string[] | undefined>).assetPath;
+  const relPath = Array.isArray(rawAsset) ? rawAsset.join("/") : String(rawAsset ?? "");
+  const isOpenShowcase = Boolean(pubSlug && issue && isOpenEditionShowcaseAsset(pubSlug, issue, relPath));
+
+  if (isOpenShowcase) {
+    setRobotsHeaders(res, { alwaysNoIndex: true, publicCache: "public, max-age=3600" });
+  } else if (!checkPreviewGate(req, res)) {
+    return;
+  }
   if (!pubSlug || !issue) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
     return;
   }
-  const rawAsset = (req.params as Record<string, string | string[] | undefined>).assetPath;
-  const relPath = Array.isArray(rawAsset) ? rawAsset.join("/") : String(rawAsset ?? "");
   const mounted = resolveMountedEditionFile(pubSlug, issue, relPath);
   if (!mounted) {
     res.status(404).type("html").send(renderEditionNotFoundPage());
@@ -1196,6 +1203,8 @@ router.get("/editions/:pubSlug/:issue/*assetPath", (req: Request, res: Response)
     captureEditionQrCookies(req, res);
   } else if (process.env.EDITIONS_PUBLIC_ENABLED === "true") {
     res.set("Cache-Control", "public, max-age=3600");
+  } else if (isOpenShowcase) {
+    res.set("Cache-Control", "private, max-age=300");
   }
   res.set("Content-Type", mounted.contentType).send(readFileSync(mounted.filePath));
 });
