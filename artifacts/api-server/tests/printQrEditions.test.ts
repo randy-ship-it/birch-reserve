@@ -1399,8 +1399,15 @@ test("hosted Media Kit (/thebirch/media-kit, /thebirch/rosedale/media-kit redire
         "/ads/px.js",
         "br_click",
         "30-day",
-        // Page 04 headline KPIs + full 2021 Census comparison table (M4W | M4T | Rosedale-Moore Park)
+        // Page 04 headline KPIs (TRREB MLS detached home sale price + 2021 Census) + full 2021 Census comparison table (M4W | M4T | Rosedale-Moore Park)
         "Who lives here, and who trades here",
+        "$4.3M",
+        "average detached home sale price, Rosedale-Moore Park",
+        "TRREB MLS, C09, 12 months Dec 2025 to Nov 2026, 85 detached sales; median $3.55M; Nov 2026 avg $4.43M.",
+        "Average dwelling value (all owner-occupied)",
+        "Why the 2021 Census dwelling value ($2.66M) is lower:",
+        "all owner-occupied dwellings in Rosedale-Moore Park, including 6,365 apartments and condos (which average roughly $800K to $890K and pull the blended number down). The Birch distributes to ground-level freehold doors.",
+        "TRREB MLS® System / Market Watch (District C09, Rosedale-Moore Park, Dec 2025 to Nov 2026; 85 detached sales, compiled via Valery/WOWA/TRREB C09 reports)",
         "$292K",
         "$290K",
         "$334K",
@@ -1483,12 +1490,35 @@ test("hosted Media Kit (/thebirch/media-kit, /thebirch/rosedale/media-kit redire
         "/thebirch/media-kit must not include rough unverified corridor estimates",
       );
 
-      // Strict hygiene: ONLY verified 2021 Census dollar figures allowed; zero ad pricing or rate cards
-      const dollarMatches = [...visible.matchAll(/\$[0-9][0-9.,A-Za-z]*/g)].map((m) => m[0]);
+      // Headline KPI strip must show $4.3M detached average (not $2.66M blended all-dwellings Census value)
+      const kpiStripMatch = html.match(/<div class="mk-kpi-strip"[\s\S]*?<\/div>\s*<p class="mk-kpi-note">/);
+      assert.ok(kpiStripMatch, "/thebirch/media-kit must render .mk-kpi-strip followed by .mk-kpi-note");
+      assert.ok(kpiStripMatch[0].includes("$4.3M"), "headline KPI strip must show $4.3M detached average");
+      assert.equal(kpiStripMatch[0].includes("$2.66M"), false, "headline KPI strip must not show $2.66M all-dwellings value");
+
+      // Strict hygiene: ONLY verified TRREB MLS C09 detached + 2021 Census + condo context dollar figures allowed; zero ad pricing or rate cards
+      const dollarMatches = [...visible.matchAll(/\$[0-9][0-9.,A-Za-z]*/g)].map((m) => m[0].replace(/[.,]+$/, ""));
       assert.deepEqual(
         dollarMatches,
-        ["$334K", "$2.66M", "$292K", "$290K", "$334K", "$104K", "$114K", "$122K", "$2.55M", "$2.27M", "$2.66M"],
-        `/thebirch/media-kit must contain only verified 2021 Census $ figures, found: ${dollarMatches.join(", ")}`,
+        [
+          "$334K",
+          "$4.3M",
+          "$3.55M",
+          "$4.43M",
+          "$292K",
+          "$290K",
+          "$334K",
+          "$104K",
+          "$114K",
+          "$122K",
+          "$2.55M",
+          "$2.27M",
+          "$2.66M",
+          "$2.66M",
+          "$800K",
+          "$890K",
+        ],
+        `/thebirch/media-kit must contain only verified TRREB MLS C09 detached and 2021 Census $ figures, found: ${dollarMatches.join(", ")}`,
       );
       assert.doesNotMatch(html, /\$190|\$490|\$133|\$344|\$1,?900|\$10k|test pilot|rate card|starting at|add to cart|\/buy\b/i, "/thebirch/media-kit must contain zero ad pricing or checkout copy");
       assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, "/thebirch/media-kit must contain zero /v1/ads/c links");
