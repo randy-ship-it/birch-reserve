@@ -185,15 +185,30 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   }
 }
 
-function assertEditionIsolationAndHygiene(html: string, label: string): void {
+function assertEditionIsolationAndHygiene(
+  html: string,
+  label: string,
+  opts: { allowTrackBInquiryRate?: boolean } = {},
+): void {
   // Check raw HTML for links, prices, em/en dashes, and /v1/ads/c
-  assert.doesNotMatch(html, /\$|190|490|133|344|1,?900/i, `${label}: must contain zero prices`);
-  assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b|\bCAD\b|\bUSD\b/i, `${label}: must contain zero checkout/rate-card/currency pricing copy`);
+  assert.doesNotMatch(html, /\$190|\$490|\$133|\$344|\$1,?900|\b(?:190|490|133|344)\b/i, `${label}: must contain zero rate-card prices`);
+  assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b|\bUSD\b/i, `${label}: must contain zero checkout/rate-card/USD pricing copy`);
   assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
   assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, `${label}: must contain zero em/en dashes`);
 
   // Strip <style> and <script> before checking visible copy for CSS keywords like align-items
   const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
+
+  if (opts.allowTrackBInquiryRate) {
+    // Only Track B Local Specialist Contributor pricing ($0 upfront / $50 CAD per validated inquiry) may appear on /request
+    const dollars = [...visible.matchAll(/\$[0-9][0-9.,]*/g)].map((m) => m[0]);
+    for (const d of dollars) {
+      assert.ok(d === "$0" || d === "$50", `${label}: unexpected dollar figure "${d}" on request-only page`);
+    }
+  } else {
+    assert.doesNotMatch(html, /\$/i, `${label}: must contain zero prices`);
+    assert.doesNotMatch(html, /\bCAD\b/i, `${label}: must contain zero CAD pricing copy`);
+  }
 
   // Strict public copy hygiene
   assert.doesNotMatch(visible, /\bexclusive\b/i, `${label}: must contain zero "exclusive"`);
@@ -204,7 +219,7 @@ function assertEditionIsolationAndHygiene(html: string, label: string): void {
   assert.doesNotMatch(visible, /\brdgdh\b/i, `${label}: must contain zero "RDGDH"`);
   assert.doesNotMatch(visible, /\bsbg\b|silver\s*birch/i, `${label}: must contain zero SBG / Silver Birch`);
   assert.doesNotMatch(visible, /\bclairvoyant\b|\bmedvibe\b|\bfriday\b/i, `${label}: must contain zero forbidden internal names`);
-  assert.doesNotMatch(visible, /\brandy\b|\bfounder\b/i, `${label}: must contain zero personal names or Founder title`);
+  assert.doesNotMatch(visible, /\bgordon\b|\bullman\b|\brandy\b|\bgilling\b|\bfounder\b/i, `${label}: must contain zero personal names or Founder title`);
 
   // Every <a href="..."> must stay strictly inside /editions/*, /thebirch/media-kit, or page anchors (#...)
   const hrefs = [...html.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
@@ -589,7 +604,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
       const setCookie = rReq.headers.get("set-cookie") ?? "";
       assert.match(setCookie, /br_ed_preview=draft-qa-secret-token/);
       const reqHtml = await rReq.text();
-      assertEditionIsolationAndHygiene(reqHtml, "GET /editions/rosedale/request");
+      assertEditionIsolationAndHygiene(reqHtml, "GET /editions/rosedale/request", { allowTrackBInquiryRate: true });
       assert.match(reqHtml, /Friends of the Chapter/);
       assert.match(reqHtml, /Committed inventory, by request/);
       assert.match(reqHtml, /name="qr_code" value="lp-rosedale-01-sponsor-p11"/);
@@ -1512,7 +1527,7 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rose
       assert.match(rFollowReq.url, /\/editions\/rosedale\/request\?/);
       assert.match(rFollowReq.headers.get("x-robots-tag") ?? "", /noindex/i);
       const reqPageHtml = await rFollowReq.text();
-      assertEditionIsolationAndHygiene(reqPageHtml, "GET /thebirch/rosedale/request -> /editions/rosedale/request");
+      assertEditionIsolationAndHygiene(reqPageHtml, "GET /thebirch/rosedale/request -> /editions/rosedale/request", { allowTrackBInquiryRate: true });
       assert.match(reqPageHtml, /name="qr_code" value="birch-rs01-partner-obc"/);
       assert.match(reqPageHtml, /name="br_click" value="obcFollow12345"/);
       assert.match(reqPageHtml, /name="utm_source" value="thebirch"/);
@@ -2059,5 +2074,428 @@ test("Friday CRM sync includes standalone QR scan totals and zero-PII edition/su
     else process.env.FRIDAY_API_KEY = prevKey;
     if (prevDisabled === undefined) delete process.env.FRIDAY_PUSH_DISABLED;
     else process.env.FRIDAY_PUSH_DISABLED = prevDisabled;
+  }
+});
+
+test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI, palette/copy guardrails, query pre-selection, and Friday CRM payload", async () => {
+  await freshDb();
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  const prevAlerts = process.env.SALES_ALERTS_DISABLED;
+  const prevFridayUrl = process.env.FRIDAY_API_URL;
+  const prevFridayKey = process.env.FRIDAY_API_KEY;
+  const prevFridayDisabled = process.env.FRIDAY_PUSH_DISABLED;
+  process.env.EDITIONS_PREVIEW_TOKEN = "two-door-qa-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+  process.env.SALES_ALERTS_DISABLED = "true";
+  process.env.FRIDAY_API_URL = "https://friday.example.test";
+  process.env.FRIDAY_API_KEY = "test-friday-two-door-key";
+  delete process.env.FRIDAY_PUSH_DISABLED;
+
+  const fridayPayloads: Array<Record<string, unknown>> = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url.startsWith("https://friday.example.test")) {
+      fridayPayloads.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return origFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    await withServer(async (baseUrl, leads) => {
+      // 1) GET /editions/rosedale/request renders both selectable doors with bright Birch palette and strict hygiene
+      const rPage = await fetch(`${baseUrl}/editions/rosedale/request`, {
+        headers: { "x-editions-preview": "two-door-qa-token" },
+      });
+      assert.equal(rPage.status, 200);
+      assert.match(rPage.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const html = await rPage.text();
+      assertEditionIsolationAndHygiene(html, "GET /editions/rosedale/request (two-door)", { allowTrackBInquiryRate: true });
+      assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
+      for (const hex of ["#FAF9F6", "#0F172A", "#00B863", "#0091DA", "#94A3B8", "#64748B"]) {
+        assert.ok(html.includes(hex), `request page must include palette token ${hex}`);
+      }
+      assert.doesNotMatch(html, /#071A39/i, "request page must not use dark navy #071A39");
+      assert.doesNotMatch(html, /checkout-preview/i, "request page must never link hidden checkout-preview");
+
+      for (const expected of [
+        "Reserve Issue Space",
+        "Local Specialist Contributor",
+        "$0 Upfront",
+        "$50 CAD",
+        "4-Point Validation Standard",
+        "Verified contact",
+        "Catchment postal code + intent",
+        "Single-contributor delivery only",
+        "30-day dedupe",
+        "72-hour auto-approval window",
+        'name="placement_interest" value="half_page"',
+        'name="placement_interest" value="full_page"',
+        'name="placement_interest" value="advertorial"',
+        'name="monthly_inquiry_cap" value="5"',
+        'name="monthly_inquiry_cap" value="10"',
+        'name="monthly_inquiry_cap" value="20"',
+        'name="specialty"',
+        'name="expertise_pitch"',
+        'name="preferred_issue"',
+      ]) {
+        assert.ok(html.includes(expected), `request page missing "${expected}"`);
+      }
+
+      // 2) Alias redirect preserves ?track=anchor_sponsor&placement_interest=advertorial and pre-selects Door 1 + Advertorial
+      const rAlias = await fetch(
+        `${baseUrl}/thebirch/rosedale/request?preview=two-door-qa-token&track=anchor_sponsor&placement_interest=advertorial`,
+        { redirect: "manual" },
+      );
+      assert.equal(rAlias.status, 302);
+      assert.equal(
+        rAlias.headers.get("location"),
+        "/editions/rosedale/request?preview=two-door-qa-token&track=anchor_sponsor&placement_interest=advertorial",
+      );
+
+      const rAdv = await fetch(
+        `${baseUrl}/editions/rosedale/request?track=anchor_sponsor&placement_interest=advertorial`,
+        { headers: { "x-editions-preview": "two-door-qa-token" } },
+      );
+      assert.equal(rAdv.status, 200);
+      const advHtml = await rAdv.text();
+      assert.match(advHtml, /name="placement_interest" value="advertorial" checked/);
+
+      const rDoor2 = await fetch(
+        `${baseUrl}/editions/rosedale/request?track=specialist_contributor`,
+        { headers: { "x-editions-preview": "two-door-qa-token" } },
+      );
+      assert.equal(rDoor2.status, 200);
+      const door2Html = await rDoor2.text();
+      assert.match(door2Html, /id="door-tab-b"[\s\S]*?aria-selected="true"/);
+
+      // 3) POST /v1/leads Track A (anchor_sponsor) -> stored in leads + pushed to Friday CRM with track & placement_interest
+      const rTrackA = await fetch(`${baseUrl}/v1/leads`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "local_paper_request",
+          track: "anchor_sponsor",
+          company: "Summerhill Recovery Studio",
+          name: "Elena Brooks",
+          email: "elena@summerhillrecovery.example.com",
+          phone: "416-555-0144",
+          message: "Looking at Full Page in Issue 01.",
+          path: "/editions/rosedale/request",
+          fields: {
+            track: "anchor_sponsor",
+            placement_interest: "full_page",
+            preferred_issue: "Issue 01 (February 2027)",
+            category: "Physio & recovery",
+            preferred_format: "both",
+            consent: "true",
+            pub_slug: "rosedale",
+            pub_issue: "01",
+          },
+        }),
+      });
+      assert.equal(rTrackA.status, 200);
+      const jsonA = (await rTrackA.json()) as { ok: boolean; stored: string; leadId?: string };
+      assert.equal(jsonA.ok, true);
+      assert.equal(jsonA.stored, "sent");
+
+      // 4) POST /v1/leads Track B (specialist_contributor) -> stored in leads + pushed to Friday CRM with track & monthly_inquiry_cap
+      const rTrackB = await fetch(`${baseUrl}/v1/leads`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "local_paper_request",
+          track: "specialist_contributor",
+          company: "Chef Julian Table",
+          name: "Julian Mercer",
+          email: "julian@chefjulian.example.com",
+          phone: "416-555-0192",
+          path: "/editions/rosedale/request",
+          fields: {
+            track: "specialist_contributor",
+            specialty: "Private chef",
+            expertise_pitch: "Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families.",
+            monthly_inquiry_cap: "10",
+            consent: "true",
+            pub_slug: "rosedale",
+            pub_issue: "01",
+          },
+        }),
+      });
+      assert.equal(rTrackB.status, 200);
+      const jsonB = (await rTrackB.json()) as { ok: boolean; stored: string; leadId?: string };
+      assert.equal(jsonB.ok, true);
+      assert.equal(jsonB.stored, "sent");
+
+      // Invalid Track B monthly_inquiry_cap (e.g. 7) -> 400
+      const rBadCap = await fetch(`${baseUrl}/v1/leads`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: "local_paper_request",
+          name: "Julian Mercer",
+          email: "julian@chefjulian.example.com",
+          fields: {
+            track: "specialist_contributor",
+            specialty: "Private chef",
+            expertise_pitch: "Weekly menus.",
+            monthly_inquiry_cap: "7",
+            consent: "true",
+          },
+        }),
+      });
+      assert.equal(rBadCap.status, 400);
+
+      // Verify Friday CRM payloads
+      assert.equal(fridayPayloads.length, 2, "expected 2 Friday CRM intake payloads");
+      const crmA = fridayPayloads[0]!.meta as Record<string, unknown>;
+      assert.equal(crmA.source, "local_paper_request");
+      assert.equal(crmA.track, "anchor_sponsor");
+      assert.equal(crmA.placement_interest, "full_page");
+      assert.equal(crmA.preferred_issue, "Issue 01 (February 2027)");
+      assert.equal(crmA.category, "Physio & recovery");
+      assert.equal(crmA.preferred_format, "both");
+
+      const crmB = fridayPayloads[1]!.meta as Record<string, unknown>;
+      assert.equal(crmB.source, "local_paper_request");
+      assert.equal(crmB.track, "specialist_contributor");
+      assert.equal(crmB.monthly_inquiry_cap, 10);
+      assert.equal(crmB.specialty, "Private chef");
+      assert.equal(crmB.expertise_pitch, "Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families.");
+
+      // Verify leads store retains structured Track A & Track B metadata
+      const savedLeads = await leads.listBySource("local_paper_request", 20);
+      assert.equal(savedLeads.length, 2);
+      const leadA = savedLeads.find((l) => l.email === "elena@summerhillrecovery.example.com");
+      const leadB = savedLeads.find((l) => l.email === "julian@chefjulian.example.com");
+      assert.equal(leadA?.meta.track, "anchor_sponsor");
+      assert.equal(leadA?.meta.placement_interest, "full_page");
+      assert.equal(leadB?.meta.track, "specialist_contributor");
+      assert.equal(leadB?.meta.monthly_inquiry_cap, 10);
+      assert.equal(leadB?.meta.specialty, "Private chef");
+
+      // 5) No-JS POST /editions/rosedale/request works for Track B too
+      const rFormB = await fetch(`${baseUrl}/editions/rosedale/request`, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          "x-editions-preview": "two-door-qa-token",
+        },
+        body: new URLSearchParams({
+          track: "specialist_contributor",
+          specialty: "Pilates instructor",
+          expertise_pitch: "Private reformer and post-injury movement sessions at home.",
+          monthly_inquiry_cap: "20",
+          name: "Camille Laurent",
+          email: "camille@movementstudio.example.com",
+          consent: "true",
+        }).toString(),
+      });
+      assert.equal(rFormB.status, 303);
+      assert.equal(rFormB.headers.get("location"), "/editions/rosedale/01/thanks?kind=request");
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+    if (prevAlerts === undefined) delete process.env.SALES_ALERTS_DISABLED;
+    else process.env.SALES_ALERTS_DISABLED = prevAlerts;
+    if (prevFridayUrl === undefined) delete process.env.FRIDAY_API_URL;
+    else process.env.FRIDAY_API_URL = prevFridayUrl;
+    if (prevFridayKey === undefined) delete process.env.FRIDAY_API_KEY;
+    else process.env.FRIDAY_API_KEY = prevFridayKey;
+    if (prevFridayDisabled === undefined) delete process.env.FRIDAY_PUSH_DISABLED;
+    else process.env.FRIDAY_PUSH_DISABLED = prevFridayDisabled;
+  }
+});
+
+test("Hidden self-serve acceptance-gated checkout preview (/editions/rosedale/checkout-preview & /thebirch/rosedale/checkout-preview): noindex, unlinked, pre-flight & manual-capture staging contract", async () => {
+  await freshDb();
+
+  // Confirm hidden from sitemap and all public navigation/homepage/media-kit files
+  assert.equal(
+    PUBLIC_SITEMAP_PATHS.some((p) => p.includes("checkout-preview")),
+    false,
+    "PUBLIC_SITEMAP_PATHS must never include checkout-preview",
+  );
+  for (const rel of [
+    "../clinichub-media/src/components/layout.tsx",
+    "../clinichub-media/src/pages/br/home.tsx",
+    "../clinichub-media/src/components/br/neighbourhood-rollout.tsx",
+    "src/editions/rosedale/01/index.html",
+  ]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    assert.doesNotMatch(src, /checkout-preview/i, `${rel} must not link to hidden checkout-preview`);
+  }
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  process.env.EDITIONS_PREVIEW_TOKEN = "checkout-preview-qa-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+
+  try {
+    await withServer(async (baseUrl) => {
+      // 1) Gate closed -> 404 + noindex on canonical, alias, and staging POST endpoint
+      for (const p of [
+        "/editions/rosedale/checkout-preview",
+        "/editions/rosedale/checkout-preview/",
+        "/thebirch/rosedale/checkout-preview",
+        "/thebirch/rosedale/checkout-preview/",
+      ]) {
+        const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
+        assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      }
+
+      const rStageUnauth = await fetch(`${baseUrl}/editions/rosedale/checkout-preview/stage`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      assert.equal(rStageUnauth.status, 404);
+
+      // 2) Alias 302 redirect preserves query/UTM/QR params and enforces noindex, nofollow
+      const rRedir = await fetch(
+        `${baseUrl}/thebirch/rosedale/checkout-preview?preview=checkout-preview-qa-token&utm_source=internal&qr=birch-rs01-partner-obc`,
+        { redirect: "manual" },
+      );
+      assert.equal(rRedir.status, 302);
+      assert.match(rRedir.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      assert.equal(
+        rRedir.headers.get("location"),
+        "/editions/rosedale/checkout-preview?preview=checkout-preview-qa-token&qr=birch-rs01-partner-obc&utm_source=internal",
+      );
+
+      // 3) GET /editions/rosedale/checkout-preview renders with noindex, bright editorial palette, placement cards, Editorial Polish, pre-flight, and strict guardrails
+      const rPreview = await fetch(`${baseUrl}/editions/rosedale/checkout-preview`, {
+        headers: { "x-editions-preview": "checkout-preview-qa-token" },
+      });
+      assert.equal(rPreview.status, 200);
+      assert.match(rPreview.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const html = await rPreview.text();
+      const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
+
+      assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
+      for (const hex of ["#FAF9F6", "#0F172A", "#00B863", "#0091DA", "#94A3B8", "#64748B"]) {
+        assert.ok(html.includes(hex), `checkout-preview must include palette token ${hex}`);
+      }
+      assert.doesNotMatch(html, /#071A39/i, "checkout-preview must not use dark navy #071A39");
+
+      for (const expected of [
+        "Half Page",
+        "Full Page",
+        "Advertorial / One-Page Write-Up",
+        "Inquire Within",
+        'href="/thebirch/rosedale/request?track=anchor_sponsor&amp;placement_interest=advertorial"',
+        "Staging Preview (final rates lock upon print quote)",
+        "+$250 CAD",
+        "Editorial Polish Add-On",
+        "2775 x 3675 px",
+        "2775 x 1875 px",
+        "300 dpi",
+        "0.125&quot; bleed",
+        "No sales call required",
+        "Pre-authorized only",
+        "Automatic hold release",
+        "/v1/ads/qr/:code",
+      ]) {
+        assert.ok(html.includes(expected), `checkout-preview missing "${expected}"`);
+      }
+
+      // Strict brand/style guardrails on checkout-preview
+      assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, "checkout-preview must contain zero em/en dashes");
+      assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, "checkout-preview must contain zero /v1/ads/c links");
+      assert.doesNotMatch(visible, /\bexclusive\b/i, "checkout-preview must contain zero 'exclusive'");
+      assert.doesNotMatch(
+        visible,
+        /scale\s*health|scalehealth|\balign\b|\bchi\b|mullet\s*realty|\bmullet\b|\bclairvoyant\b|\bmedvibe\b|\bfriday\b|\bgordon\b|\bullman\b|\brandy\b|\bgilling\b|\bfounder\b/i,
+        "checkout-preview must contain zero banned names or titles",
+      );
+
+      // 4) POST /editions/rosedale/checkout-preview/stage validates payload and returns Stripe manual-capture contract with zero live charges
+      const rMissingArt = await fetch(`${baseUrl}/editions/rosedale/checkout-preview/stage`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-editions-preview": "checkout-preview-qa-token",
+        },
+        body: JSON.stringify({
+          placement_tier: "full_page",
+          editorial_polish: false,
+          business_name: "Rosedale Skin Atelier",
+          contact_name: "Claire Martin",
+          email: "claire@rosedaleskin.example.com",
+          category: "Dental, optometry & skin",
+          blurb: "Calm medical-grade facials and preventative skin care on Yonge Street.",
+          consent: true,
+        }),
+      });
+      assert.equal(rMissingArt.status, 400);
+
+      const rStageOk = await fetch(`${baseUrl}/editions/rosedale/checkout-preview/stage`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-editions-preview": "checkout-preview-qa-token",
+        },
+        body: JSON.stringify({
+          placement_tier: "full_page",
+          editorial_polish: true,
+          business_name: "Rosedale Skin Atelier",
+          contact_name: "Claire Martin",
+          email: "claire@rosedaleskin.example.com",
+          category: "Dental, optometry & skin",
+          preferred_issue: "Issue 01 (February 2027)",
+          blurb: "Calm medical-grade facials and preventative skin care on Yonge Street.",
+          qr_destination_url: "https://rosedaleskin.example.com/welcome",
+          consent: true,
+          artwork_meta: {
+            file_name: "rosedale-skin-full-page.pdf",
+            mime_type: "application/pdf",
+            file_size_bytes: 4_200_000,
+            preflight_status: "pass",
+          },
+        }),
+      });
+      assert.equal(rStageOk.status, 200);
+      assert.match(rStageOk.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const stageJson = (await rStageOk.json()) as {
+        ok: boolean;
+        staging_preview: boolean;
+        live_charge: boolean;
+        preview_ref: string;
+        stripe_integration_contract: {
+          mode: string;
+          capture_method: string;
+          currency: string;
+          placement_tier: string;
+          editorial_polish_selected: boolean;
+          editorial_polish_cad_cents: number;
+          qr_redirect_pattern: string;
+        };
+      };
+      assert.equal(stageJson.ok, true);
+      assert.equal(stageJson.staging_preview, true);
+      assert.equal(stageJson.live_charge, false);
+      assert.match(stageJson.preview_ref, /^stg_rosedale_/);
+      assert.equal(stageJson.stripe_integration_contract.mode, "staging_preview_only");
+      assert.equal(stageJson.stripe_integration_contract.capture_method, "manual");
+      assert.equal(stageJson.stripe_integration_contract.currency, "cad");
+      assert.equal(stageJson.stripe_integration_contract.placement_tier, "full_page");
+      assert.equal(stageJson.stripe_integration_contract.editorial_polish_selected, true);
+      assert.equal(stageJson.stripe_integration_contract.editorial_polish_cad_cents, 25000);
+      assert.equal(stageJson.stripe_integration_contract.qr_redirect_pattern, "/v1/ads/qr/:code");
+    });
+  } finally {
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
   }
 });

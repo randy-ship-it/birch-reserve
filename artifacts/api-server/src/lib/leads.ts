@@ -78,14 +78,20 @@ export type LeadMeta = {
   pub_slug?: string;
   pub_issue?: string;
   preferred_format?: string;
+  track?: string;
+  placement_interest?: string;
+  preferred_issue?: string;
+  specialty?: string;
+  expertise_pitch?: string;
+  monthly_inquiry_cap?: number;
   br_click?: string;
   consent_at?: string;
   first_name?: string;
   postal_code?: string;
   fsa?: string;
 };
-const META_STRING_KEYS = ["category", "hubs", "sku", "currency", "stripe_session_id", "friday_external_id", "stage", "friday_intake_id", "ref", "qr", "nudged_at", "unsub", "intake_role", "hub_status", "hub_slug", "capture_source", "st", "partner_track", "act_role", "act_pages", "act_views", "act_list", "act_openness", "act_excl", "pub_slug", "pub_issue", "preferred_format", "br_click", "consent_at", "first_name", "postal_code", "fsa"] as const;
-const META_NUMBER_KEYS = ["act_pages_mid", "act_views_mid", "act_list_mid"] as const;
+const META_STRING_KEYS = ["category", "hubs", "sku", "currency", "stripe_session_id", "friday_external_id", "stage", "friday_intake_id", "ref", "qr", "nudged_at", "unsub", "intake_role", "hub_status", "hub_slug", "capture_source", "st", "partner_track", "act_role", "act_pages", "act_views", "act_list", "act_openness", "act_excl", "pub_slug", "pub_issue", "preferred_format", "track", "placement_interest", "preferred_issue", "specialty", "expertise_pitch", "br_click", "consent_at", "first_name", "postal_code", "fsa"] as const;
+const META_NUMBER_KEYS = ["act_pages_mid", "act_views_mid", "act_list_mid", "monthly_inquiry_cap"] as const;
 
 /** Keep only well-typed, non-empty keys (never empty strings). */
 export function cleanLeadMeta(raw: unknown): LeadMeta {
