@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
+import vm from "node:vm";
 import express from "express";
 import { PGlite } from "@electric-sql/pglite";
 import { AD_DEFAULTS, PUBLICATION_CLICK_WINDOW_DAYS, findSlot } from "../src/lib/adserver/config";
@@ -583,24 +584,24 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
 
   try {
     await withServer(async (baseUrl, leads) => {
-      // 1) Without preview token: 404 + X-Robots-Tag: noindex, nofollow + isolated HTML
-      const rGateReq = await fetch(`${baseUrl}/editions/rosedale/request`);
-      assert.equal(rGateReq.status, 404);
-      assert.match(rGateReq.headers.get("x-robots-tag") ?? "", /noindex/i);
-      assertEditionIsolationAndHygiene(await rGateReq.text(), "404 /request");
+      // 1) /editions/rosedale/request is open without login/token (still noindex, nofollow), while issue pages remain preview-gated
+      const rOpenReq = await fetch(`${baseUrl}/editions/rosedale/request`);
+      assert.equal(rOpenReq.status, 200);
+      assert.match(rOpenReq.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      assertEditionIsolationAndHygiene(await rOpenReq.text(), "open GET /request", { allowTrackBInquiryRate: true });
 
       const rGateRead = await fetch(`${baseUrl}/editions/rosedale/01`);
       assert.equal(rGateRead.status, 404);
       assert.match(rGateRead.headers.get("x-robots-tag") ?? "", /noindex/i);
 
-      // Wrong token: still 404
+      // Wrong token: still 404 on gated issue route
       const rBadTok = await fetch(`${baseUrl}/editions/rosedale/01?preview=wrong-token`);
       assert.equal(rBadTok.status, 404);
 
-      // 2) Valid ?preview= token opens page, sets br_ed_preview cookie, sends noindex
+      // 2) Valid ?preview= token on /request still sets br_ed_preview cookie opportunistically, sends noindex
       const rReq = await fetch(`${baseUrl}/editions/rosedale/request?preview=draft-qa-secret-token&qr=lp-rosedale-01-sponsor-p11&br_click=testClick123456`);
       assert.equal(rReq.status, 200);
-      assert.match(rReq.headers.get("x-robots-tag") ?? "", /noindex/i);
+      assert.match(rReq.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       const setCookie = rReq.headers.get("set-cookie") ?? "";
       assert.match(setCookie, /br_ed_preview=draft-qa-secret-token/);
       const reqHtml = await rReq.text();
@@ -1415,7 +1416,7 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
   }
 });
 
-test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rosedale/request): gated 404/noindex when off, 302 preserving preview + qr + UTM params", async () => {
+test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale gated; /thebirch/rosedale/request open no-login): noindex + 302 preserving query + UTM params", async () => {
   await freshDb();
 
   // Neither alias is ever in the public sitemap
@@ -1436,8 +1437,8 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rose
 
   try {
     await withServer(async (baseUrl) => {
-      // 1) Gate closed -> 404 + noindex + no-store for unauthenticated & wrong-token requests
-      for (const p of ["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/", "/thebirch/rosedale/request", "/thebirch/rosedale/request/"]) {
+      // 1) Issue aliases remain draft-gated (404 + noindex + no-store for unauthenticated & wrong-token requests)
+      for (const p of ["/thebirch", "/thebirch/", "/thebirch/rosedale", "/thebirch/rosedale/"]) {
         const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
         assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
         assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex/i);
@@ -1446,6 +1447,17 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rose
         const rBad = await fetch(`${baseUrl}${p}?preview=wrong-token`, { redirect: "manual" });
         assert.equal(rBad.status, 404, `wrong-token ${p} must return 404`);
         assert.match(rBad.headers.get("x-robots-tag") ?? "", /noindex/i);
+      }
+
+      // 1b) /thebirch/rosedale/request (and trailing slash) is open with ZERO login/preview token and ALWAYS sends noindex, nofollow
+      for (const p of ["/thebirch/rosedale/request", "/thebirch/rosedale/request/"]) {
+        const rOpenAlias = await fetch(`${baseUrl}${p}?qr=birch-rs01-partner-obc&utm_source=thebirch`, { redirect: "manual" });
+        assert.equal(rOpenAlias.status, 302, `open ${p} must redirect 302 without login or preview token`);
+        assert.match(rOpenAlias.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+        assert.equal(
+          rOpenAlias.headers.get("location"),
+          "/editions/rosedale/request?qr=birch-rs01-partner-obc&utm_source=thebirch",
+        );
       }
 
       // 2) Valid ?preview= + ?qr= + UTMs -> 302 to /editions/rosedale/01 preserving query params + setting cookies
@@ -1473,8 +1485,7 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rose
           { redirect: "manual" },
         );
         assert.equal(rReqAlias.status, 302, `${p} with valid ?preview= must redirect 302`);
-        assert.match(rReqAlias.headers.get("x-robots-tag") ?? "", /noindex/i);
-        assert.match(rReqAlias.headers.get("cache-control") ?? "", /no-store/i);
+        assert.match(rReqAlias.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
         assert.equal(
           rReqAlias.headers.get("location"),
           "/editions/rosedale/request?preview=alias-gate-token&qr=birch-rs01-partner-obc&br_click=obcClick123456&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc",
@@ -1495,17 +1506,14 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rose
         assert.equal(rCookie.headers.get("location"), "/editions/rosedale/01?qr=lp-rosedale-01-p04");
       }
 
-      const rReqCookie = await fetch(
+      const rReqNoAuth = await fetch(
         `${baseUrl}/thebirch/rosedale/request?qr=birch-rs01-partner-obc&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc`,
-        {
-          redirect: "manual",
-          headers: { cookie: "br_ed_preview=alias-gate-token" },
-        },
+        { redirect: "manual" },
       );
-      assert.equal(rReqCookie.status, 302);
-      assert.match(rReqCookie.headers.get("x-robots-tag") ?? "", /noindex/i);
+      assert.equal(rReqNoAuth.status, 302);
+      assert.match(rReqNoAuth.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       assert.equal(
-        rReqCookie.headers.get("location"),
+        rReqNoAuth.headers.get("location"),
         "/editions/rosedale/request?qr=birch-rs01-partner-obc&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc",
       );
 
@@ -1518,14 +1526,13 @@ test("clean lowercase URL aliases (/thebirch, /thebirch/rosedale, /thebirch/rose
       assert.match(rFollow.headers.get("x-robots-tag") ?? "", /noindex/i);
       assert.match(await rFollow.text(), /The Birch,\s*<\/span><span class="l2">Rosedale/);
 
-      // 4b) Following /thebirch/rosedale/request lands cleanly on /editions/rosedale/request (200) with attribution + full hygiene
+      // 4b) Following /thebirch/rosedale/request WITHOUT any cookie or token lands cleanly on /editions/rosedale/request (200) with attribution + full hygiene
       const rFollowReq = await fetch(
         `${baseUrl}/thebirch/rosedale/request?qr=birch-rs01-partner-obc&br_click=obcFollow12345&utm_source=thebirch&utm_medium=print_qr&utm_campaign=rosedale-01&utm_content=p20-partner-obc`,
-        { headers: { cookie: "br_ed_preview=alias-gate-token" } },
       );
       assert.equal(rFollowReq.status, 200);
       assert.match(rFollowReq.url, /\/editions\/rosedale\/request\?/);
-      assert.match(rFollowReq.headers.get("x-robots-tag") ?? "", /noindex/i);
+      assert.match(rFollowReq.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       const reqPageHtml = await rFollowReq.text();
       assertEditionIsolationAndHygiene(reqPageHtml, "GET /thebirch/rosedale/request -> /editions/rosedale/request", { allowTrackBInquiryRate: true });
       assert.match(reqPageHtml, /name="qr_code" value="birch-rs01-partner-obc"/);
@@ -2106,15 +2113,17 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
 
   try {
     await withServer(async (baseUrl, leads) => {
-      // 1) GET /editions/rosedale/request renders both selectable doors with bright Birch palette and strict hygiene
-      const rPage = await fetch(`${baseUrl}/editions/rosedale/request`, {
-        headers: { "x-editions-preview": "two-door-qa-token" },
-      });
+      // 1) GET /editions/rosedale/request renders openly with ZERO login/preview token, noindex, bright Birch palette, and strict hygiene
+      const rPage = await fetch(`${baseUrl}/editions/rosedale/request`);
       assert.equal(rPage.status, 200);
       assert.match(rPage.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       const html = await rPage.text();
       assertEditionIsolationAndHygiene(html, "GET /editions/rosedale/request (two-door)", { allowTrackBInquiryRate: true });
       assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
+      assert.doesNotMatch(html, /type="password"/i, "request page must never show a login/password prompt");
+      for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
+        assert.doesNotThrow(() => new vm.Script(m[1]!), "inline <script> on /request must be syntactically valid JS");
+      }
       for (const hex of ["#FAF9F6", "#0F172A", "#00B863", "#0091DA", "#94A3B8", "#64748B"]) {
         assert.ok(html.includes(hex), `request page must include palette token ${hex}`);
       }
@@ -2141,24 +2150,35 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
         'name="specialty"',
         'name="expertise_pitch"',
         'name="preferred_issue"',
+        'data-sync="company"',
+        'data-sync="name"',
+        'data-sync="email"',
+        'data-sync="phone"',
+        'data-sync-check="consent"',
+        'autocomplete="organization"',
+        'autocomplete="email"',
+        'inputmode="email"',
+        'inputmode="tel"',
+        'inputmode="url"',
+        'id="sp-pitch-count"',
       ]) {
         assert.ok(html.includes(expected), `request page missing "${expected}"`);
       }
 
-      // 2) Alias redirect preserves ?track=anchor_sponsor&placement_interest=advertorial and pre-selects Door 1 + Advertorial
+      // 2) Open alias redirect preserves ?track=anchor_sponsor&placement_interest=advertorial with ZERO preview token and pre-selects Door 1 + Advertorial
       const rAlias = await fetch(
-        `${baseUrl}/thebirch/rosedale/request?preview=two-door-qa-token&track=anchor_sponsor&placement_interest=advertorial`,
+        `${baseUrl}/thebirch/rosedale/request?track=anchor_sponsor&placement_interest=advertorial`,
         { redirect: "manual" },
       );
       assert.equal(rAlias.status, 302);
+      assert.match(rAlias.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       assert.equal(
         rAlias.headers.get("location"),
-        "/editions/rosedale/request?preview=two-door-qa-token&track=anchor_sponsor&placement_interest=advertorial",
+        "/editions/rosedale/request?track=anchor_sponsor&placement_interest=advertorial",
       );
 
       const rAdv = await fetch(
         `${baseUrl}/editions/rosedale/request?track=anchor_sponsor&placement_interest=advertorial`,
-        { headers: { "x-editions-preview": "two-door-qa-token" } },
       );
       assert.equal(rAdv.status, 200);
       const advHtml = await rAdv.text();
@@ -2166,7 +2186,6 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
 
       const rDoor2 = await fetch(
         `${baseUrl}/editions/rosedale/request?track=specialist_contributor`,
-        { headers: { "x-editions-preview": "two-door-qa-token" } },
       );
       assert.equal(rDoor2.status, 200);
       const door2Html = await rDoor2.text();
@@ -2277,13 +2296,12 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
       assert.equal(leadB?.meta.monthly_inquiry_cap, 10);
       assert.equal(leadB?.meta.specialty, "Private chef");
 
-      // 5) No-JS POST /editions/rosedale/request works for Track B too
+      // 5) Open no-JS POST /editions/rosedale/request works for Track B without any preview token and normalizes @handle to Instagram URL for Friday CRM parity
       const rFormB = await fetch(`${baseUrl}/editions/rosedale/request`, {
         method: "POST",
         redirect: "manual",
         headers: {
           "content-type": "application/x-www-form-urlencoded",
-          "x-editions-preview": "two-door-qa-token",
         },
         body: new URLSearchParams({
           track: "specialist_contributor",
@@ -2292,11 +2310,14 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
           monthly_inquiry_cap: "20",
           name: "Camille Laurent",
           email: "camille@movementstudio.example.com",
+          website: "@camillepilates",
           consent: "true",
         }).toString(),
       });
       assert.equal(rFormB.status, 303);
       assert.equal(rFormB.headers.get("location"), "/editions/rosedale/01/thanks?kind=request");
+      assert.equal(fridayPayloads.length, 3, "no-JS POST must also deliver Friday CRM intake payload");
+      assert.match(String(fridayPayloads[2]!.message ?? ""), /Website: https:\/\/instagram\.com\/camillepilates/);
     });
   } finally {
     globalThis.fetch = origFetch;
@@ -2315,7 +2336,7 @@ test("Two-door request funnel (/editions/rosedale/request): Track A + Track B UI
   }
 });
 
-test("Hidden self-serve acceptance-gated checkout preview (/editions/rosedale/checkout-preview & /thebirch/rosedale/checkout-preview): noindex, unlinked, pre-flight & manual-capture staging contract", async () => {
+test("Unlinked self-serve acceptance-gated checkout preview (/editions/rosedale/checkout-preview & /thebirch/rosedale/checkout-preview): open no-login access, noindex, unlinked, pre-flight & manual-capture staging contract", async () => {
   await freshDb();
 
   // Confirm hidden from sitemap and all public navigation/homepage/media-kit files
@@ -2341,47 +2362,73 @@ test("Hidden self-serve acceptance-gated checkout preview (/editions/rosedale/ch
 
   try {
     await withServer(async (baseUrl) => {
-      // 1) Gate closed -> 404 + noindex on canonical, alias, and staging POST endpoint
+      // 1) Open no-login access on canonical & alias routes even with EDITIONS_PREVIEW_TOKEN set and zero auth/cookies, always sending X-Robots-Tag: noindex, nofollow
       for (const p of [
         "/editions/rosedale/checkout-preview",
         "/editions/rosedale/checkout-preview/",
+      ]) {
+        const rOpen = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rOpen.status, 200, `direct ${p} must render 200 with zero login or preview token`);
+        assert.match(rOpen.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+        assert.match(rOpen.headers.get("cache-control") ?? "", /no-store/i);
+      }
+
+      for (const p of [
         "/thebirch/rosedale/checkout-preview",
         "/thebirch/rosedale/checkout-preview/",
       ]) {
-        const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
-        assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
-        assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+        const rAliasOpen = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rAliasOpen.status, 302, `direct ${p} must 302 redirect with zero login or preview token`);
+        assert.match(rAliasOpen.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+        assert.equal(rAliasOpen.headers.get("location"), "/editions/rosedale/checkout-preview");
       }
 
-      const rStageUnauth = await fetch(`${baseUrl}/editions/rosedale/checkout-preview/stage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      assert.equal(rStageUnauth.status, 404);
-
-      // 2) Alias 302 redirect preserves query/UTM/QR params and enforces noindex, nofollow
+      // 2) Alias 302 redirect preserves query/tier/polish/UTM/QR params without requiring any preview token
       const rRedir = await fetch(
-        `${baseUrl}/thebirch/rosedale/checkout-preview?preview=checkout-preview-qa-token&utm_source=internal&qr=birch-rs01-partner-obc`,
+        `${baseUrl}/thebirch/rosedale/checkout-preview?tier=half_page&editorial_polish=true&utm_source=internal&qr=birch-rs01-partner-obc`,
         { redirect: "manual" },
       );
       assert.equal(rRedir.status, 302);
       assert.match(rRedir.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       assert.equal(
         rRedir.headers.get("location"),
-        "/editions/rosedale/checkout-preview?preview=checkout-preview-qa-token&qr=birch-rs01-partner-obc&utm_source=internal",
+        "/editions/rosedale/checkout-preview?qr=birch-rs01-partner-obc&tier=half_page&editorial_polish=true&utm_source=internal",
       );
 
-      // 3) GET /editions/rosedale/checkout-preview renders with noindex, bright editorial palette, placement cards, Editorial Polish, pre-flight, and strict guardrails
-      const rPreview = await fetch(`${baseUrl}/editions/rosedale/checkout-preview`, {
-        headers: { "x-editions-preview": "checkout-preview-qa-token" },
-      });
+      // Following alias with tier + editorial_polish pre-selects Half Page and Editorial Polish on SSR
+      const rPreselected = await fetch(`${baseUrl}${rRedir.headers.get("location")!}`);
+      assert.equal(rPreselected.status, 200);
+      assert.match(rPreselected.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const preselectedHtml = await rPreselected.text();
+      assert.match(preselectedHtml, /name="placement_tier" value="half_page" checked/);
+      assert.match(preselectedHtml, /id="cp-editorial-polish"[^>]*checked/);
+
+      // 2b) Even when EDITIONS_PREVIEW_TOKEN is unset completely, all 4 open URLs return 200 / 302 with no login prompt and X-Robots-Tag: noindex, nofollow
+      delete process.env.EDITIONS_PREVIEW_TOKEN;
+      for (const p of ["/editions/rosedale/checkout-preview", "/editions/rosedale/request"]) {
+        const rNoEnv = await fetch(`${baseUrl}${p}`);
+        assert.equal(rNoEnv.status, 200, `${p} must stay open 200 when EDITIONS_PREVIEW_TOKEN is unset`);
+        assert.match(rNoEnv.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      }
+      for (const p of ["/thebirch/rosedale/checkout-preview", "/thebirch/rosedale/request"]) {
+        const rNoEnvAlias = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rNoEnvAlias.status, 302, `${p} must stay open 302 when EDITIONS_PREVIEW_TOKEN is unset`);
+        assert.match(rNoEnvAlias.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      }
+      process.env.EDITIONS_PREVIEW_TOKEN = "checkout-preview-qa-token";
+
+      // 3) GET /editions/rosedale/checkout-preview renders openly with noindex, bright editorial palette, placement cards, Editorial Polish, pre-flight + nudge, mobile bar, and strict guardrails
+      const rPreview = await fetch(`${baseUrl}/editions/rosedale/checkout-preview`);
       assert.equal(rPreview.status, 200);
       assert.match(rPreview.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
       const html = await rPreview.text();
       const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
 
       assert.match(html, /<meta name="robots" content="noindex,nofollow">/);
+      assert.doesNotMatch(html, /type="password"/i, "checkout-preview must never show a login/password prompt");
+      for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/gi)) {
+        assert.doesNotThrow(() => new vm.Script(m[1]!), "inline <script> on /checkout-preview must be syntactically valid JS");
+      }
       for (const hex of ["#FAF9F6", "#0F172A", "#00B863", "#0091DA", "#94A3B8", "#64748B"]) {
         assert.ok(html.includes(hex), `checkout-preview must include palette token ${hex}`);
       }
@@ -2404,6 +2451,13 @@ test("Hidden self-serve acceptance-gated checkout preview (/editions/rosedale/ch
         "Pre-authorized only",
         "Automatic hold release",
         "/v1/ads/qr/:code",
+        'id="cp-file-pill"',
+        'id="cp-polish-nudge"',
+        'id="cp-nudge-enable-polish"',
+        'id="cp-mobile-bar"',
+        'autocomplete="organization"',
+        'inputmode="email"',
+        'inputmode="url"',
       ]) {
         assert.ok(html.includes(expected), `checkout-preview missing "${expected}"`);
       }
@@ -2418,12 +2472,11 @@ test("Hidden self-serve acceptance-gated checkout preview (/editions/rosedale/ch
         "checkout-preview must contain zero banned names or titles",
       );
 
-      // 4) POST /editions/rosedale/checkout-preview/stage validates payload and returns Stripe manual-capture contract with zero live charges
+      // 4) POST /editions/rosedale/checkout-preview/stage works openly without login/token, validates payload, and returns Stripe manual-capture contract with zero live charges
       const rMissingArt = await fetch(`${baseUrl}/editions/rosedale/checkout-preview/stage`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-editions-preview": "checkout-preview-qa-token",
         },
         body: JSON.stringify({
           placement_tier: "full_page",
@@ -2442,7 +2495,6 @@ test("Hidden self-serve acceptance-gated checkout preview (/editions/rosedale/ch
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-editions-preview": "checkout-preview-qa-token",
         },
         body: JSON.stringify({
           placement_tier: "full_page",

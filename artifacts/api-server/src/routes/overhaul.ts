@@ -27,7 +27,7 @@ import { PARTNERS_KIND, PARTNER_LIMITS, PARTNER_TRACK_KEYS, partnerTrackName, pa
 import { upsertLeadSafe } from "../lib/leads";
 import { queueFridayPush } from "../lib/fridayPush";
 import { recordQrRequestAttribution } from "../lib/adserver/service";
-import { parseLocalPaperRequest, type ParsedLocalPaperRequest } from "../lib/editions";
+import { normalizeLocalPaperWebsite, parseLocalPaperRequest, type ParsedLocalPaperRequest } from "../lib/editions";
 import { ACT_OPENNESS, ACT_ROLES, activationMeta, activationSummary, parseActivation } from "../lib/overhaul/adActivation";
 import { createHash } from "node:crypto";
 import { buildBrandsAccessPayload, codeMatches, signBrandsAccessToken, verifyBrandsAccessToken } from "../lib/overhaul/brandsAccess";
@@ -263,7 +263,9 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
     }
     const resolvedCompany = localPaperMeta ? localPaperMeta.company : (str(body.company, 160) || undefined);
     const resolvedPhone = localPaperMeta?.phone || str(body.phone, 40) || undefined;
-    const resolvedWebsite = normalizeUrl(localPaperMeta?.website || str(body.website, 400)) ?? undefined;
+    const resolvedWebsite = localPaperMeta
+      ? normalizeLocalPaperWebsite(localPaperMeta.website)
+      : (normalizeUrl(str(body.website, 400)) ?? undefined);
     const resolvedMessage = localPaperMeta ? (localPaperMeta.message || undefined) : (str(body.message, 2000) || undefined);
     const leadTest = isTestLead({ email, name: str(body.name, 120), company: resolvedCompany ?? "", test: body.test });
     const intake = {
