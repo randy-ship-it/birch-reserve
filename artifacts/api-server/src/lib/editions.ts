@@ -1571,6 +1571,20 @@ a{color:var(--mk-ink)}
 .mk-pilot-cell{background:rgba(255,255,255,.07);border:1px solid rgba(148,163,184,.3);border-radius:8px;padding:14px}
 .mk-pilot-v{font-family:var(--br-serif);font-size:28px;line-height:1.1;color:#fff}
 .mk-pilot-l{font-size:12px;color:#CBD5E1;margin-top:4px}
+.mk-route-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 18px}
+.mk-route-stat{background:#fff;border:1px solid rgba(148,163,184,.45);border-top:2.5px solid var(--mk-em);border-radius:10px;padding:16px}
+.mk-route-stat-v{font-family:var(--br-serif);font-size:clamp(24px,2.8vw,32px);line-height:1.08;color:var(--mk-ink);font-weight:500;font-variant-numeric:tabular-nums}
+.mk-route-stat-l{font-size:12.5px;color:var(--mk-ag);margin-top:6px;line-height:1.4}
+.mk-route-shell{background:var(--mk-ink);border:1px solid rgba(148,163,184,.35);border-radius:16px;padding:14px;color:var(--mk-paper)}
+.mk-route-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;padding:2px 4px 12px}
+.mk-route-bar-l{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--mk-si)}
+.mk-route-open{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:999px;background:var(--mk-em);color:#0F172A;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.mk-route-open:hover{background:var(--mk-bl);color:var(--mk-paper)}
+.mk-route-embed{border-radius:12px;overflow:hidden;border:1px solid rgba(148,163,184,.25);background:var(--mk-ink)}
+.mk-field-strip{margin-top:14px;background:#fff;border:1px solid rgba(148,163,184,.45);border-left:3.5px solid var(--mk-bl);border-radius:10px;padding:16px 18px}
+.mk-field-metrics{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:14px;font-weight:600;color:var(--mk-ink);font-variant-numeric:tabular-nums}
+.mk-field-sep{color:var(--mk-si);font-weight:400}
+.mk-field-note{font-size:12.5px;color:var(--mk-ag);margin:8px 0 0;line-height:1.5}
 .mk-cta-band{margin-top:52px;background:var(--mk-ink);color:#FAF9F6;border-radius:14px;padding:32px 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px}
 .mk-cta-band .mk-h2{color:#FAF9F6;margin-bottom:6px}
 .mk-cta-band .mk-muted{color:#CBD5E1;max-width:540px}
@@ -1581,8 +1595,8 @@ a{color:var(--mk-ink)}
 .mk-foot-links{display:flex;flex-wrap:wrap;gap:10px 18px}
 .mk-foot-links a{color:var(--mk-ink);text-decoration:underline;text-underline-offset:3px}
 @media(max-width:920px){.mk-map-layout{grid-template-columns:1fr}.mk-biz-grid{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:16px}.mk-biz-cell:nth-child(4n+1){padding-left:0;border-left:0}}
-@media(max-width:860px){.mk-stats,.mk-grid-4,.mk-pilot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-grid-3,.mk-flatrows{grid-template-columns:1fr}}
-@media(max-width:600px){.mk-head{position:static}.mk-wrap{padding:24px 16px 56px}.mk-grid-2,.mk-stats,.mk-grid-4,.mk-pilot-grid,.mk-kpi-strip{grid-template-columns:1fr}.mk-biz-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}.mk-biz-cell,.mk-biz-cell:nth-child(4n+1){padding:10px 0 0;border-left:0;border-top:1px solid #E2E8F0}.mk-biz-cell:nth-child(1),.mk-biz-cell:nth-child(2){border-top:0;padding-top:0}.mk-census{font-size:12px}.mk-census thead th{font-size:10px;padding:0 0 6px 6px}.mk-census tbody th{padding:5px 6px 5px 0}.mk-census tbody td{padding:5px 0 5px 6px}.mk-head-in{padding:10px 16px}.mk-cta-band{padding:24px 20px}.mk-btn{width:100%}}`;
+@media(max-width:860px){.mk-stats,.mk-route-stats,.mk-grid-4,.mk-pilot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.mk-grid-3,.mk-flatrows{grid-template-columns:1fr}}
+@media(max-width:600px){.mk-head{position:static}.mk-wrap{padding:24px 16px 56px}.mk-grid-2,.mk-stats,.mk-route-stats,.mk-grid-4,.mk-pilot-grid,.mk-kpi-strip{grid-template-columns:1fr}.mk-route-shell{padding:10px}.mk-route-open{width:100%;justify-content:center}.mk-biz-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}.mk-biz-cell,.mk-biz-cell:nth-child(4n+1){padding:10px 0 0;border-left:0;border-top:1px solid #E2E8F0}.mk-biz-cell:nth-child(1),.mk-biz-cell:nth-child(2){border-top:0;padding-top:0}.mk-census{font-size:12px}.mk-census thead th{font-size:10px;padding:0 0 6px 6px}.mk-census tbody th{padding:5px 6px 5px 0}.mk-census tbody td{padding:5px 0 5px 6px}.mk-head-in{padding:10px 16px}.mk-cta-band{padding:24px 20px}.mk-btn{width:100%}}`;
 
 let cachedRosedaleMapSvg: string | null = null;
 function loadRosedaleCoverageMapSvg(): string {
@@ -1599,7 +1613,7 @@ function loadRosedaleCoverageMapSvg(): string {
   return cachedRosedaleMapSvg;
 }
 
-/** GET /thebirch/media-kit : draft-gated editorial media kit overview for The Birch, Rosedale. */
+/** GET /thebirch/media-kit : public no-login noindex editorial media kit overview for The Birch, Rosedale. */
 export function renderBirchMediaKitPage(): string {
   const title = "Media Kit | The Birch, Rosedale";
   const desc =
@@ -1646,6 +1660,7 @@ export function renderBirchMediaKitPage(): string {
     <nav class="mk-nav" aria-label="The Birch Media Kit navigation">
       <a href="/thebirch/rosedale">Preview Issue 01</a>
       <a href="/thebirch/media-kit" aria-current="page">Media Kit</a>
+      <a href="/thebirch/rosedale/routes">Route Map</a>
       <a href="/">Birch Reserve</a>
       <a class="mk-nav-cta" href="/thebirch/rosedale/request">Request a Place</a>
     </nav>
@@ -1802,6 +1817,56 @@ export function renderBirchMediaKitPage(): string {
     </div>
   </section>
 
+  <section class="mk-sec" id="route-proof" aria-labelledby="mk-route-title">
+    <div class="mk-sechead">
+      <div>
+        <span class="mk-eyebrow"><span class="mk-dot" aria-hidden="true"></span>GPS-TRACKED ROUTE &amp; DROP PROOF</span>
+        <h2 class="mk-h2" id="mk-route-title">Our team drops them and we track it.</h2>
+      </div>
+      <p class="mk-secdeck">Delivered by our own team, not left to chance. Every drop is GPS-tracked with block-level route proof, verified door counts, and QR scans by street so advertisers see where every copy lands.</p>
+    </div>
+
+    <div class="mk-route-stats" aria-label="Issue 01 route and drop proof figures">
+      <div class="mk-route-stat">
+        <div class="mk-route-stat-v">~1,881</div>
+        <div class="mk-route-stat-l">Core Rosedale ground doors, verified</div>
+      </div>
+      <div class="mk-route-stat">
+        <div class="mk-route-stat-v">5,000</div>
+        <div class="mk-route-stat-l">Residential doors, Rosedale and Moore Park</div>
+      </div>
+      <div class="mk-route-stat">
+        <div class="mk-route-stat-v">+1,000</div>
+        <div class="mk-route-stat-l">Business-strip copies on curated strips</div>
+      </div>
+      <div class="mk-route-stat">
+        <div class="mk-route-stat-v">6,000</div>
+        <div class="mk-route-stat-l">Copies in total, Issue 01 pilot drop</div>
+      </div>
+    </div>
+
+    <div class="mk-route-shell">
+      <div class="mk-route-bar">
+        <span class="mk-route-bar-l"><span class="mk-dot" aria-hidden="true"></span>Interactive GPS Route &amp; Drop Proof Map · M4W &amp; M4T</span>
+        <a class="mk-route-open" href="/thebirch/rosedale/routes">Open full-screen route map <span aria-hidden="true">&rarr;</span></a>
+      </div>
+      <div class="mk-route-embed">
+        <iframe src="https://fridayapp.org/share/birch-rosedale/routes" title="The Birch, Rosedale GPS Route and Drop Proof Map" style="width:100%;height:780px;border:0;border-radius:12px;display:block;background:#0F172A" loading="lazy"></iframe>
+      </div>
+    </div>
+
+    <div class="mk-field-strip" aria-label="Field verification pilot metrics">
+      <div class="mk-field-metrics">
+        <span>472 doors walked (11.5 km)</span>
+        <span class="mk-field-sep" aria-hidden="true">&middot;</span>
+        <span>3.4% door QR scan rate</span>
+        <span class="mk-field-sep" aria-hidden="true">&middot;</span>
+        <span>26 total QR scans (16 door, 10 web)</span>
+      </div>
+      <p class="mk-field-note">Field verification from a separate Toronto door-drop pilot using the same GPS logging and QR tracking stack. Not Issue 01 Rosedale results.</p>
+    </div>
+  </section>
+
   <section class="mk-sec" id="flatplan" aria-labelledby="mk-flat-title">
     <div class="mk-sechead">
       <div>
@@ -1892,36 +1957,6 @@ export function renderBirchMediaKitPage(): string {
     </div>
   </section>
 
-  <section class="mk-sec" id="field-pilot" aria-labelledby="mk-pilot-title">
-    <div class="mk-card mk-card-ink">
-      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-        <span class="mk-eyebrow" style="margin-bottom:0;color:#94A3B8"><span class="mk-dot" aria-hidden="true"></span>Field Operations Proof</span>
-        <span class="mk-pill mk-pill-warn">Separate Toronto door-drop pilot, Dec 2026; not Issue 01 Rosedale results</span>
-      </div>
-      <h2 class="mk-h2" id="mk-pilot-title" style="margin-top:12px">GPS Field Verification Pilot Summary</h2>
-      <p class="mk-muted" style="max-width:720px">Before launching Issue 01 in Rosedale, we field-tested our GPS-tracked door delivery workflow and permanent QR scan logging on a separate residential Toronto route in December 2026.</p>
-      <div class="mk-pilot-grid" aria-label="GPS Field Verification pilot metrics">
-        <div class="mk-pilot-cell">
-          <div class="mk-pilot-v">472</div>
-          <div class="mk-pilot-l">Doors walked &amp; GPS-logged</div>
-        </div>
-        <div class="mk-pilot-cell">
-          <div class="mk-pilot-v">11.5 km</div>
-          <div class="mk-pilot-l">Verified route distance</div>
-        </div>
-        <div class="mk-pilot-cell">
-          <div class="mk-pilot-v">3.4%</div>
-          <div class="mk-pilot-l">Door QR scan rate</div>
-        </div>
-        <div class="mk-pilot-cell">
-          <div class="mk-pilot-v">26</div>
-          <div class="mk-pilot-l">Total QR scans recorded</div>
-        </div>
-      </div>
-      <p class="mk-fine" style="color:#CBD5E1"><strong>Disclosure:</strong> Separate Toronto door-drop pilot, Dec 2026; not Issue 01 Rosedale results. Historical pilot metrics are shared to demonstrate operational verification and QR instrumentation, not as a scan or response guarantee for Issue 01.</p>
-    </div>
-  </section>
-
   <section class="mk-cta-band" aria-labelledby="mk-cta-title">
     <div>
       <h2 class="mk-h2" id="mk-cta-title">Interested in Issue 01?</h2>
@@ -1939,11 +1974,80 @@ export function renderBirchMediaKitPage(): string {
     <div>Published by Birch Reserve · Issue 01 · M4W &amp; M4T · Requests only; our team replies by email.</div>
     <nav class="mk-foot-links" aria-label="Media kit footer links">
       <a href="/thebirch/rosedale">Preview Issue 01</a>
+      <a href="/thebirch/rosedale/routes">Route Map</a>
       <a href="/thebirch/rosedale/request">Request a Place</a>
       <a href="/">Back to Birch Reserve</a>
     </nav>
   </div>
 </footer>
+</body>
+</html>`;
+}
+
+const ROUTES_WRAPPER_CSS = `:root{--rt-paper:#FAF9F6;--rt-ink:#0F172A;--rt-em:#00B863;--rt-bl:#0091DA;--rt-si:#94A3B8;--rt-ag:#64748B;--rt-serif:"Fraunces",Georgia,serif;--rt-sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--rt-ink);color:var(--rt-ink);font-family:var(--rt-sans);-webkit-font-smoothing:antialiased}
+.rt-bar{height:56px;background:var(--rt-paper);color:var(--rt-ink);border-bottom:1px solid rgba(148,163,184,.45);padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.rt-left{display:flex;align-items:center;gap:12px;min-width:0}
+.rt-back{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;border:1px solid rgba(15,23,42,.22);background:#fff;color:var(--rt-ink);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;transition:border-color .15s,background .15s}
+.rt-back:hover{border-color:var(--rt-ink);background:#F1F5F9}
+.rt-brand{display:inline-flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rt-dot{width:8px;height:8px;border-radius:999px;background:var(--rt-em);flex:0 0 auto}
+.rt-br{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--rt-ink)}
+.rt-x{font-size:12px;color:var(--rt-ag);font-weight:500}
+.rt-birch{font-family:var(--rt-serif);font-size:17px;font-weight:500;color:var(--rt-ink);line-height:1}
+.rt-birch i{font-style:italic}
+.rt-right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.rt-tag{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--rt-ag);white-space:nowrap}
+.rt-cta{display:inline-flex;align-items:center;height:34px;padding:0 14px;border-radius:999px;background:var(--rt-ink);color:var(--rt-paper);font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s}
+.rt-cta:hover{background:var(--rt-bl);color:var(--rt-paper)}
+.rt-stage{width:100%;height:calc(100vh - 56px);height:calc(100dvh - 56px);background:var(--rt-ink)}
+.rt-frame{width:100%;height:calc(100vh - 56px);height:calc(100dvh - 56px);border:0;display:block;background:var(--rt-ink)}
+@media(max-width:760px){.rt-tag{display:none}}
+@media(max-width:560px){.rt-bar{padding:0 10px;gap:8px}.rt-br,.rt-x{display:none}.rt-back{padding:0 10px;font-size:12px}.rt-cta{padding:0 12px;font-size:12px}}`;
+
+/** GET /thebirch/rosedale/routes : public no-login noindex full-screen route-map wrapper for The Birch, Rosedale. */
+export function renderBirchRosedaleRoutesPage(): string {
+  const title = "Route & Drop Proof Map | The Birch, Rosedale";
+  const desc =
+    "Interactive GPS-tracked route and drop proof map for The Birch, Rosedale Issue 01 across M4W and M4T.";
+  const canonical = "https://birchreserve.net/thebirch/rosedale/routes";
+
+  return `<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(canonical)}">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${ROUTES_WRAPPER_CSS}</style>
+</head>
+<body>
+<header class="rt-bar">
+  <div class="rt-left">
+    <a class="rt-back" href="/thebirch/media-kit"><span aria-hidden="true">&larr;</span> Back to Media Kit</a>
+    <div class="rt-brand" aria-label="Birch Reserve x The Birch, Rosedale">
+      <span class="rt-dot" aria-hidden="true"></span>
+      <span class="rt-br">Birch Reserve</span>
+      <span class="rt-x" aria-hidden="true">x</span>
+      <span class="rt-birch">The Birch, <i>Rosedale</i></span>
+    </div>
+  </div>
+  <div class="rt-right">
+    <span class="rt-tag">GPS Route &amp; Drop Proof</span>
+    <a class="rt-cta" href="/thebirch/rosedale/request">Request a Place</a>
+  </div>
+</header>
+<main class="rt-stage">
+  <iframe class="rt-frame" src="https://fridayapp.org/share/birch-rosedale/routes" title="The Birch, Rosedale GPS Route and Drop Proof Map" style="width:100%;height:calc(100dvh - 56px);border:0;display:block;background:#0F172A" allow="fullscreen"></iframe>
+</main>
 </body>
 </html>`;
 }

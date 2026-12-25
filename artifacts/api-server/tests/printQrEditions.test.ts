@@ -1239,56 +1239,81 @@ test("birchreserve.net discovery: top nav, footer, homepage card, and /agencies 
   assert.ok(agenciesSrc.includes('href="/thebirch/rosedale/request"'), "/agencies banner must link to /thebirch/rosedale/request");
 });
 
-test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redirect): draft-gated, noindex, coverage map, demographics, flatplan, pilot disclosure, zero ad pricing or banned terms", async () => {
+test("hosted Media Kit (/thebirch/media-kit, /thebirch/rosedale/media-kit redirect, & /thebirch/rosedale/routes wrapper): public no-login, noindex, GPS route & drop proof embed, coverage map, demographics, flatplan, pilot disclosure, zero ad pricing or banned terms", async () => {
   await freshDb();
 
   assert.equal(
     PUBLIC_SITEMAP_PATHS.some((p) => p.includes("/thebirch")),
     false,
-    "PUBLIC_SITEMAP_PATHS must not include /thebirch/media-kit",
+    "PUBLIC_SITEMAP_PATHS must not include /thebirch/media-kit or /thebirch/rosedale/routes",
   );
 
   const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
   const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  const prevIndex = process.env.EDITIONS_INDEX_ENABLED;
   process.env.EDITIONS_PREVIEW_TOKEN = "media-kit-gate-token";
   delete process.env.EDITIONS_PUBLIC_ENABLED;
+  delete process.env.EDITIONS_INDEX_ENABLED;
+
+  const BANNED_VISIBLE_RE =
+    /scale\s*health|scalehealth|\balign\b|\bchi\b|\bsbg\b|silver\s*birch|\brdgdh\b|mullet\s*realty|\bmullet\b|\bclairvoyant\b|\bmedvibe\b|\bfriday\b|fridayapp\.org|\brandy\b|\bgordon\b|\bfounder\b|\bexclusive\b|\bmock\b|quiet\s*intel|house[\s_-]*ad|house\s*partner|our\s*brand|hi\s*there/i;
 
   try {
     await withServer(async (baseUrl) => {
-      // 1) Gate closed -> 404 + noindex + no-store
-      for (const p of ["/thebirch/media-kit", "/thebirch/media-kit/", "/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"]) {
-        const rUnauth = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
-        assert.equal(rUnauth.status, 404, `unauthenticated ${p} must return 404`);
-        assert.match(rUnauth.headers.get("x-robots-tag") ?? "", /noindex/i);
-        assert.match(rUnauth.headers.get("cache-control") ?? "", /no-store/i);
+      // 1) ZERO login / preview-token wall on /thebirch/media-kit & /thebirch/rosedale/routes (both with & without trailing slash)
+      for (const p of ["/thebirch/media-kit", "/thebirch/media-kit/", "/thebirch/rosedale/routes", "/thebirch/rosedale/routes/"]) {
+        const rOpen = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+        assert.equal(rOpen.status, 200, `unauthenticated ${p} must return 200 with zero login wall`);
+        assert.match(rOpen.headers.get("content-type") ?? "", /text\/html/i);
+        assert.equal(rOpen.headers.get("x-robots-tag"), "noindex, nofollow", `${p} must send X-Robots-Tag: noindex, nofollow`);
       }
 
-      // 2) /thebirch/rosedale/media-kit (and trailing slash) -> 302 to /thebirch/media-kit preserving params
+      // 2) /thebirch/rosedale/media-kit (and trailing slash) -> 302 to /thebirch/media-kit without auth/token preserving params
       for (const p of ["/thebirch/rosedale/media-kit", "/thebirch/rosedale/media-kit/"]) {
         const rRedir = await fetch(
-          `${baseUrl}${p}?preview=media-kit-gate-token&utm_source=birch&utm_medium=nav`,
+          `${baseUrl}${p}?utm_source=birch&utm_medium=nav`,
           { redirect: "manual" },
         );
-        assert.equal(rRedir.status, 302, `${p} must redirect 302`);
-        assert.match(rRedir.headers.get("x-robots-tag") ?? "", /noindex/i);
+        assert.equal(rRedir.status, 302, `${p} must redirect 302 without auth`);
+        assert.equal(rRedir.headers.get("x-robots-tag"), "noindex, nofollow");
         assert.equal(
           rRedir.headers.get("location"),
-          "/thebirch/media-kit?preview=media-kit-gate-token&utm_source=birch&utm_medium=nav",
+          "/thebirch/media-kit?utm_source=birch&utm_medium=nav",
         );
       }
 
-      // 3) GET /thebirch/media-kit with preview token -> 200 + noindex + full content & strict hygiene
-      const rKit = await fetch(`${baseUrl}/thebirch/media-kit?preview=media-kit-gate-token`);
+      // 3) GET /thebirch/media-kit without auth/token -> 200 + noindex + full content, GPS route & drop proof, & strict hygiene
+      const rKit = await fetch(`${baseUrl}/thebirch/media-kit`);
       assert.equal(rKit.status, 200);
       assert.match(rKit.headers.get("content-type") ?? "", /text\/html/i);
-      assert.match(rKit.headers.get("x-robots-tag") ?? "", /noindex/i);
+      assert.equal(rKit.headers.get("x-robots-tag"), "noindex, nofollow");
       const html = await rKit.text();
       const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
 
-      // Required content checks (aligned digit-for-digit with Media Kit PDF Page 04)
+      // Required content checks (GPS-Tracked Route & Drop Proof + Media Kit PDF Page 04)
       for (const expected of [
+        '<meta name="robots" content="noindex,nofollow">',
         "Issue 01 · February 2027 · M4W &amp; M4T",
+        // GPS-Tracked Route & Drop Proof section
+        "GPS-TRACKED ROUTE &amp; DROP PROOF",
+        "Our team drops them and we track it.",
+        "Delivered by our own team, not left to chance. Every drop is GPS-tracked with block-level route proof, verified door counts, and QR scans by street so advertisers see where every copy lands.",
+        "~1,881",
+        "Core Rosedale ground doors, verified",
         "5,000",
+        "Residential doors, Rosedale and Moore Park",
+        "+1,000",
+        "Business-strip copies on curated strips",
+        "6,000",
+        "Copies in total, Issue 01 pilot drop",
+        '<iframe src="https://fridayapp.org/share/birch-rosedale/routes" title="The Birch, Rosedale GPS Route and Drop Proof Map" style="width:100%;height:780px;border:0;border-radius:12px;display:block;background:#0F172A" loading="lazy"></iframe>',
+        'href="/thebirch/rosedale/routes"',
+        "Open full-screen route map",
+        "472 doors walked (11.5 km)",
+        "3.4% door QR scan rate",
+        "26 total QR scans (16 door, 10 web)",
+        "Field verification from a separate Toronto door-drop pilot using the same GPS logging and QR tracking stack. Not Issue 01 Rosedale results.",
+        // Existing Media Kit core sections
         "1,000",
         "70/30 20-page flatplan",
         "Tier 01",
@@ -1300,11 +1325,6 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
         "/ads/px.js",
         "br_click",
         "30-day",
-        "472",
-        "11.5 km",
-        "3.4%",
-        "26",
-        "Separate Toronto door-drop pilot, Dec 2026; not Issue 01 Rosedale results",
         // Page 04 headline KPIs + full 2021 Census comparison table (M4W | M4T | Rosedale-Moore Park)
         "Who lives here, and who trades here",
         "$292K",
@@ -1374,6 +1394,9 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
       ]) {
         assert.ok(html.includes(expected), `/thebirch/media-kit missing expected content: ${expected}`);
       }
+      for (const hex of ["#00B863", "#0091DA", "#FAF9F6", "#0F172A", "#94A3B8", "#64748B"]) {
+        assert.ok(html.includes(hex), `/thebirch/media-kit must include palette token ${hex}`);
+      }
       assert.match(
         html,
         /<svg class="mk-map-svg"[^>]*viewBox="0 0 560 470"/,
@@ -1396,14 +1419,55 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
       assert.doesNotMatch(html, /\$190|\$490|\$133|\$344|\$1,?900|\$10k|test pilot|rate card|starting at|add to cart|\/buy\b/i, "/thebirch/media-kit must contain zero ad pricing or checkout copy");
       assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, "/thebirch/media-kit must contain zero /v1/ads/c links");
       assert.doesNotMatch(html, /—|–|&mdash;|&ndash;/i, "/thebirch/media-kit must contain zero em/en dashes");
-      assert.doesNotMatch(visible, /\bexclusive\b/i, "/thebirch/media-kit must contain zero 'exclusive'");
-      assert.doesNotMatch(visible, /our brand|house[\s_-]*ad|house partner/i, "/thebirch/media-kit must contain zero 'Our brand', 'House ad', or 'House partner'");
-      assert.doesNotMatch(visible, /scale\s*health|scalehealth|\balign\b|\bchi\b|mullet\s*realty|\bmullet\b|\bclairvoyant\b|\bmedvibe\b|\bfriday\b|\brandy\b|\bfounder\b/i, "/thebirch/media-kit must contain zero banned names/titles");
+      assert.doesNotMatch(visible, BANNED_VISIBLE_RE, "/thebirch/media-kit visible copy must contain zero banned terms");
 
-      // Bidirectional navigation check: /editions/rosedale/request links back to /thebirch/media-kit
-      const rReq = await fetch(`${baseUrl}/editions/rosedale/request`, {
-        headers: { "x-editions-preview": "media-kit-gate-token" },
-      });
+      // 4) GET /thebirch/rosedale/routes without auth/token -> 200 + noindex + slim top bar + full-viewport iframe + strict hygiene
+      const rRoutes = await fetch(`${baseUrl}/thebirch/rosedale/routes`);
+      assert.equal(rRoutes.status, 200);
+      assert.match(rRoutes.headers.get("content-type") ?? "", /text\/html/i);
+      assert.equal(rRoutes.headers.get("x-robots-tag"), "noindex, nofollow");
+      const routesHtml = await rRoutes.text();
+      const routesVisible = routesHtml
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<[^>]+>/g, " ");
+
+      for (const expected of [
+        '<meta name="robots" content="noindex,nofollow">',
+        'href="/thebirch/media-kit"',
+        "Birch Reserve",
+        "The Birch,",
+        "Rosedale",
+        'src="https://fridayapp.org/share/birch-rosedale/routes"',
+        "calc(100dvh - 56px)",
+      ]) {
+        assert.ok(routesHtml.includes(expected), `/thebirch/rosedale/routes missing expected content: ${expected}`);
+      }
+      for (const hex of ["#00B863", "#0091DA", "#FAF9F6", "#0F172A", "#94A3B8", "#64748B"]) {
+        assert.ok(routesHtml.includes(hex), `/thebirch/rosedale/routes must include palette token ${hex}`);
+      }
+      assert.doesNotMatch(routesHtml, /—|–|&mdash;|&ndash;/i, "/thebirch/rosedale/routes must contain zero em/en dashes");
+      assert.doesNotMatch(routesVisible, BANNED_VISIBLE_RE, "/thebirch/rosedale/routes visible copy must contain zero banned terms");
+
+      // 5) Even when EDITIONS_PREVIEW_TOKEN is completely unset, both routes stay 200 + noindex, nofollow
+      delete process.env.EDITIONS_PREVIEW_TOKEN;
+      for (const p of ["/thebirch/media-kit", "/thebirch/rosedale/routes"]) {
+        const rNoTok = await fetch(`${baseUrl}${p}`);
+        assert.equal(rNoTok.status, 200, `${p} must return 200 even when EDITIONS_PREVIEW_TOKEN is unset`);
+        assert.equal(rNoTok.headers.get("x-robots-tag"), "noindex, nofollow");
+      }
+
+      // 6) Even when EDITIONS_PUBLIC_ENABLED=true & EDITIONS_INDEX_ENABLED=true, both routes stay noindex, nofollow
+      process.env.EDITIONS_PUBLIC_ENABLED = "true";
+      process.env.EDITIONS_INDEX_ENABLED = "true";
+      for (const p of ["/thebirch/media-kit", "/thebirch/rosedale/routes"]) {
+        const rPub = await fetch(`${baseUrl}${p}`);
+        assert.equal(rPub.status, 200);
+        assert.equal(rPub.headers.get("x-robots-tag"), "noindex, nofollow", `${p} must always send noindex, nofollow`);
+      }
+
+      // 7) Bidirectional navigation check: /editions/rosedale/request links back to /thebirch/media-kit
+      const rReq = await fetch(`${baseUrl}/editions/rosedale/request`);
       assert.equal(rReq.status, 200);
       const reqHtml = await rReq.text();
       assert.ok(reqHtml.includes('href="/thebirch/media-kit"'), "/editions/rosedale/request must link to /thebirch/media-kit");
@@ -1413,6 +1477,8 @@ test("hosted Media Kit (/thebirch/media-kit & /thebirch/rosedale/media-kit redir
     else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
     if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
     else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+    if (prevIndex === undefined) delete process.env.EDITIONS_INDEX_ENABLED;
+    else process.env.EDITIONS_INDEX_ENABLED = prevIndex;
   }
 });
 
