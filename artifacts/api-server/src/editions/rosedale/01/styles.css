@@ -215,12 +215,6 @@ figcaption,.cap{font:450 12px/1.5 Int,system-ui,sans-serif;color:var(--ag);displ
 .om{display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(16px,2vw,28px)}
 .omh{font-family:Bod,serif;font-weight:500;font-size:clamp(44px,5.4vw,76px);line-height:1;letter-spacing:-.025em}
 .omh .hy{display:inline-block;width:.42em;height:.06em;background:var(--ink);vertical-align:.28em;margin:0 .04em}
-.dn{display:grid;grid-template-columns:1fr 1.2fr .8fr;gap:clamp(24px,3vw,56px);align-items:start}
-.rings{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.ring{display:flex;align-items:center;gap:16px;border-top:1px solid var(--si);padding-top:14px}
-.ring svg{flex:none}
-.labs li{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid var(--si);font:450 15px/1.3 Int,sans-serif}
-.labs li span:last-child{width:14px;height:14px;border:1px solid var(--si);display:inline-block}
 .tag{display:inline-block;font:650 10px/1 Int,sans-serif;letter-spacing:.15em;text-transform:uppercase;border:1px solid var(--si);padding:6px 8px;color:var(--ag)}
 
 /* reserve */
@@ -287,7 +281,6 @@ footer.site .c{font-size:12px;line-height:1.6}
  .letter{grid-template-columns:1fr 1.6fr}.letter .mast-list{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:0 24px}
  .picks,.cards4,.om{grid-template-columns:repeat(2,1fr)}
  .timeline{grid-template-columns:repeat(3,1fr);row-gap:20px}
- .dn{grid-template-columns:1fr 1fr}.dn .labs-wrap{grid-column:1/-1}
  .svc{grid-template-columns:1fr 1fr}
  .year{grid-template-columns:repeat(6,1fr);row-gap:16px}
  .brand .bt{display:none}
@@ -328,8 +321,6 @@ footer.site .c{font-size:12px;line-height:1.6}
  .steps{grid-template-columns:1fr;gap:14px}
  .survey{grid-template-columns:1fr}
  .timeline{grid-template-columns:1fr 1fr}
- .rings{grid-template-columns:1fr}
- .dn{grid-template-columns:1fr}
  .pager{grid-template-columns:1fr}.pager a+a{border-left:0;border-top:1px solid var(--si)}
  .foot .cols{columns:1}
  .year{grid-template-columns:repeat(4,1fr)}
@@ -538,15 +529,6 @@ footer.site .c{font-size:12px;line-height:1.6}
 .omcard h3{font-family:BodT,serif;font-weight:600;font-size:26px;line-height:1.08;margin-top:12px}
 .omcard .bn2{font-family:BodM,serif;font-size:15px;color:var(--si);margin-top:auto;padding-top:14px}
 .omcard.ph2{border-style:dashed;border-top-style:solid;box-shadow:none;background:transparent}
-.hs{background:var(--white);border:1px solid rgba(148,163,184,.35);border-radius:4px;box-shadow:0 12px 32px rgba(15,23,42,.06);padding:clamp(24px,3vw,48px)}
-.hs .kicker{font:italic 400 18px/1.3 News,serif;color:var(--ag)}
-.tiles{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.tile{border:1px solid rgba(148,163,184,.35);border-radius:4px;padding:16px 18px;display:flex;align-items:center;gap:16px;background:var(--paper)}
-.tile .m{font-size:21px;line-height:1.1}
-.tilebar{height:6px;background:rgba(148,163,184,.25);border-radius:2px;margin-top:9px;overflow:hidden}
-.tilebar span{display:block;height:100%;background:var(--em)}
-.tilebar.bl span{background:var(--bl)}
-.labcard{border:1px solid rgba(148,163,184,.35);border-radius:4px;padding:18px 20px;background:var(--paper)}
 
 /* directory v2 */
 .ad3{border-top:6px solid var(--em)}
@@ -599,7 +581,6 @@ footer.site .c{font-size:12px;line-height:1.6}
  .pc.held{grid-template-columns:1fr}
  .ctas .btn{width:100%;justify-content:space-between}
  .cover-lines{padding-bottom:0}
- .tiles{grid-template-columns:1fr}
  .letter{padding:24px 20px}
  .meter{grid-template-columns:64px 1fr 52px;gap:10px}
  .key .wrap.keycard{padding:28px 22px}

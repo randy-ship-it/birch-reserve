@@ -784,6 +784,8 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
   }
   assert.equal(allFiles.includes("robots.txt"), false);
   assert.equal(allFiles.includes("vercel.json"), false);
+  assert.equal(allFiles.includes("the-exchange-data-nuts.html"), false);
+  assert.equal(allFiles.includes("the-exchange.html"), true);
   assert.equal(allFiles.includes("assets/img/trusted-stretchwell-rosedale.jpg"), false);
   assert.equal(allFiles.includes("assets/img/trusted-imprint-pilates.jpg"), false);
   assert.equal(allFiles.includes("assets/img/og-edition.png"), true);
@@ -799,7 +801,7 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
     "48-hours-north.html",
     "move-and-recover.html",
     "the-table.html",
-    "the-exchange-data-nuts.html",
+    "the-exchange.html",
     "birch-reserve-home.html",
     "survey.html",
   ];
@@ -839,10 +841,11 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
         "move-and-recover",
         "the-table",
         "the-split-after-nine",
-        "the-exchange-data-nuts",
+        "the-exchange",
       ]) {
         assert.ok(siteJs.includes(token), `site.js must include ${token}`);
       }
+      assert.equal(siteJs.includes("the-exchange-data-nuts"), false, "site.js must not reference removed the-exchange-data-nuts slug");
 
       const rStylesCss = await fetch(`${baseUrl}/editions/rosedale/01/styles.css`);
       assert.equal(rStylesCss.status, 200);
@@ -878,6 +881,11 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
         assert.match(r.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
         const pageHtml = await r.text();
         assertMountedEditionHygiene(pageHtml, url);
+        assert.doesNotMatch(
+          pageHtml,
+          /the-exchange-data-nuts|data-nuts|Data Nuts|Personalized Health|Longevity Dashboard|resting heart rate|Lab checklist|Health Data/i,
+          `${url}: must not contain removed Longevity Dashboard or Data Nuts copy/links`,
+        );
         if (page !== "") {
           const title = pageHtml.match(/<title>([^<]+)<\/title>/i)?.[1] ?? "";
           const desc = pageHtml.match(/<meta name="description" content="([^"]+)">/i)?.[1] ?? "";
@@ -887,6 +895,18 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
       }
       assert.equal(uniqueTitles.size, 9, "all 9 edition HTML pages must have unique titles");
       assert.equal(uniqueDescriptions.size, 9, "all 9 edition HTML pages must have unique meta descriptions");
+
+      // Removed Longevity Dashboard / Data Nuts slug returns 404; renamed Real Estate / Exchange page preserves non-dashboard sections
+      const rOldExchange = await fetch(`${baseUrl}/editions/rosedale/01/the-exchange-data-nuts.html`);
+      assert.equal(rOldExchange.status, 404, "removed the-exchange-data-nuts.html must return 404");
+      const rExchange = await fetch(`${baseUrl}/editions/rosedale/01/the-exchange.html`);
+      assert.equal(rExchange.status, 200, "the-exchange.html must return 200");
+      const exchangeHtml = await rExchange.text();
+      assert.ok(exchangeHtml.includes('id="birch-index"'), "the-exchange.html must keep The Birch Index section");
+      assert.ok(exchangeHtml.includes('id="buysell"'), "the-exchange.html must keep Buy / Sell section");
+      assert.ok(exchangeHtml.includes('id="off-market"'), "the-exchange.html must keep Off-Market section");
+      assert.ok(exchangeHtml.includes('href="/editions/rosedale/01/the-table.html"'), "the-exchange.html pager must link previous to Food & Drink");
+      assert.ok(exchangeHtml.includes('href="/editions/rosedale/01/birch-reserve-home.html"'), "the-exchange.html pager must link next to Directory");
 
       // Both 1200x630 PNG OG images serve 200 image/png with exact 1200x630 IHDR dimensions
       for (const imgName of ["og-edition.png", "og-survey.png"]) {
@@ -1019,6 +1039,7 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
       assert.match(cssText, /\.finq\{/);
       assert.doesNotMatch(cssText, /\.pn-btn|\.pn\b|page notes/i, "styles.css must not contain Page Notes styles");
       assert.doesNotMatch(cssText, /\.fitgrid\b|\.fit\b/i, "styles.css must not contain removed .fitgrid/.fit wireframe styles");
+      assert.doesNotMatch(cssText, /\.dn\b|\.tilebar\b|\.labcard\b|\.labs\b|\.tiles\b/i, "styles.css must not contain removed Longevity Dashboard styles");
       assert.doesNotMatch(cssText, /house[\s_-]*ad|house partner|not for distribution/i, "styles.css must not contain house ad or not-for-distribution text");
 
       const rJs = await fetch(`${baseUrl}/editions/rosedale/01/site.js`, { headers: hdrs });

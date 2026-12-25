@@ -541,7 +541,7 @@
     'move-and-recover': true,
     'the-table': true,
     'the-split-after-nine': true,
-    'the-exchange-data-nuts': true
+    'the-exchange': true
   };
 
   function injectArticleShareStrip() {
