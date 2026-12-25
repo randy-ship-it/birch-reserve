@@ -86,6 +86,121 @@
     });
   }
 
+  // Native share helper (always shares canonical short URLs, never long /editions/ paths)
+  var SHORT_URLS = {
+    edition: 'https://birchreserve.net/thebirch/rosedale',
+    survey: 'https://birchreserve.net/thebirch/rosedale/survey'
+  };
+
+  function copyText(text, onDone) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ onDone(true); }, function(){ fallbackCopy(text, onDone); });
+    } else {
+      fallbackCopy(text, onDone);
+    }
+  }
+
+  function fallbackCopy(text, onDone) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    onDone(ok);
+  }
+
+  function triggerShare(opts, btn) {
+    var kind = opts.kind === 'survey' ? 'survey' : 'edition';
+    var url = SHORT_URLS[kind];
+    var title = opts.title || (kind === 'survey' ? 'The Rosedale Survey | The Birch, Rosedale' : 'The Birch, Rosedale | Issue 01');
+    var text = opts.text || (kind === 'survey' ? 'I just answered The Rosedale Survey. Your turn.' : 'Worth five minutes with coffee: The Birch, Rosedale.');
+    var labelEl = btn ? (btn.querySelector('[data-share-label]') || btn) : null;
+    var originalLabel = btn ? (btn.getAttribute('data-orig-label') || labelEl.textContent) : '';
+    if (btn && !btn.getAttribute('data-orig-label')) btn.setAttribute('data-orig-label', originalLabel);
+
+    function confirm(msg) {
+      if (!btn || !labelEl) return;
+      btn.classList.add('is-copied');
+      labelEl.textContent = msg;
+      clearTimeout(btn._shareTimer);
+      btn._shareTimer = setTimeout(function(){
+        btn.classList.remove('is-copied');
+        labelEl.textContent = originalLabel;
+      }, 2600);
+    }
+
+    if (navigator.share) {
+      navigator.share({ title: title, text: text, url: url })
+        .then(function(){ confirm('Shared'); })
+        .catch(function(err){
+          if (err && err.name === 'AbortError') return;
+          copyText(url, function(ok){ confirm(ok ? 'Link copied' : url); });
+        });
+      return;
+    }
+    copyText(url, function(ok){ confirm(ok ? 'Link copied' : url); });
+  }
+
+  document.addEventListener('click', function(ev){
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-share-btn]') : null;
+    if (!btn) return;
+    ev.preventDefault();
+    triggerShare({
+      kind: btn.getAttribute('data-share-kind') || 'edition',
+      title: btn.getAttribute('data-share-title') || '',
+      text: btn.getAttribute('data-share-text') || ''
+    }, btn);
+  });
+
+  function showNeighbourPrompt(form) {
+    var existing = form.querySelector('.ed-neighbour-prompt');
+    if (existing) { existing.hidden = false; return; }
+    var isDark = form.classList.contains('ed-signup-dark');
+    var box = document.createElement('div');
+    box.className = 'ed-neighbour-prompt';
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'Send this to a neighbour');
+
+    var copy = document.createElement('div');
+    copy.className = 'ed-neighbour-copy';
+    var strong = document.createElement('strong');
+    strong.textContent = 'Send this to a neighbour';
+    var sub = document.createElement('span');
+    sub.textContent = 'Pass along the short link to Issue 01 or dare them to take the survey.';
+    copy.appendChild(strong);
+    copy.appendChild(sub);
+
+    var acts = document.createElement('div');
+    acts.className = 'ed-neighbour-actions';
+
+    var b1 = document.createElement('button');
+    b1.type = 'button';
+    b1.className = 'share-btn' + (isDark ? ' dark' : '');
+    b1.setAttribute('data-share-btn', 'true');
+    b1.setAttribute('data-share-kind', 'edition');
+    b1.setAttribute('data-share-text', 'Worth five minutes with coffee: The Birch, Rosedale Issue 01.');
+    b1.textContent = 'Share Issue 01';
+
+    var b2 = document.createElement('button');
+    b2.type = 'button';
+    b2.className = 'share-btn quiet' + (isDark ? ' dark' : '');
+    b2.setAttribute('data-share-btn', 'true');
+    b2.setAttribute('data-share-kind', 'survey');
+    b2.setAttribute('data-share-text', 'I just answered The Rosedale Survey. Your turn.');
+    b2.textContent = 'Share the Survey';
+
+    acts.appendChild(b1);
+    acts.appendChild(b2);
+    box.appendChild(copy);
+    box.appendChild(acts);
+    form.appendChild(box);
+  }
+
   // Reusable Postgres-backed reader signup forms
   var params = new URLSearchParams(location.search || '');
   var signupForms = document.querySelectorAll('form[data-edition-signup="true"]');
@@ -153,6 +268,7 @@
             var fsa = res.data.fsa ? ' (' + res.data.fsa + ')' : '';
             showStatus('You are on the list' + fsa + '. Unsubscribe any time.', true);
             form.reset();
+            showNeighbourPrompt(form);
             refreshLiveNodes();
           } else {
             showStatus((res.data && res.data.error) || 'Please check your details and try again.', false);
@@ -161,6 +277,165 @@
         .catch(function(){
           if (submitBtn) submitBtn.disabled = false;
           showStatus('Could not save right now. Please try again.', false);
+        });
+    });
+  });
+
+  // Blind Table interactive voting (A-E) synced across The Table and The Birch Index
+  var BT_KEY = 'birch_blind_table_rosedale_01';
+  var btButtons = document.querySelectorAll('[data-bt-vote]');
+  if (btButtons.length) {
+    var btStatusNodes = document.querySelectorAll('[data-bt-status]');
+    var setBtPicked = function(choice, msg, isErr) {
+      btButtons.forEach(function(b){
+        var picked = b.getAttribute('data-bt-vote') === choice;
+        b.classList.toggle('is-picked', picked);
+        b.setAttribute('aria-pressed', picked ? 'true' : 'false');
+      });
+      btStatusNodes.forEach(function(node){
+        node.className = 'bt-status' + (isErr ? ' is-err' : '');
+        node.textContent = msg;
+      });
+    };
+    try {
+      var savedChoice = localStorage.getItem(BT_KEY);
+      if (savedChoice && /^[A-E]$/.test(savedChoice)) {
+        setBtPicked(savedChoice, 'Your pick: Loaf ' + savedChoice + '. Results publish in Issue 02.', false);
+      }
+    } catch (e) {}
+
+    btButtons.forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var choice = btn.getAttribute('data-bt-vote') || '';
+        if (!/^[A-E]$/.test(choice)) return;
+        setBtPicked(choice, 'Recording Loaf ' + choice + '...', false);
+        try { localStorage.setItem(BT_KEY, choice); } catch (e) {}
+        if (choice === 'E') {
+          var loafDrawer = document.getElementById('counter-loaf-drawer');
+          if (loafDrawer) loafDrawer.hidden = false;
+        }
+        if (!window.fetch) {
+          setBtPicked(choice, 'Vote saved for Loaf ' + choice + '. Results publish in Issue 02.', false);
+          return;
+        }
+        fetch('/editions/rosedale/01/interact', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ kind: 'blind_table_vote', choice: choice })
+        })
+          .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, data: d }; }); })
+          .then(function(res){
+            if (res.ok && res.data && res.data.ok) {
+              setBtPicked(choice, 'Vote recorded for Loaf ' + choice + '. Results publish in Issue 02.', false);
+            } else {
+              setBtPicked(choice, (res.data && res.data.error) || 'Could not record vote right now. Please try again.', true);
+            }
+          })
+          .catch(function(){
+            setBtPicked(choice, 'Could not reach the server right now. Your pick is kept on this device.', true);
+          });
+      });
+    });
+  }
+
+  // Toggleable inline drawers (Ask After Nine, Counter Loaf nomination)
+  document.querySelectorAll('[data-toggle-target]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var id = btn.getAttribute('data-toggle-target');
+      var target = id ? document.getElementById(id) : null;
+      if (!target) return;
+      var willShow = target.hidden;
+      target.hidden = !willShow;
+      btn.setAttribute('aria-expanded', willShow ? 'true' : 'false');
+      if (willShow) {
+        var firstInput = target.querySelector('textarea, input:not([type="hidden"]), select');
+        if (firstInput) firstInput.focus();
+      }
+    });
+  });
+
+  // Pre-select nomination category from ?nominate=... or in-page category links
+  var nomSelect = document.getElementById('door-nom-topic');
+  var nomParam = params.get('nominate');
+  if (nomSelect && nomParam) {
+    for (var ni = 0; ni < nomSelect.options.length; ni++) {
+      if (nomSelect.options[ni].value === nomParam) {
+        nomSelect.value = nomParam;
+        break;
+      }
+    }
+  }
+  document.querySelectorAll('[data-nominate-topic]').forEach(function(link){
+    link.addEventListener('click', function(){
+      if (!nomSelect) return;
+      var t = link.getAttribute('data-nominate-topic');
+      if (t) nomSelect.value = t;
+    });
+  });
+
+  // Lightweight anonymous reader interaction forms (Ask After Nine, Nominations)
+  document.querySelectorAll('form[data-edition-interact]').forEach(function(form){
+    if (!window.fetch) return;
+    form.addEventListener('submit', function(ev){
+      ev.preventDefault();
+      var kind = form.getAttribute('data-edition-interact') || '';
+      var status = form.querySelector('.bt-status');
+      var submitBtn = form.querySelector('button[type="submit"]');
+      var fd = new FormData(form);
+      var topic = String(fd.get('topic') || form.getAttribute('data-topic') || '').trim();
+      var message = String(fd.get('message') || '').trim();
+      var postalPrefix = String(fd.get('postal_prefix') || '').trim().toUpperCase();
+      var website = String(fd.get('website') || '');
+
+      function setMsg(text, err) {
+        if (!status) return;
+        status.className = 'bt-status' + (err ? ' is-err' : '');
+        status.textContent = text;
+      }
+
+      if (kind === 'after_nine' && message.length < 6) {
+        setMsg('Please write a brief question for After Nine.', true);
+        return;
+      }
+      if (kind === 'nomination' && message.length < 2) {
+        setMsg('Please enter a name or short note.', true);
+        return;
+      }
+
+      if (submitBtn) submitBtn.disabled = true;
+      setMsg('Sending...', false);
+
+      fetch(form.getAttribute('action') || '/editions/rosedale/01/interact', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          kind: kind,
+          topic: topic,
+          message: message,
+          postal_prefix: postalPrefix,
+          website: website
+        })
+      })
+        .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, data: d }; }); })
+        .then(function(res){
+          if (submitBtn) submitBtn.disabled = false;
+          if (res.ok && res.data && res.data.ok) {
+            if (kind === 'after_nine') {
+              setMsg('Question received anonymously. Read with care by the editors.', false);
+            } else {
+              setMsg('Nomination received for Issue 02. Thank you.', false);
+            }
+            form.reset();
+            if (nomSelect && topic && form.contains(nomSelect)) nomSelect.value = topic;
+          } else {
+            setMsg((res.data && res.data.error) || 'Please check your entry and try again.', true);
+          }
+        })
+        .catch(function(){
+          if (submitBtn) submitBtn.disabled = false;
+          setMsg('Could not send right now. Please try again.', true);
         });
     });
   });

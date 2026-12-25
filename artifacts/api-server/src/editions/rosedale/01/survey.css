@@ -173,7 +173,13 @@ body.sv{min-height:100vh;display:flex;flex-direction:column;transition:backgroun
 @media (max-width:1050px){.rhead{grid-template-columns:auto 1fr}.ract{grid-column:1/-1;justify-items:start}}
 @media (max-width:860px){
  .svmast{height:52px}.svmast .bn{font-size:20px}.svr{gap:8px}.conf{font-size:9.5px;letter-spacing:.07em}
- #pills{margin:0 calc(var(--gut)*-1);padding:0 var(--gut) 8px}.cp:first-child{margin-left:0}
+ #pills{flex-wrap:wrap;overflow-x:visible;gap:5px;margin:0;padding:2px 0 10px}
+ .cp{font-size:11px;padding:7px 9px;min-height:36px;border:1px solid rgba(148,163,184,.35)}
+ .cp .cpn{font-size:12.5px}
+ .night .cp{border-color:rgba(148,163,184,.3)}
+ .cp[aria-current]{border-color:var(--ink)}
+ .night .cp[aria-current]{border-color:var(--paper)}
+ .cp:first-child{margin-left:0}
  .svhero,.askgrid,.gategrid,.rvgrid,.how{grid-template-columns:minmax(0,1fr)}
  .svhero{min-height:0}.shp{min-height:330px}.shc h1{font-size:clamp(66px,21vw,120px)}
  .askgrid{grid-template-rows:1fr}.side{display:none}.mob{display:block}
@@ -188,3 +194,12 @@ body.sv{min-height:100vh;display:flex;flex-direction:column;transition:backgroun
 }
 @media (max-width:480px){.two{grid-template-columns:1fr}.rhead{grid-template-columns:1fr}.fsa{border:0;padding:0}.gform .sbtn{justify-self:stretch}.rv button{grid-template-columns:32px 1fr auto}.rv .c{display:none}.svtop .pvb{display:none}}
 @media (prefers-reduced-motion:reduce){.sv *{animation:none!important;transition:none!important}}
+
+/* Survey share prompt band */
+.sv-share-band{margin-top:20px;padding:18px 20px;background:var(--white);border:1px solid rgba(148,163,184,.45);border-left:4px solid var(--em);border-radius:3px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 20px}
+.sv-share-copy{display:grid;gap:4px}
+.sv-share-copy .k{color:var(--em)}
+.sv-share-copy p{font:italic 400 18px/1.35 News,serif;color:var(--ink);margin:0}
+.sv-share-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.sv-share-acts .sbtn{min-height:44px;padding:0 18px;font-size:13px}
+.sv-hero-share{min-height:44px;padding:0 16px;font-size:12px;letter-spacing:.1em;text-transform:uppercase}

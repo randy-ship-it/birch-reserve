@@ -2,6 +2,9 @@
 (function(){
 'use strict';
 var SURVEY_ID='rosedale-01', VERSION=2, KEY='birch_survey_v2_'+SURVEY_ID, HOT=5, MIN_Q=10, MIN_SPLIT=25;
+var SHARE_URL='https://birchreserve.net/thebirch/rosedale/survey';
+var SHARE_TITLE='The Rosedale Survey | The Birch, Rosedale';
+var SHARE_TEXT='I just answered The Rosedale Survey. Your turn.';
 var API=typeof window.BIRCH_SURVEY_API==='string'&&window.BIRCH_SURVEY_API?window.BIRCH_SURVEY_API.replace(/\/+$/,''):null;
 var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -101,6 +104,8 @@ function hero(){
   $('#restart').hidden=!(S.started&&!(API&&S.submitted));
 }
 $('#start').addEventListener('click',function(){if(S.unlocked)return show('results');S.started=true;save();show('ask')});
+var heroShareBtn=$('#hero-share');
+if(heroShareBtn)heroShareBtn.addEventListener('click',function(){shareSurvey(heroShareBtn,'Anonymous, unfiltered, by postal prefix. Have you seen The Rosedale Survey?')});
 $('#restart').addEventListener('click',function(){S=fresh();save();toast('Clean slate.');show('hero',false)});
 $('#home').addEventListener('click',function(e){if(view!=='hero'){e.preventDefault();show('hero')}});
 Array.prototype.forEach.call(document.querySelectorAll('[data-unlock]'),function(a){a.addEventListener('click',function(e){e.preventDefault();show(S.unlocked?'results':'gate')})});
@@ -220,11 +225,20 @@ var SEG={all:[['all','All answers','e']],postal:[['M4W','M4W','e'],['M4T','M4T',
 function shape(s){for(var h=7,i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return 24+(h%64)}
 function results(){
   var n=count(),u=S.unlocked,charts=el('div',{id:'charts'}),bar=el('div',{class:'rbar'});
+  var shareBtn=el('button',{type:'button',class:'sbtn em',id:'share',text:'Dare a neighbour'});
+  shareBtn.addEventListener('click',function(){shareSurvey(shareBtn,SHARE_TEXT)});
+  var bandShareBtn=el('button',{type:'button',class:'sbtn em',text:'Send to a neighbour'});
+  bandShareBtn.addEventListener('click',function(){shareSurvey(bandShareBtn,SHARE_TEXT)});
+  var bandCopyBtn=el('button',{type:'button',class:'sbtn ghost',text:'Copy short link'});
+  bandCopyBtn.addEventListener('click',function(){copySurveyUrl(bandCopyBtn)});
   main.appendChild(el('section',{class:'wrap panel res'},
     el('div',{class:'rhead'},el('div',{class:'fsa'},el('span',{class:'k',text:'Your prefix'}),el('b',{text:u.fsa})),
       el('div',{},el('h1',{class:'ph1','data-focus':true,tabindex:'-1'},n?'Your survey ':'Results, ',el('i',{text:n?'is in.':'unlocked.'})),el('p',{class:'aside',text:n?'Thank you, '+u.firstName+'. '+n+' of '+TOTAL+' answered.':'Hello, '+u.firstName+'. Take the survey to pin your own answers here.'})),
-      el('div',{class:'ract'},el('button',{type:'button',class:'sbtn em',id:'share',onclick:share,text:'Copy link to dare a neighbour'}),API&&S.submitted?null:el('button',{type:'button',class:'tlk',onclick:function(){n?show('review'):show('ask')},text:n?'Change my answers':'Take the survey'}))),
-    API?null:el('div',{class:'sample',id:'sample'},el('p',{},el('b',{text:'Sample layout preview'}),' \u00b7 Real Rosedale results appear here live once Issue 01 opens and neighbours respond.'),
+      el('div',{class:'ract'},shareBtn,API&&S.submitted?null:el('button',{type:'button',class:'tlk',onclick:function(){n?show('review'):show('ask')},text:n?'Change my answers':'Take the survey'}))),
+    el('div',{class:'sv-share-band',role:'region','aria-label':'Send this to a neighbour'},
+      el('div',{class:'sv-share-copy'},el('span',{class:'k',text:'Send this to a neighbour'}),el('p',{text:'\u201c'+SHARE_TEXT+'\u201d'})),
+      el('div',{class:'sv-share-acts'},bandShareBtn,bandCopyBtn)),
+    API?null:el('div',{class:'sample',id:'sample'},el('p',{},el('b',{text:'Format preview'}),' \u00b7 Real Rosedale results appear here live once neighbours respond.'),
       el('details',{},el('summary',{text:'What you are looking at'}),el('p',{class:'c',text:'The striped bars are placeholder shapes, not survey data. Only your own pins are real. Live, a question opens once '+MIN_Q+' neighbours answer it, and any split (postal prefix, women and men, under 45 and 45+) opens once '+MIN_SPLIT+' neighbours on each side do.'}))),
     bar,charts));
   function draw(){bar.textContent='';
@@ -265,9 +279,27 @@ function card(q){
         return el('div',{class:'br'},el('div',{class:'trk'},el('span',{class:segs.length===1&&!me?'n':s[2],style:'--w:'+Math.max(0,Math.min(100,pct))+'%'})),live?el('b',{'aria-label':s[1]+' '+pct+' percent',text:pct+'%'}):null)}))})));
   k.appendChild(el('p',{class:'c foot2',text:(q.m?'Neighbours pick up to '+q.m+'. ':'')+(!live?'Illustrative preview shape':open?segs.map(function(s,i){return s[1]+': '+got[i].n+' answers'}).join(' \u00b7 '):split==='all'?'Opens once '+MIN_Q+' neighbours answer.':'Opens once '+MIN_SPLIT+' neighbours on each side answer.')}));
   return k}
-function share(){var u=location.origin+location.pathname,ok=function(){toast('Link copied. Choose your neighbour.')};
+function copySurveyUrl(btn){
+  var u=SHARE_URL;
+  var prev=btn?btn.textContent:'';
+  function ok(){
+    toast('Link copied: birchreserve.net/thebirch/rosedale/survey');
+    if(btn){btn.textContent='Link copied';clearTimeout(btn._t);btn._t=setTimeout(function(){btn.textContent=prev},2400)}
+  }
   function old(){var t=el('textarea',{style:'position:fixed;opacity:0'});t.value=u;document.body.appendChild(t);t.select();var y=false;try{y=document.execCommand('copy')}catch(e){}t.remove();y?ok():toast(u)}
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(ok,old);else old()}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(ok,old);else old()
+}
+function shareSurvey(btn,text){
+  var payload={title:SHARE_TITLE,text:text||SHARE_TEXT,url:SHARE_URL};
+  if(navigator.share){
+    navigator.share(payload).then(function(){toast('Shared with a neighbour.')}).catch(function(err){
+      if(err&&err.name==='AbortError')return;
+      copySurveyUrl(btn);
+    });
+    return;
+  }
+  copySurveyUrl(btn);
+}
 
 $('#pvtop').hidden=!!API;
 route();
