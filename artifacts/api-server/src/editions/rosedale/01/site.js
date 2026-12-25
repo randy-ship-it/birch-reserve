@@ -1,5 +1,87 @@
-/* The Birch, Rosedale: edition navigation, rotating cover, live summary, and Postgres-backed reader signup. */
+/* The Birch, Rosedale: edition navigation, rotating cover, live summary, privacy-first analytics, and Postgres-backed reader signup. */
 (function(){
+  // privacy-first cookieless web analytics (zero cookies, zero PII, respects DNT/GPC)
+  var EVENT_URL = '/editions/rosedale/01/event';
+  function dntOn() {
+    try {
+      return navigator.globalPrivacyControl === true || navigator.doNotTrack === '1' || window.doNotTrack === '1' || navigator.msDoNotTrack === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+  function initVercelAnalytics() {
+    if (dntOn()) return;
+    try {
+      if (!window.va) {
+        window.va = function(){ (window.vaq = window.vaq || []).push(arguments); };
+      }
+      var h = location.hostname || '';
+      if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return;
+      if (document.querySelector('script[src="/_vercel/insights/script.js"]')) return;
+      var s = document.createElement('script');
+      s.defer = true;
+      s.src = '/_vercel/insights/script.js';
+      s.onerror = function(){};
+      document.head.appendChild(s);
+    } catch (e) {}
+  }
+  function currentPageSlug() {
+    try {
+      var p = (location.pathname || '').replace(/\/+$/, '');
+      var seg = p.split('/').pop() || 'index';
+      if (seg === '01' || seg === 'rosedale' || seg === 'index.html') return 'index';
+      return seg.replace(/\.html$/i, '').toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 64) || 'index';
+    } catch (e) {
+      return 'index';
+    }
+  }
+  var REF_SOURCE = (function(){
+    try {
+      var q = new URLSearchParams(location.search || '');
+      var clean = function(v){ return String(v || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 48); };
+      var us = clean(q.get('utm_source')), qr = clean(q.get('qr') || q.get('code')), rf = clean(q.get('ref'));
+      if (us) return 'utm:' + us;
+      if (qr) return 'qr:' + qr;
+      if (rf) return 'ref:' + rf;
+    } catch (e) {}
+    return null;
+  })();
+  var IS_QA = (function(){
+    try {
+      var q = new URLSearchParams(location.search || '');
+      return q.get('qa') === '1' || q.get('ref') === 'qa';
+    } catch (e) {
+      return false;
+    }
+  })();
+  function trackEditionEvent(eventName, extra) {
+    if (dntOn()) return;
+    try {
+      var body = { event_name: eventName, page_slug: currentPageSlug() };
+      if (REF_SOURCE) body.ref_source = REF_SOURCE;
+      if (IS_QA) body.is_test = true;
+      if (extra) {
+        Object.keys(extra).forEach(function(k){
+          if (extra[k] !== undefined && extra[k] !== null) body[k] = extra[k];
+        });
+      }
+      var json = JSON.stringify(body);
+      if (typeof navigator.sendBeacon === 'function') {
+        if (navigator.sendBeacon(EVENT_URL, new Blob([json], { type: 'application/json' }))) return;
+      }
+      if (typeof fetch === 'function') {
+        fetch(EVENT_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: json,
+          keepalive: true,
+          credentials: 'same-origin',
+          referrerPolicy: 'no-referrer'
+        }).catch(function(){});
+      }
+    } catch (e) {}
+  }
+
   // mobile drawer
   var burger = document.querySelector('.burger');
   var drawer = document.querySelector('.drawer');
@@ -147,11 +229,18 @@
   }
 
   document.addEventListener('click', function(ev){
+    var exp = ev.target && ev.target.closest ? ev.target.closest('a[data-expert-link]') : null;
+    if (exp) {
+      var ek = exp.getAttribute('data-expert-link') || '';
+      if (ek) trackEditionEvent('expert_link_click', { target_key: ek });
+    }
     var btn = ev.target && ev.target.closest ? ev.target.closest('[data-share-btn]') : null;
     if (!btn) return;
     ev.preventDefault();
+    var kind = btn.getAttribute('data-share-kind') || 'edition';
+    trackEditionEvent('share_click', { target_key: kind });
     triggerShare({
-      kind: btn.getAttribute('data-share-kind') || 'edition',
+      kind: kind,
       title: btn.getAttribute('data-share-title') || '',
       text: btn.getAttribute('data-share-text') || ''
     }, btn);
@@ -440,5 +529,7 @@
     });
   });
 
+  initVercelAnalytics();
+  trackEditionEvent('page_view');
   refreshLiveNodes();
 })();
