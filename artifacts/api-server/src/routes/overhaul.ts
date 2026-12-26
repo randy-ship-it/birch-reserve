@@ -258,7 +258,10 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
       if (lp.monthlyInquiryCap !== null) meta["monthly_inquiry_cap"] = lp.monthlyInquiryCap;
       if (lp.qrCode) meta["qr_code"] = lp.qrCode;
       if (lp.brClick) meta["br_click"] = lp.brClick;
-      if (lp.pubSlug) meta["pub_slug"] = lp.pubSlug;
+      if (lp.pubSlug) {
+        meta["pub_slug"] = lp.pubSlug;
+        meta["chapter"] = lp.pubSlug;
+      }
       if (lp.pubIssue) meta["pub_issue"] = lp.pubIssue;
     }
     const resolvedCompany = localPaperMeta ? localPaperMeta.company : (str(body.company, 160) || undefined);
@@ -332,7 +335,7 @@ export function createOverhaulRouter(deps: { createSession?: CreateSession; log?
           ...(lp.monthlyInquiryCap !== null ? { monthly_inquiry_cap: lp.monthlyInquiryCap } : {}),
           ...(lp.qrCode ? { qr: lp.qrCode } : {}),
           ...(lp.brClick ? { br_click: lp.brClick } : {}),
-          ...(lp.pubSlug ? { pub_slug: lp.pubSlug } : {}),
+          ...(lp.pubSlug ? { pub_slug: lp.pubSlug, chapter: lp.pubSlug } : {}),
           ...(lp.pubIssue ? { pub_issue: lp.pubIssue } : {}),
           consent_at: new Date().toISOString(),
         },

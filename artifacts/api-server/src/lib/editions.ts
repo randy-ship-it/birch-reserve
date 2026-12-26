@@ -11,7 +11,15 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  BIRCH_EXPANSION_CHAPTERS,
+  EXPANSION_CHAPTER_SHOWCASE_IMAGES,
+  getBirchExpansionChapter,
+  type BirchExpansionChapterConfig,
+} from "./birchChapters";
 import { TOKENS_CSS } from "./brandTokens";
+
+export { BIRCH_EXPANSION_CHAPTERS, getBirchExpansionChapter, type BirchExpansionChapterConfig };
 
 export const EDITION_SLUG_RE = /^[a-z0-9][a-z0-9-]{1,40}$/;
 export const EDITION_ISSUE_RE = /^[a-z0-9][a-z0-9-]{0,20}$/;
@@ -31,6 +39,7 @@ export const ROSEDALE_REQUEST_SHOWCASE_IMAGES = [
 
 const ROSEDALE_OPEN_SHOWCASE_ASSETS = new Set<string>([
   ...ROSEDALE_REQUEST_SHOWCASE_IMAGES,
+  ...EXPANSION_CHAPTER_SHOWCASE_IMAGES,
   "assets/img/og-edition.png",
 ]);
 
@@ -172,6 +181,8 @@ export function workingRegionLabel(pubSlug: string): string {
 
 export function workingAreaTag(pubSlug: string): string {
   if (pubSlug === "rosedale") return "Rosedale · M4W & M4T";
+  const expansion = getBirchExpansionChapter(pubSlug);
+  if (expansion) return expansion.areaTag;
   return `${workingRegionLabel(pubSlug)} · Neighbourhood edition`;
 }
 
@@ -246,13 +257,22 @@ function editionShell(opts: {
   body: string;
   scripts?: string;
 }): string {
+  const expansion = getBirchExpansionChapter(opts.pubSlug);
   const readerHref = `/editions/${encodeURIComponent(opts.pubSlug)}/${encodeURIComponent(opts.issue)}`;
-  const requestHref = `/editions/${encodeURIComponent(opts.pubSlug)}/request`;
-  const mediaKitHref = opts.pubSlug === "rosedale" ? "/thebirch/media-kit" : null;
+  const requestHref = expansion
+    ? `/thebirch/${encodeURIComponent(expansion.slug)}/request`
+    : `/editions/${encodeURIComponent(opts.pubSlug)}/request`;
+  const routesHref = expansion ? `/thebirch/${encodeURIComponent(expansion.slug)}/routes` : null;
+  const mediaKitHref = opts.pubSlug === "rosedale" || expansion ? "/thebirch/media-kit" : null;
   const area = workingAreaTag(opts.pubSlug);
   const desc = opts.description ?? "Digital edition and partner inquiries for The Birch neighbourhood publication.";
-  const ogImg = opts.ogImage ?? (opts.pubSlug === "rosedale" ? "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png" : undefined);
+  const ogImg = opts.ogImage ?? (opts.pubSlug === "rosedale" || expansion ? "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png" : undefined);
   const canonical = opts.canonical;
+  const siteName = opts.pubSlug === "rosedale"
+    ? "The Birch, Rosedale"
+    : expansion
+      ? expansion.publicationTitle
+      : "Birch Reserve";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -263,7 +283,7 @@ function editionShell(opts: {
 <meta name="description" content="${esc(desc)}">
 ${canonical ? `<link rel="canonical" href="${esc(canonical)}">` : ""}
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="${esc(opts.pubSlug === "rosedale" ? "The Birch, Rosedale" : "Birch Reserve")}">
+<meta property="og:site_name" content="${esc(siteName)}">
 <meta property="og:title" content="${esc(opts.title)}">
 <meta property="og:description" content="${esc(desc)}">
 ${canonical ? `<meta property="og:url" content="${esc(canonical)}">` : ""}
@@ -288,7 +308,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
       <span class="ed-area">${esc(area)}</span>
     </div>
     <nav class="ed-nav" aria-label="Edition navigation">
-      <a href="${readerHref}"${opts.active === "reader" ? ' aria-current="page"' : ""}>Digital edition</a>
+      ${routesHref ? `<a href="${routesHref}">Route status</a>` : `<a href="${readerHref}"${opts.active === "reader" ? ' aria-current="page"' : ""}>Digital edition</a>`}
       ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a>` : ""}
       <a href="${requestHref}"${opts.active === "request" ? ' aria-current="page"' : ""}>Request a place</a>
     </nav>
@@ -297,7 +317,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 <main class="ed-wrap">${opts.body}</main>
 <footer class="ed-foot">
   <div class="ed-foot-in">
-    <div>Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a> · ` : ""}<a href="${readerHref}">Digital edition</a></div>
+    <div>Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a> · ` : ""}${routesHref ? `<a href="${routesHref}">Route status</a>` : `<a href="${readerHref}">Digital edition</a>`}</div>
     <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.</div>
   </div>
 </footer>
@@ -396,7 +416,7 @@ export function parseLocalPaperRequest(
     lpStr(fields["br_click"] ?? body["br_click"], 60).replace(/[^A-Za-z0-9_-]/g, "") ||
     (defaults.brClick ?? "");
   const pubSlug =
-    lpStr(fields["pub_slug"] ?? body["pub_slug"], 60)
+    lpStr(fields["pub_slug"] ?? body["pub_slug"] ?? fields["chapter"] ?? body["chapter"], 60)
       .toLowerCase()
       .replace(/[^a-z0-9-]/g, "") ||
     (defaults.pubSlug ?? "");
@@ -557,6 +577,7 @@ const REQUEST_PAGE_CSS = `:root{
   --rq-surface:#FFFFFF;
   --rq-ink:#0F172A;
   --rq-em:#00B863;
+  --rq-em-pill:#008A4B;
   --rq-bl:#0091DA;
   --rq-si:#94A3B8;
   --rq-ag:#64748B;
@@ -675,8 +696,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .rq-check{display:flex;align-items:flex-start;gap:10px;min-height:44px;padding:6px 0;font-size:13px;color:var(--rq-ag);cursor:pointer;line-height:1.5}
 .rq-check input{margin-top:2px;width:18px;height:18px;flex:0 0 auto;accent-color:var(--rq-em)}
 .rq-cta-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;padding-top:4px}
-.rq-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 26px;border-radius:999px;background:var(--rq-em);color:#FFFFFF;font-size:14.5px;font-weight:600;text-decoration:none;border:1.5px solid var(--rq-em);cursor:pointer;font-family:inherit;transition:transform .16s cubic-bezier(.2,.8,.2,1),opacity .16s ease}
-.rq-cta:hover{background:#009952;border-color:#009952;transform:translateY(-1px)}
+.rq-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 26px;border-radius:999px;background:var(--rq-em-pill);color:#FFFFFF;font-size:14.5px;font-weight:600;text-decoration:none;border:1.5px solid var(--rq-em-pill);cursor:pointer;font-family:inherit;transition:transform .16s cubic-bezier(.2,.8,.2,1),opacity .16s ease}
+.rq-cta:hover{background:#00733E;border-color:#00733E;transform:translateY(-1px)}
 .rq-cta:active{transform:translateY(0)}
 .rq-cta-bl{background:var(--rq-bl);border-color:var(--rq-bl)}
 .rq-cta-bl:hover{background:#0279B8;border-color:#0279B8}
@@ -698,19 +719,32 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .rq-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .rq-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .rq-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:20px}
+.rq-chapter-box{background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-top:3px solid var(--rq-em-pill);border-radius:14px;padding:22px 24px;display:grid;gap:18px;box-shadow:0 12px 28px -24px rgba(15,23,42,.18)}
+.rq-chapter-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 20px}
+.rq-chapter-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.rq-chapter-stat{background:var(--rq-paper);border:1px solid var(--rq-line);border-radius:10px;padding:13px 14px}
+.rq-chapter-stat-v{font-family:var(--rq-serif);font-size:22px;line-height:1.1;font-weight:500;color:var(--rq-ink);font-variant-numeric:tabular-nums}
+.rq-chapter-stat-l{font-size:12px;color:var(--rq-ag);margin-top:4px;line-height:1.38}
+.rq-strip-pills{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.rq-strip-pill{display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;border:1px solid rgba(148,163,184,.48);background:var(--rq-paper);font-size:12.5px;font-weight:500;color:var(--rq-ink)}
+.rq-route-link{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 16px;border-radius:999px;border:1.5px solid var(--rq-ink);background:var(--rq-ink);color:#FFFFFF;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.rq-route-link:hover{background:var(--rq-bl);border-color:var(--rq-bl);color:#FFFFFF}
 .rq-step-num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:999px;background:var(--rq-paper);border:1px solid var(--rq-si);font-size:12px;font-weight:600;color:var(--rq-ink);margin-bottom:10px}
 .rq-foot{border-top:1px solid rgba(148,163,184,.38);margin-top:52px;padding:24px 20px 44px;color:var(--rq-ag);font-size:13px}
 .rq-foot-in{max-width:1060px;margin:0 auto;display:grid;gap:8px}
 .rq-foot a{display:inline-flex;align-items:center;min-height:36px}
-@media(max-width:860px){.rq-hero-split{grid-template-columns:1fr;gap:20px}.rq-doors,.rq-option-grid,.rq-standard-grid,.rq-gallery,.rq-grid-3,.rq-grid-4{grid-template-columns:1fr}}
-@media(max-width:640px){.rq-head{position:static}.rq-area{display:none}.rq-wrap{padding:20px 16px 52px}.rq-hero-specs{gap:10px}.rq-showcase{gap:10px}.rq-cover-frame{padding:8px}.rq-cover-mast{font-size:11.5px}.rq-cover-iss{display:none}.rq-cover-media{min-height:176px}.rq-cover-foot{font-size:10px}.rq-folio-card{padding:10px 11px}.rq-folio-t{font-size:13.5px}.rq-door-media{max-height:164px}.rq-door-body{padding:14px 16px 16px}.rq-panel{padding:20px 16px}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}.rq-cta{width:100%}.rq-foot a{min-height:44px}}
+@media(max-width:860px){.rq-hero-split{grid-template-columns:1fr;gap:20px}.rq-doors,.rq-option-grid,.rq-standard-grid,.rq-gallery,.rq-grid-3,.rq-grid-4{grid-template-columns:1fr}.rq-chapter-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.rq-head{position:static}.rq-area{display:none}.rq-wrap{padding:20px 16px 52px}.rq-hero-specs{gap:10px}.rq-showcase{gap:10px}.rq-cover-frame{padding:8px}.rq-cover-mast{font-size:11.5px}.rq-cover-iss{display:none}.rq-cover-media{min-height:176px}.rq-cover-foot{font-size:10px}.rq-folio-card{padding:10px 11px}.rq-folio-t{font-size:13.5px}.rq-door-media{max-height:164px}.rq-door-body{padding:14px 16px 16px}.rq-panel{padding:20px 16px}.rq-chapter-box{padding:18px 16px}.rq-chapter-stats{grid-template-columns:1fr}.rq-row{grid-template-columns:1fr}.rq-field input,.rq-field select,.rq-field textarea{font-size:16px}.rq-cta,.rq-route-link{width:100%;justify-content:center}.rq-foot a{min-height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}`;
 
-/** GET /editions/:pubSlug/request : isolated two-door request funnel (Track A + Track B). */
+/** GET /editions/:pubSlug/request & /thebirch/:chapterSlug/request : isolated two-door request funnel (Track A + Track B). */
 export function renderEditionRequestPage(input: RequestPageInput): string {
   const pubSlug = input.pubSlug;
   const issue = input.defaultIssue;
-  const region = workingRegionLabel(pubSlug);
+  const expansion = getBirchExpansionChapter(pubSlug);
+  const isRosedale = pubSlug === "rosedale";
+  const hasShowcase = isRosedale || expansion !== null;
+  const region = expansion ? expansion.name : workingRegionLabel(pubSlug);
   const area = workingAreaTag(pubSlug);
   const v = input.values ?? {};
   const activeTrack: LocalPaperTrack =
@@ -721,26 +755,87 @@ export function renderEditionRequestPage(input: RequestPageInput): string {
   const rawPlacement = (v.placement_interest ?? input.initialPlacement ?? "full_page").toLowerCase();
   const placement: LocalPaperPlacement =
     rawPlacement === "half_page" || rawPlacement === "advertorial" ? rawPlacement : "full_page";
-  const preferredIssue = v.preferred_issue || LOCAL_PAPER_PREFERRED_ISSUES[0];
+  const issueOptions: readonly string[] = expansion ? expansion.preferredIssues : LOCAL_PAPER_PREFERRED_ISSUES;
+  const preferredIssue = v.preferred_issue && issueOptions.includes(v.preferred_issue)
+    ? v.preferred_issue
+    : issueOptions[0]!;
   const rawCap = Number.parseInt(String(v.monthly_inquiry_cap ?? "10"), 10);
   const inquiryCap: LocalPaperInquiryCap = rawCap === 5 || rawCap === 20 ? rawCap : 10;
 
   const readerHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}`;
-  const requestHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
-  const mediaKitHref = pubSlug === "rosedale" ? "/thebirch/media-kit" : null;
+  const requestHref = expansion
+    ? `/thebirch/${encodeURIComponent(expansion.slug)}/request`
+    : `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const routesHref = expansion ? `/thebirch/${encodeURIComponent(expansion.slug)}/routes` : null;
+  const mediaKitHref = isRosedale || expansion ? "/thebirch/media-kit" : null;
   const thanksHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request`;
-  const postHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
-  const editionLabel = pubSlug === "rosedale" ? `The Birch, Rosedale · Issue ${issue} · M4W & M4T` : `${region} · Issue ${issue}`;
-  const title = pubSlug === "rosedale" ? "Request a place | The Birch, Rosedale" : `Request a place | ${region} Edition`;
-  const desc = `Two-door partner and contributor inquiries for ${pubSlug === "rosedale" ? "The Birch, Rosedale" : `the ${region} edition`}. Reserve print and digital issue space or apply as a Local Specialist Contributor.`;
-  const canonical = `https://birchreserve.net/editions/${encodeURIComponent(pubSlug)}/request`;
-  const ogImg = pubSlug === "rosedale" ? "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png" : undefined;
+  const postHref = expansion
+    ? `/thebirch/${encodeURIComponent(expansion.slug)}/request`
+    : `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const brandHref = expansion ? requestHref : readerHref;
+
+  const editionLabel = isRosedale
+    ? `The Birch, Rosedale · Issue ${issue} · M4W & M4T`
+    : expansion
+      ? `${expansion.publicationTitle} · ${expansion.phaseLabel}`
+      : `${region} · Issue ${issue}`;
+  const title = isRosedale
+    ? "Request a place | The Birch, Rosedale"
+    : expansion
+      ? `Request a place | ${expansion.publicationTitle}`
+      : `Request a place | ${region} Edition`;
+  const desc = isRosedale
+    ? "Two-door partner and contributor inquiries for The Birch, Rosedale. Reserve print and digital issue space or apply as a Local Specialist Contributor."
+    : expansion
+      ? `Two-door partner and contributor inquiries for ${expansion.publicationTitle} (${expansion.catchmentLabel}, ${expansion.postalDisplay}). Request-only pre-launch capture for committed issue space or Local Specialist Contributor applications.`
+      : `Two-door partner and contributor inquiries for the ${region} edition. Reserve print and digital issue space or apply as a Local Specialist Contributor.`;
+  const canonical = expansion
+    ? `https://birchreserve.net/thebirch/${encodeURIComponent(expansion.slug)}/request`
+    : `https://birchreserve.net/editions/${encodeURIComponent(pubSlug)}/request`;
+  const siteName = isRosedale
+    ? "The Birch, Rosedale"
+    : expansion
+      ? expansion.publicationTitle
+      : "Birch Reserve";
+  const ogImg = isRosedale || expansion
+    ? "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png"
+    : undefined;
+
+  const heroLede = expansion
+    ? `Committed inventory for ${expansion.catchmentLabel} (${expansion.postalDisplay}), by request. Choose a placement track below and our editorial team replies directly by email.`
+    : "Committed inventory, by request. Choose a placement track below and our editorial team replies directly by email.";
+
+  const door1Copy = expansion
+    ? `Half Page, Full Page, or Advertorial / One-Page Write-Up for ${expansion.publicationTitle}. Print, companion digital edition, and a permanent tracked QR code.`
+    : "Half Page, Full Page, or Advertorial / One-Page Write-Up. Print, companion digital edition, and a permanent tracked QR code.";
+
+  const door2Badge = expansion ? "No upfront fee" : "$0 Upfront";
+  const door2Copy = expansion
+    ? `For vetted local specialists (private chefs, trainers, wellness practitioners) serving ${expansion.catchmentLabel}. No upfront fee; validated inquiries are routed up to your chosen monthly cap and confirmed by email.`
+    : "For vetted local specialists (private chefs, trainers, wellness practitioners). $0 upfront and $50 CAD per validated inquiry up to your monthly cap.";
+  const door2PanelNote = expansion
+    ? `Contribute neighbourhood expertise across ${expansion.catchmentLabel} with no upfront fee. Validated inquiries route via Birch concierge QR up to your chosen monthly cap, with terms confirmed by email on editorial acceptance.`
+    : "Contribute neighbourhood expertise at $0 upfront. Pay $50 CAD only for validated inquiries routed via Birch concierge QR, capped monthly.";
+  const door2StandardPill = expansion
+    ? "No Upfront Fee · Validated Inquiries Only"
+    : "$0 Upfront · $50 CAD / Validated Inquiry";
+  const door2PostalFit = expansion ? expansion.postalOrList : "M4W or M4T";
+  const door2DedupeCopy = expansion
+    ? "Repeat inquiries from the same reader within 30 days are never counted twice."
+    : "Repeat inquiries from the same reader within 30 days are never billed twice.";
+  const door2Trust = expansion
+    ? "No upfront fee · Adjust or pause cap anytime · Curated acceptance"
+    : "$0 upfront · Adjust or pause cap anytime · Curated acceptance";
+  const pitchPlaceholder = expansion
+    ? expansion.pitchPlaceholder
+    : "Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families";
 
   const sharedHidden = `
       <div class="rq-hp" aria-hidden="true">
         <label>Leave blank<input type="text" name="company_url" tabindex="-1" autocomplete="off"></label>
       </div>
       <input type="hidden" name="pub_slug" value="${esc(pubSlug)}">
+      <input type="hidden" name="chapter" value="${esc(pubSlug)}">
       <input type="hidden" name="pub_issue" value="${esc(issue)}">
       <input type="hidden" name="qr_code" value="${esc(input.qrCode ?? "")}">
       <input type="hidden" name="br_click" value="${esc(input.brClick ?? "")}">
@@ -748,55 +843,8 @@ export function renderEditionRequestPage(input: RequestPageInput): string {
       <input type="hidden" name="utm_medium" value="${esc(input.utmMedium ?? "")}">
       <input type="hidden" name="utm_campaign" value="${esc(input.utmCampaign ?? "")}">`;
 
-  return `<!doctype html>
-<html lang="en-CA">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow">
-<title>${esc(title)}</title>
-<meta name="description" content="${esc(desc)}">
-<link rel="canonical" href="${esc(canonical)}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="${esc(pubSlug === "rosedale" ? "The Birch, Rosedale" : "Birch Reserve")}">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(desc)}">
-<meta property="og:url" content="${esc(canonical)}">
-${ogImg ? `<meta property="og:image" content="${esc(ogImg)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ""}
-<meta name="twitter:card" content="${ogImg ? "summary_large_image" : "summary"}">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(desc)}">
-${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<style>${REQUEST_PAGE_CSS}</style>
-</head>
-<body>
-<header class="rq-head">
-  <div class="rq-head-in">
-    <a class="rq-brand" href="${readerHref}">
-      <span class="rq-dot" aria-hidden="true"></span>
-      <span class="rq-wordmark">The Birch, <i>${esc(region)}</i></span>
-      <span class="rq-area">${esc(area)}</span>
-    </a>
-    <nav class="rq-nav" aria-label="Edition navigation">
-      <a href="${readerHref}">Digital edition</a>
-      ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a>` : ""}
-      <a href="${requestHref}" aria-current="page">Request a place</a>
-    </nav>
-  </div>
-</header>
-
-<main class="rq-wrap">
-  <section class="${pubSlug === "rosedale" ? "rq-hero-split" : "rq-hero"}" aria-labelledby="ed-hero-title">
-    <div class="rq-hero-copy">
-      <span class="rq-eyebrow"><span class="rq-dot" aria-hidden="true"></span>${esc(editionLabel)}</span>
-      <h1 class="rq-h1" id="ed-hero-title">Friends of the Chapter</h1>
-      <p class="rq-lede">Committed inventory, by request. Choose a placement track below and our editorial team replies directly by email.</p>
-      ${pubSlug === "rosedale" ? `<div class="rq-hero-specs" aria-label="Issue 01 highlights">
+  const heroSpecsHtml = isRosedale
+    ? `<div class="rq-hero-specs" aria-label="Issue 01 highlights">
         <div>
           <div class="rq-spec-v">5,000 doors</div>
           <div class="rq-spec-l">M4W &amp; M4T print routes</div>
@@ -809,9 +857,26 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
           <div class="rq-spec-v">Tracked QR</div>
           <div class="rq-spec-l">Permanent print attribution</div>
         </div>
-      </div>` : ""}
-    </div>
-    ${pubSlug === "rosedale" ? `<div class="rq-showcase" aria-label="The Birch, Rosedale Issue 01 editorial preview">
+      </div>`
+    : expansion
+      ? `<div class="rq-hero-specs" aria-label="${esc(expansion.name)} chapter highlights">
+        <div>
+          <div class="rq-spec-v">${esc(expansion.groundLevelHomes)} homes</div>
+          <div class="rq-spec-l">Ground-level freehold · ${esc(expansion.postalDisplay)}</div>
+        </div>
+        <div>
+          <div class="rq-spec-v">${esc(expansion.editorialSplitLabel)}</div>
+          <div class="rq-spec-l">Print + digital · ${esc(expansion.preLaunchDropLabel)}</div>
+        </div>
+        <div>
+          <div class="rq-spec-v">Tracked QR</div>
+          <div class="rq-spec-l">Permanent print attribution</div>
+        </div>
+      </div>`
+      : "";
+
+  const showcaseHtml = isRosedale
+    ? `<div class="rq-showcase" aria-label="The Birch, Rosedale Issue 01 editorial preview">
       <figure class="rq-cover-frame" style="margin:0">
         <div class="rq-cover-bar">
           <span class="rq-cover-mast">The Birch, <i>Rosedale</i></span>
@@ -838,7 +903,210 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
           <p class="rq-folio-s">Labelled paid display with proof review before press.</p>
         </div>
       </div>
-    </div>` : ""}
+    </div>`
+    : expansion
+      ? `<div class="rq-showcase" aria-label="${esc(expansion.publicationTitle)} editorial preview">
+      <figure class="rq-cover-frame" style="margin:0">
+        <div class="rq-cover-bar">
+          <span class="rq-cover-mast">The Birch, <i>${esc(expansion.name)}</i></span>
+          <span class="rq-cover-iss">${esc(expansion.coverStamp)}</span>
+        </div>
+        <div class="rq-cover-media">
+          <img src="${esc(expansion.showcase.cover.src)}" alt="${esc(expansion.showcase.cover.alt)}" width="${expansion.showcase.cover.width}" height="${expansion.showcase.cover.height}" fetchpriority="high" decoding="async" style="object-position:${esc(expansion.showcase.cover.objectPosition)}">
+        </div>
+        <figcaption class="rq-cover-foot">
+          <span><span class="rq-dot" aria-hidden="true"></span>Print &amp; Digital</span>
+          <span>${esc(expansion.postalPrefixes.join(" · "))}</span>
+        </figcaption>
+      </figure>
+      <div class="rq-spread-col">
+        <figure class="rq-spread-frame" style="margin:0">
+          <div class="rq-spread-media">
+            <img src="${esc(expansion.showcase.spread.src)}" alt="${esc(expansion.showcase.spread.alt)}" width="${expansion.showcase.spread.width}" height="${expansion.showcase.spread.height}" decoding="async" style="object-position:${esc(expansion.showcase.spread.objectPosition)}">
+          </div>
+          <figcaption class="rq-spread-cap"><strong>${esc(expansion.showcase.spread.captionLead)}</strong> · ${esc(expansion.showcase.spread.captionText)}</figcaption>
+        </figure>
+        <div class="rq-folio-card">
+          <div class="rq-folio-k">2021 Census · ${esc(expansion.catchmentLabel)}</div>
+          <div class="rq-folio-t">${esc(expansion.avgHomeValue)} avg home · ${esc(expansion.avgHhi)} avg HHI</div>
+          <p class="rq-folio-s">${esc(expansion.groundLevelHomes)} ground-level freehold homes (${esc(expansion.occupiedDwellings)} occupied dwellings).</p>
+        </div>
+      </div>
+    </div>`
+      : "";
+
+  const doorAMediaHtml = isRosedale
+    ? `<div class="rq-door-media">
+          <img src="/editions/rosedale/01/assets/img/objects.jpg" alt="Sunlit ceramic, linen, and craft flatlay representing luxury print spread placement" width="1600" height="1200" decoding="async" style="object-position:50% 48%">
+        </div>`
+    : expansion
+      ? `<div class="rq-door-media">
+          <img src="${esc(expansion.showcase.doorA.src)}" alt="${esc(expansion.showcase.doorA.alt)}" width="${expansion.showcase.doorA.width}" height="${expansion.showcase.doorA.height}" decoding="async" style="object-position:${esc(expansion.showcase.doorA.objectPosition)}">
+        </div>`
+      : "";
+
+  const doorBMediaHtml = isRosedale
+    ? `<div class="rq-door-media">
+          <img src="/editions/rosedale/01/assets/img/cafe.jpg" alt="Neighbourhood artisan greeting a Rosedale resident across a sunlit marble counter" width="1600" height="900" decoding="async" style="object-position:50% 34%">
+        </div>`
+    : expansion
+      ? `<div class="rq-door-media">
+          <img src="${esc(expansion.showcase.doorB.src)}" alt="${esc(expansion.showcase.doorB.alt)}" width="${expansion.showcase.doorB.width}" height="${expansion.showcase.doorB.height}" decoding="async" style="object-position:${esc(expansion.showcase.doorB.objectPosition)}">
+        </div>`
+      : "";
+
+  const galleryHtml = isRosedale
+    ? `<section class="rq-sec" aria-labelledby="ed-gallery-title">
+    <div class="rq-gallery-head">
+      <div>
+        <span class="rq-eyebrow"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>Editorial Quality</span>
+        <h2 class="rq-h2" id="ed-gallery-title">Inside Issue 01 · Rosedale &amp; Moore Park</h2>
+      </div>
+      <p class="rq-gallery-sub">Bright natural photography and neighbourhood reporting across print and companion digital pages.</p>
+    </div>
+    <div class="rq-gallery">
+      <figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="/editions/rosedale/01/assets/img/home.jpg" alt="Sunlit Rosedale wellness room with tall sash windows and linen treatment bed" width="1600" height="1200" loading="lazy" decoding="async" style="object-position:50% 45%">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">Wellness &amp; Recovery</span>
+          <span class="rq-frame-line">Studios, physio, and in-home wellness across M4W &amp; M4T.</span>
+        </figcaption>
+      </figure>
+      <figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="/editions/rosedale/01/assets/img/brunch.jpg" alt="Bright marble brunch table with crusty sourdough, soft-boiled eggs, citrus salad, and matcha" width="1600" height="1200" loading="lazy" decoding="async" style="object-position:50% 50%">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">Dining &amp; The Table</span>
+          <span class="rq-frame-line">Blind sourdough tastings, seasonal recipes, and local counters.</span>
+        </figcaption>
+      </figure>
+      <figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="/editions/rosedale/01/assets/img/escape-parrot-cay.jpg" alt="Aerial view of COMO Parrot Cay beachfront pools and turquoise water from Issue 01 Escapes" width="1800" height="1200" loading="lazy" decoding="async" style="object-position:50% 55%">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">Escapes &amp; Architecture</span>
+          <span class="rq-frame-line">Four nonstop winter stays from Pearson alongside local real estate.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>`
+    : expansion
+      ? `<section class="rq-sec" aria-labelledby="ed-gallery-title">
+    <div class="rq-gallery-head">
+      <div>
+        <span class="rq-eyebrow"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>Editorial Quality</span>
+        <h2 class="rq-h2" id="ed-gallery-title">Inside the 60/40 Format · ${esc(expansion.catchmentLabel)}</h2>
+      </div>
+      <p class="rq-gallery-sub">Bright natural photography and local neighbourhood reporting across print and companion digital pages.</p>
+    </div>
+    <div class="rq-gallery">
+      ${expansion.showcase.gallery
+        .map(
+          (frame) => `<figure class="rq-frame">
+        <div class="rq-frame-media">
+          <img src="${esc(frame.src)}" alt="${esc(frame.alt)}" width="${frame.width}" height="${frame.height}" loading="lazy" decoding="async" style="object-position:${esc(frame.objectPosition)}">
+        </div>
+        <figcaption class="rq-frame-cap">
+          <span class="rq-frame-k">${esc(frame.kicker)}</span>
+          <span class="rq-frame-line">${esc(frame.line)}</span>
+        </figcaption>
+      </figure>`,
+        )
+        .join("")}
+    </div>
+  </section>
+
+  <section class="rq-sec" aria-labelledby="ed-catchment-title">
+    <div class="rq-chapter-box">
+      <div class="rq-chapter-head">
+        <div>
+          <span class="rq-eyebrow" style="margin-bottom:6px"><span class="rq-dot" aria-hidden="true"></span>${esc(expansion.phaseLabel)}</span>
+          <h2 class="rq-h2" id="ed-catchment-title" style="margin-bottom:4px">${esc(expansion.catchmentLabel)} Catchment &amp; Retail Strips</h2>
+          <p class="rq-note">Verified 2021 Census benchmarks and commercial strips staged for ${esc(expansion.publicationTitle)}.</p>
+        </div>
+        <a class="rq-route-link" href="${esc(routesHref!)}">View route status &amp; strips <span aria-hidden="true">&rarr;</span></a>
+      </div>
+      <div class="rq-chapter-stats" aria-label="${esc(expansion.name)} 2021 Census snapshot">
+        <div class="rq-chapter-stat">
+          <div class="rq-chapter-stat-v">${esc(expansion.groundLevelHomes)}</div>
+          <div class="rq-chapter-stat-l">Ground-level freehold homes (${esc(expansion.occupiedDwellings)} occupied dwellings)</div>
+        </div>
+        <div class="rq-chapter-stat">
+          <div class="rq-chapter-stat-v">${esc(expansion.avgHomeValue)}</div>
+          <div class="rq-chapter-stat-l">${esc(expansion.avgHomeValueLabel)}</div>
+        </div>
+        <div class="rq-chapter-stat">
+          <div class="rq-chapter-stat-v">${esc(expansion.avgHhi)}</div>
+          <div class="rq-chapter-stat-l">${esc(expansion.avgHhiLabel)}</div>
+        </div>
+        <div class="rq-chapter-stat">
+          <div class="rq-chapter-stat-v">${esc(expansion.postalDisplay)}</div>
+          <div class="rq-chapter-stat-l">Postal prefixes · ${esc(expansion.editorialSplitDetail)}</div>
+        </div>
+      </div>
+      <div class="rq-strip-pills" aria-label="${esc(expansion.name)} retail strip corridors">
+        ${expansion.retailStrips.map((s) => `<span class="rq-strip-pill">${esc(s.name)}</span>`).join("")}
+      </div>
+      <p class="rq-note">${esc(expansion.censusSourceNote)}</p>
+    </div>
+  </section>`
+      : "";
+
+  return `<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(siteName)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${esc(canonical)}">
+${ogImg ? `<meta property="og:image" content="${esc(ogImg)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">` : ""}
+<meta name="twitter:card" content="${ogImg ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${REQUEST_PAGE_CSS}</style>
+</head>
+<body>
+<header class="rq-head">
+  <div class="rq-head-in">
+    <a class="rq-brand" href="${brandHref}">
+      <span class="rq-dot" aria-hidden="true"></span>
+      <span class="rq-wordmark">The Birch, <i>${esc(region)}</i></span>
+      <span class="rq-area">${esc(area)}</span>
+    </a>
+    <nav class="rq-nav" aria-label="Edition navigation">
+      ${routesHref ? `<a href="${routesHref}">Route status</a>` : `<a href="${readerHref}">Digital edition</a>`}
+      ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a>` : ""}
+      <a href="${requestHref}" aria-current="page">Request a place</a>
+    </nav>
+  </div>
+</header>
+
+<main class="rq-wrap">
+  <section class="${hasShowcase ? "rq-hero-split" : "rq-hero"}" aria-labelledby="ed-hero-title">
+    <div class="rq-hero-copy">
+      <span class="rq-eyebrow"><span class="rq-dot" aria-hidden="true"></span>${esc(editionLabel)}</span>
+      <h1 class="rq-h1" id="ed-hero-title">Friends of the Chapter</h1>
+      <p class="rq-lede">${esc(heroLede)}</p>
+      ${heroSpecsHtml}
+    </div>
+    ${showcaseHtml}
   </section>
 
   <section id="request-form" aria-labelledby="ed-doors-title">
@@ -854,9 +1122,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         aria-selected="${activeTrack === "anchor_sponsor" ? "true" : "false"}"
         aria-controls="door-panel-a"
       >
-        ${pubSlug === "rosedale" ? `<div class="rq-door-media">
-          <img src="/editions/rosedale/01/assets/img/objects.jpg" alt="Sunlit ceramic, linen, and craft flatlay representing luxury print spread placement" width="1600" height="1200" decoding="async" style="object-position:50% 48%">
-        </div>` : ""}
+        ${doorAMediaHtml}
         <div class="rq-door-body">
           <div>
             <div class="rq-door-head">
@@ -864,7 +1130,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
               <span class="rq-note" style="font-weight:600">By request only</span>
             </div>
             <div class="rq-door-title">Reserve Issue Space</div>
-            <p class="rq-door-copy">Half Page, Full Page, or Advertorial / One-Page Write-Up. Print, companion digital edition, and a permanent tracked QR code.</p>
+            <p class="rq-door-copy">${esc(door1Copy)}</p>
           </div>
           <div class="rq-door-foot">
             <span>Committed space · Category separation</span>
@@ -883,17 +1149,15 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         aria-selected="${activeTrack === "specialist_contributor" ? "true" : "false"}"
         aria-controls="door-panel-b"
       >
-        ${pubSlug === "rosedale" ? `<div class="rq-door-media">
-          <img src="/editions/rosedale/01/assets/img/cafe.jpg" alt="Neighbourhood artisan greeting a Rosedale resident across a sunlit marble counter" width="1600" height="900" decoding="async" style="object-position:50% 34%">
-        </div>` : ""}
+        ${doorBMediaHtml}
         <div class="rq-door-body">
           <div>
             <div class="rq-door-head">
               <span class="rq-pill rq-pill-bl">Door 2 · Track B</span>
-              <span class="rq-note" style="font-weight:600">$0 Upfront</span>
+              <span class="rq-note" style="font-weight:600">${esc(door2Badge)}</span>
             </div>
             <div class="rq-door-title">Local Specialist Contributor</div>
-            <p class="rq-door-copy">For vetted local specialists (private chefs, trainers, wellness practitioners). $0 upfront and $50 CAD per validated inquiry up to your monthly cap.</p>
+            <p class="rq-door-copy">${esc(door2Copy)}</p>
           </div>
           <div class="rq-door-foot">
             <span>4-point validation · 72-hour review</span>
@@ -966,7 +1230,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
           <div class="rq-field">
             <label for="lp-issue">Preferred issue</label>
             <select id="lp-issue" name="preferred_issue" required>
-              ${LOCAL_PAPER_PREFERRED_ISSUES.map((iss) => `<option value="${esc(iss)}"${preferredIssue === iss ? " selected" : ""}>${esc(iss)}</option>`).join("")}
+              ${issueOptions.map((iss) => `<option value="${esc(iss)}"${preferredIssue === iss ? " selected" : ""}>${esc(iss)}</option>`).join("")}
             </select>
           </div>
           <div class="rq-field">
@@ -1021,19 +1285,19 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
     >
       <div class="rq-panel-head">
         <h2 class="rq-h2">Apply as a Local Specialist Contributor</h2>
-        <p class="rq-note">Contribute neighbourhood expertise at $0 upfront. Pay $50 CAD only for validated inquiries routed via Birch concierge QR, capped monthly.</p>
+        <p class="rq-note">${esc(door2PanelNote)}</p>
       </div>
 
       <div class="rq-standard" aria-label="4-point validation standard and review window">
         <div class="rq-standard-head">
           <strong style="font-size:13.5px;color:var(--rq-ink)">4-Point Validation Standard</strong>
-          <span class="rq-pill rq-pill-bl">$0 Upfront · $50 CAD / Validated Inquiry</span>
+          <span class="rq-pill rq-pill-bl">${esc(door2StandardPill)}</span>
         </div>
         <div class="rq-standard-grid">
           <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">1</span><div><strong>Verified contact:</strong> Real email and phone confirmed via gated Birch concierge QR forms.</div></div>
-          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">2</span><div><strong>Catchment postal code + intent:</strong> Reader confirms M4W or M4T fit and service interest.</div></div>
+          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">2</span><div><strong>Catchment postal code + intent:</strong> Reader confirms ${esc(door2PostalFit)} fit and service interest.</div></div>
           <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">3</span><div><strong>Single-contributor delivery only:</strong> Delivered solely to you, never shared or auctioned.</div></div>
-          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">4</span><div><strong>30-day dedupe:</strong> Repeat inquiries from the same reader within 30 days are never billed twice.</div></div>
+          <div class="rq-standard-item"><span class="rq-standard-num" aria-hidden="true">4</span><div><strong>30-day dedupe:</strong> ${esc(door2DedupeCopy)}</div></div>
         </div>
         <div class="rq-standard-window">
           <strong>72-hour auto-approval window:</strong> Flag any out-of-scope inquiry within 72 hours before it counts toward your monthly cap; unflagged inquiries auto-approve cleanly.
@@ -1061,7 +1325,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
             <label for="sp-pitch">1-line expertise pitch</label>
             <span id="sp-pitch-count">${(v.expertise_pitch ?? "").length} / 180</span>
           </div>
-          <input id="sp-pitch" type="text" name="expertise_pitch" required maxlength="180" inputmode="text" placeholder="Seasonal in-home tasting menus and weekly nutrition prep for Rosedale families" value="${esc(v.expertise_pitch ?? "")}">
+          <input id="sp-pitch" type="text" name="expertise_pitch" required maxlength="180" inputmode="text" placeholder="${esc(pitchPlaceholder)}" value="${esc(v.expertise_pitch ?? "")}">
         </div>
 
         <div class="rq-field">
@@ -1120,50 +1384,13 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 
         <div class="rq-cta-row">
           <button class="rq-cta rq-cta-bl" type="submit" id="sp-submit">Apply as a local specialist</button>
-          <span class="rq-trust"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>$0 upfront · Adjust or pause cap anytime · Curated acceptance</span>
+          <span class="rq-trust"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>${esc(door2Trust)}</span>
         </div>
       </form>
     </div>
   </section>
 
-  ${pubSlug === "rosedale" ? `<section class="rq-sec" aria-labelledby="ed-gallery-title">
-    <div class="rq-gallery-head">
-      <div>
-        <span class="rq-eyebrow"><span class="rq-dot rq-dot-bl" aria-hidden="true"></span>Editorial Quality</span>
-        <h2 class="rq-h2" id="ed-gallery-title">Inside Issue 01 · Rosedale &amp; Moore Park</h2>
-      </div>
-      <p class="rq-gallery-sub">Bright natural photography and neighbourhood reporting across print and companion digital pages.</p>
-    </div>
-    <div class="rq-gallery">
-      <figure class="rq-frame">
-        <div class="rq-frame-media">
-          <img src="/editions/rosedale/01/assets/img/home.jpg" alt="Sunlit Rosedale wellness room with tall sash windows and linen treatment bed" width="1600" height="1200" loading="lazy" decoding="async" style="object-position:50% 45%">
-        </div>
-        <figcaption class="rq-frame-cap">
-          <span class="rq-frame-k">Wellness &amp; Recovery</span>
-          <span class="rq-frame-line">Studios, physio, and in-home wellness across M4W &amp; M4T.</span>
-        </figcaption>
-      </figure>
-      <figure class="rq-frame">
-        <div class="rq-frame-media">
-          <img src="/editions/rosedale/01/assets/img/brunch.jpg" alt="Bright marble brunch table with crusty sourdough, soft-boiled eggs, citrus salad, and matcha" width="1600" height="1200" loading="lazy" decoding="async" style="object-position:50% 50%">
-        </div>
-        <figcaption class="rq-frame-cap">
-          <span class="rq-frame-k">Dining &amp; The Table</span>
-          <span class="rq-frame-line">Blind sourdough tastings, seasonal recipes, and local counters.</span>
-        </figcaption>
-      </figure>
-      <figure class="rq-frame">
-        <div class="rq-frame-media">
-          <img src="/editions/rosedale/01/assets/img/escape-parrot-cay.jpg" alt="Aerial view of COMO Parrot Cay beachfront pools and turquoise water from Issue 01 Escapes" width="1800" height="1200" loading="lazy" decoding="async" style="object-position:50% 55%">
-        </div>
-        <figcaption class="rq-frame-cap">
-          <span class="rq-frame-k">Escapes &amp; Architecture</span>
-          <span class="rq-frame-line">Four nonstop winter stays from Pearson alongside local real estate.</span>
-        </figcaption>
-      </figure>
-    </div>
-  </section>` : ""}
+  ${galleryHtml}
 
   <section class="rq-sec" aria-labelledby="ed-includes-title">
     <h2 class="rq-h2" id="ed-includes-title">What a place includes</h2>
@@ -1212,8 +1439,8 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
 
 <footer class="rq-foot">
   <div class="rq-foot-in">
-    <div>Published by BirchReserve.Net · Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a> · ` : ""}<a href="${readerHref}">Digital edition</a></div>
-    <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.${pubSlug === "rosedale" ? " COMO Parrot Cay photograph: Courtesy of COMO Hotels and Resorts." : ""}</div>
+    <div>Published by BirchReserve.Net · Requests only; our team replies by email. <a href="${requestHref}">Partner inquiries</a> · ${mediaKitHref ? `<a href="${mediaKitHref}">Media kit</a> · ` : ""}${routesHref ? `<a href="${routesHref}">Route status</a>` : `<a href="${readerHref}">Digital edition</a>`}</div>
+    <div>Digital edition. Publisher legal imprint and mailing address finalized prior to print.${isRosedale ? " COMO Parrot Cay photograph: Courtesy of COMO Hotels and Resorts." : ""}</div>
   </div>
 </footer>
 
@@ -1374,6 +1601,7 @@ ${ogImg ? `<meta name="twitter:image" content="${esc(ogImg)}">` : ""}
         qr_code: String(fd.get("qr_code") || ""),
         br_click: String(fd.get("br_click") || ""),
         pub_slug: String(fd.get("pub_slug") || ""),
+        chapter: String(fd.get("chapter") || fd.get("pub_slug") || ""),
         pub_issue: String(fd.get("pub_issue") || ""),
         preferred_format: String(fd.get("preferred_format") || "both")
       };
@@ -1574,26 +1802,30 @@ export function renderReaderEditionPage(input: ReaderEditionInput): string {
   });
 }
 
-/** GET /editions/:pubSlug/:issue/thanks — confirmation after a request or reader signup (noindex). */
+/** GET /editions/:pubSlug/:issue/thanks : confirmation after a request or reader signup (noindex). */
 export function renderEditionThanksPage(input: { pubSlug: string; issue: string; kind: "request" | "reader" }): string {
   const { pubSlug, issue, kind } = input;
-  const region = workingRegionLabel(pubSlug);
+  const expansion = getBirchExpansionChapter(pubSlug);
+  const region = expansion ? expansion.name : workingRegionLabel(pubSlug);
   const readerHref = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}`;
-  const requestHref = `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const requestHref = expansion
+    ? `/thebirch/${encodeURIComponent(expansion.slug)}/request`
+    : `/editions/${encodeURIComponent(pubSlug)}/request`;
+  const routesHref = expansion ? `/thebirch/${encodeURIComponent(expansion.slug)}/routes` : null;
 
   const body = kind === "reader"
     ? `<section class="ed-card" style="max-width:620px;margin:24px auto">
   <span class="ed-eyebrow">${esc(region)} · Issue ${esc(issue)}</span>
   <h1 class="ed-h1" style="font-size:32px">You're on the reader list</h1>
   <p class="ed-lede" style="font-size:16px">Thanks for signing up. Companion notes and edition updates will arrive by email. Free, and you can unsubscribe any time.</p>
-  <p style="margin-top:22px"><a class="ed-cta" href="${readerHref}">Return to the digital edition</a></p>
+  <p style="margin-top:22px"><a class="ed-cta" href="${routesHref ?? readerHref}">${routesHref ? `View ${esc(region)} route status` : "Return to the digital edition"}</a></p>
 </section>`
     : `<section class="ed-card" style="max-width:620px;margin:24px auto">
   <span class="ed-eyebrow">${esc(region)} · Friends of the Chapter</span>
   <h1 class="ed-h1" style="font-size:32px">Request received</h1>
   <p class="ed-lede" style="font-size:16px">Thank you. Our team reviews every placement inquiry by hand and replies by email with available formats and next steps.</p>
   <p class="ed-note">No payment is taken online. Nothing runs until you review and approve your proof.</p>
-  <p style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap"><a class="ed-cta" href="${readerHref}">View the digital edition</a><a class="ed-nav" style="display:inline-flex;align-items:center;padding:0 12px;font-size:14px" href="${requestHref}">Submit another request</a></p>
+  <p style="margin-top:22px;display:flex;gap:12px;flex-wrap:wrap"><a class="ed-cta" href="${routesHref ?? readerHref}">${routesHref ? `View ${esc(region)} route status` : "View the digital edition"}</a><a class="ed-nav" style="display:inline-flex;align-items:center;padding:0 12px;font-size:14px" href="${requestHref}">Submit another request</a></p>
 </section>`;
 
   return editionShell({
@@ -2208,6 +2440,242 @@ export function renderBirchRosedaleRoutesPage(): string {
 <main class="rt-stage">
   <iframe class="rt-frame" src="https://fridayapp.org/share/birch-rosedale/routes" title="The Birch, Rosedale GPS Route and Drop Proof Map" style="width:100%;height:calc(100dvh - 56px);border:0;display:block;background:#0F172A" allow="fullscreen"></iframe>
 </main>
+</body>
+</html>`;
+}
+
+const CHAPTER_ROUTES_CSS = `:root{
+  --cr-paper:#FAF9F6;
+  --cr-surface:#FFFFFF;
+  --cr-ink:#0F172A;
+  --cr-em:#008A4B;
+  --cr-em-dot:#00B863;
+  --cr-bl:#0091DA;
+  --cr-si:#94A3B8;
+  --cr-ag:#64748B;
+  --cr-line:#E2E8F0;
+  --cr-serif:Fraunces,Georgia,serif;
+  --cr-sans:"IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --cr-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--cr-paper);color:var(--cr-ink);font-family:var(--cr-sans);font-size:15px;line-height:1.58;-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:var(--cr-ink);text-underline-offset:3px}
+a:focus-visible{outline:2px solid var(--cr-bl);outline-offset:2px}
+.cr-bar{position:sticky;top:0;z-index:20;min-height:58px;background:rgba(250,249,246,.96);backdrop-filter:blur(8px);border-bottom:1px solid rgba(148,163,184,.42);padding:8px 20px}
+.cr-bar-in{max-width:1040px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
+.cr-left{display:flex;align-items:center;gap:12px;min-width:0;flex-wrap:wrap}
+.cr-back{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 13px;border-radius:999px;border:1px solid rgba(15,23,42,.22);background:#FFFFFF;color:var(--cr-ink);font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;transition:border-color .15s,background .15s}
+.cr-back:hover{border-color:var(--cr-ink);background:#F1F5F9}
+.cr-brand{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.cr-dot{width:8px;height:8px;border-radius:999px;background:var(--cr-em);flex:0 0 auto}
+.cr-dot-bl{background:var(--cr-bl)}
+.cr-br{font-size:11.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--cr-ink)}
+.cr-x{font-size:12px;color:var(--cr-ag);font-weight:500}
+.cr-birch{font-family:var(--cr-serif);font-size:18px;font-weight:500;color:var(--cr-ink);line-height:1}
+.cr-birch i{font-style:italic}
+.cr-right{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.cr-tag{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--cr-ag);white-space:nowrap}
+.cr-cta{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 16px;border-radius:999px;background:var(--cr-em);color:#FFFFFF;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap;transition:background .15s}
+.cr-cta:hover{background:#00733E;color:#FFFFFF}
+.cr-wrap{max-width:1040px;margin:0 auto;padding:34px 20px 68px}
+.cr-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:600;letter-spacing:.15em;text-transform:uppercase;color:var(--cr-ag);margin-bottom:10px}
+.cr-h1{font-family:var(--cr-serif);font-size:clamp(32px,4.8vw,48px);line-height:1.08;font-weight:500;margin:0 0 12px;letter-spacing:-.022em;color:var(--cr-ink)}
+.cr-h1 i{font-style:italic}
+.cr-h2{font-family:var(--cr-serif);font-size:clamp(22px,3vw,30px);line-height:1.18;font-weight:500;margin:0 0 8px;color:var(--cr-ink);letter-spacing:-.015em}
+.cr-h3{font-size:16px;font-weight:600;margin:0 0 6px;color:var(--cr-ink)}
+.cr-lede{font-size:16.5px;line-height:1.58;color:var(--cr-ag);max-width:680px;margin:0 0 22px}
+.cr-actions{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:center}
+.cr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 22px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none;border:1.5px solid var(--cr-ink);transition:background .15s,color .15s,border-color .15s}
+.cr-btn-em{background:var(--cr-em);border-color:var(--cr-em);color:#FFFFFF}
+.cr-btn-em:hover{background:#00733E;border-color:#00733E}
+.cr-btn-sec{background:#FFFFFF;color:var(--cr-ink);border-color:rgba(15,23,42,.28)}
+.cr-btn-sec:hover{border-color:var(--cr-ink);background:#F1F5F9}
+.cr-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:28px}
+.cr-stat{background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-top:2.5px solid var(--cr-em);border-radius:12px;padding:18px 16px}
+.cr-stat-v{font-family:var(--cr-serif);font-size:clamp(24px,2.8vw,32px);line-height:1.08;font-weight:500;color:var(--cr-ink);font-variant-numeric:tabular-nums}
+.cr-stat-l{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--cr-ink);margin-top:6px}
+.cr-stat-s{font-size:12.5px;color:var(--cr-ag);margin-top:4px;line-height:1.42}
+.cr-sec{margin-top:42px}
+.cr-status-panel{background:#FFFFFF;border:1px solid rgba(148,163,184,.45);border-left:4px solid var(--cr-bl);border-radius:14px;padding:24px 26px;box-shadow:0 12px 28px -24px rgba(15,23,42,.18)}
+.cr-status-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-bottom:12px}
+.cr-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;border:1px solid #BAE6FD;background:#F0F9FF;color:#075985}
+.cr-pill-em{border-color:#A7F3D0;background:#ECFDF5;color:#065F46}
+.cr-status-lead{font-size:16px;line-height:1.58;color:var(--cr-ink);margin:0 0 14px;max-width:780px}
+.cr-status-lead a{color:var(--cr-bl);font-weight:600;text-decoration:underline}
+.cr-status-list{margin:0;padding-left:18px;display:grid;gap:7px;font-size:13.5px;color:var(--cr-ag);line-height:1.5}
+.cr-postal-row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 18px}
+.cr-postal{font-family:var(--cr-mono);font-size:13px;font-weight:600;letter-spacing:.06em;padding:5px 12px;border-radius:8px;background:#FFFFFF;border:1.5px solid var(--cr-ink);color:var(--cr-ink)}
+.cr-strips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cr-strip-card{background:#FFFFFF;border:1px solid rgba(148,163,184,.42);border-radius:12px;padding:20px}
+.cr-strip-k{font-family:var(--cr-mono);font-size:11px;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:var(--cr-bl);margin-bottom:6px}
+.cr-muted{font-size:13.5px;color:var(--cr-ag);margin:0;line-height:1.52}
+.cr-fine{font-size:12px;color:var(--cr-ag);margin:14px 0 0;line-height:1.55}
+.cr-cta-band{margin-top:46px;background:var(--cr-ink);color:#FAF9F6;border-radius:14px;padding:28px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px}
+.cr-cta-band .cr-h2{color:#FAF9F6;margin-bottom:6px}
+.cr-cta-band .cr-muted{color:#CBD5E1;max-width:540px}
+.cr-cta-band .cr-btn-sec{background:transparent;color:#FAF9F6;border-color:rgba(250,249,246,.38)}
+.cr-cta-band .cr-btn-sec:hover{border-color:#FAF9F6;background:rgba(255,255,255,.08)}
+.cr-foot{border-top:1px solid rgba(148,163,184,.42);margin-top:48px;padding:22px 20px 44px;color:var(--cr-ag);font-size:13px}
+.cr-foot-in{max-width:1040px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 24px}
+.cr-foot-links{display:flex;flex-wrap:wrap;gap:10px 18px}
+.cr-foot-links a{color:var(--cr-ink);text-decoration:underline}
+@media(max-width:860px){.cr-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cr-strips{grid-template-columns:1fr}}
+@media(max-width:600px){.cr-bar{position:static;padding:10px 16px}.cr-tag,.cr-br,.cr-x{display:none}.cr-wrap{padding:24px 16px 56px}.cr-stats{grid-template-columns:1fr}.cr-status-panel{padding:20px 16px}.cr-cta-band{padding:22px 18px}.cr-btn{width:100%}}`;
+
+/** GET /thebirch/:chapterSlug/routes : public no-login noindex pre-launch route & catchment staging page for Phase 2 chapters. */
+export function renderBirchChapterRoutesPage(chapter: BirchExpansionChapterConfig): string {
+  const title = `Routes & Catchment | ${chapter.publicationTitle}`;
+  const desc = `Verified 2021 Census ground-level freehold doors (${chapter.groundLevelHomes}), postal prefixes (${chapter.postalDisplay}), retail strip corridors, and Phase 2 pre-launch route status for ${chapter.publicationTitle}.`;
+  const canonical = `https://birchreserve.net/thebirch/${encodeURIComponent(chapter.slug)}/routes`;
+  const requestHref = `/thebirch/${encodeURIComponent(chapter.slug)}/request`;
+  const routesHref = `/thebirch/${encodeURIComponent(chapter.slug)}/routes`;
+  const ogImg = "https://birchreserve.net/editions/rosedale/01/assets/img/og-edition.png";
+
+  return `<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(desc)}">
+<link rel="canonical" href="${esc(canonical)}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="${esc(chapter.publicationTitle)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:url" content="${esc(canonical)}">
+<meta property="og:image" content="${esc(ogImg)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(title)}">
+<meta name="twitter:description" content="${esc(desc)}">
+<meta name="twitter:image" content="${esc(ogImg)}">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>${CHAPTER_ROUTES_CSS}</style>
+</head>
+<body>
+<header class="cr-bar">
+  <div class="cr-bar-in">
+    <div class="cr-left">
+      <a class="cr-back" href="/thebirch/media-kit"><span aria-hidden="true">&larr;</span> Back to Media Kit</a>
+      <div class="cr-brand" aria-label="Birch Reserve x ${esc(chapter.publicationTitle)}">
+        <span class="cr-dot" aria-hidden="true"></span>
+        <span class="cr-br">Birch Reserve</span>
+        <span class="cr-x" aria-hidden="true">x</span>
+        <span class="cr-birch">The Birch, <i>${esc(chapter.name)}</i></span>
+      </div>
+    </div>
+    <div class="cr-right">
+      <span class="cr-tag">${esc(chapter.phaseShort)}</span>
+      <a class="cr-cta" href="${esc(requestHref)}">Request a Place</a>
+    </div>
+  </div>
+</header>
+
+<main class="cr-wrap">
+  <section aria-labelledby="cr-hero-title">
+    <span class="cr-eyebrow"><span class="cr-dot" aria-hidden="true"></span>${esc(chapter.phaseLabel)}</span>
+    <h1 class="cr-h1" id="cr-hero-title">The Birch, <i>${esc(chapter.name)}</i> Routes &amp; Catchment</h1>
+    <p class="cr-lede">${esc(chapter.catchmentLabel)} (${esc(chapter.postalDisplay)}). Verified 2021 Census ground-level freehold footprint and retail strip corridors staged for the ${esc(chapter.preLaunchDropLabel)} (${esc(chapter.editorialSplitDetail)}).</p>
+    <div class="cr-actions">
+      <a class="cr-btn cr-btn-em" href="${esc(requestHref)}">Request a Place <span aria-hidden="true">&rarr;</span></a>
+      <a class="cr-btn cr-btn-sec" href="/thebirch/rosedale/routes">View Rosedale Issue 01 Live Proof</a>
+    </div>
+
+    <div class="cr-stats" aria-label="${esc(chapter.name)} 2021 Census catchment metrics">
+      <div class="cr-stat">
+        <div class="cr-stat-v">${esc(chapter.groundLevelHomes)}</div>
+        <div class="cr-stat-l">Ground-level freehold homes</div>
+        <div class="cr-stat-s">${esc(chapter.occupiedDwellings)} total occupied dwellings (2021 Census)</div>
+      </div>
+      <div class="cr-stat">
+        <div class="cr-stat-v">${esc(chapter.postalDisplay)}</div>
+        <div class="cr-stat-l">Postal prefixes</div>
+        <div class="cr-stat-s">${esc(chapter.catchmentLabel)}</div>
+      </div>
+      <div class="cr-stat">
+        <div class="cr-stat-v">${esc(chapter.avgHomeValue)}</div>
+        <div class="cr-stat-l">Average home value</div>
+        <div class="cr-stat-s">${esc(chapter.avgHomeValueLabel)}</div>
+      </div>
+      <div class="cr-stat">
+        <div class="cr-stat-v">${esc(chapter.avgHhi)}</div>
+        <div class="cr-stat-l">Average household income</div>
+        <div class="cr-stat-s">${esc(chapter.avgHhiLabel)}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cr-sec" aria-labelledby="cr-status-title">
+    <div class="cr-status-panel">
+      <div class="cr-status-head">
+        <span class="cr-pill"><span class="cr-dot cr-dot-bl" aria-hidden="true"></span>Pre-Launch Route Status</span>
+        <span class="cr-pill cr-pill-em">${esc(chapter.phaseShort)}</span>
+      </div>
+      <h2 class="cr-h2" id="cr-status-title">Street-team delivery loops staged for Phase 2</h2>
+      <p class="cr-status-lead">GPS-verified street-team loops staged for Phase 2 drop; Rosedale Issue 01 live proof available at <a href="/thebirch/rosedale/routes">/thebirch/rosedale/routes</a>.</p>
+      <ul class="cr-status-list">
+        <li>Live GPS walking tracks, verified block polygons, and street-team completion records publish on this page once the ${esc(chapter.name)} drop is walked in the field.</li>
+        <li>No simulated GPS figures or projected scan counts are displayed ahead of field completion.</li>
+        <li>Requests are open now for committed partner space and Local Specialist Contributors ahead of press close.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="cr-sec" aria-labelledby="cr-strips-title">
+    <span class="cr-eyebrow"><span class="cr-dot cr-dot-bl" aria-hidden="true"></span>Postal Prefixes &amp; Commercial Corridors</span>
+    <h2 class="cr-h2" id="cr-strips-title">Retail strips paired with ${esc(chapter.catchmentLabel)} doors</h2>
+    <p class="cr-muted">Counter and studio placements along key neighbourhood retail strips pair with ground-level residential drops across the postal prefixes below.</p>
+
+    <div class="cr-postal-row" aria-label="Target postal prefixes">
+      ${chapter.postalPrefixes.map((p) => `<span class="cr-postal">${esc(p)}</span>`).join("")}
+    </div>
+
+    <div class="cr-strips">
+      ${chapter.retailStrips
+        .map(
+          (strip) => `<article class="cr-strip-card">
+        <div class="cr-strip-k">Retail Strip Corridor</div>
+        <h3 class="cr-h3">${esc(strip.name)}</h3>
+        <p class="cr-muted" style="font-weight:500;color:var(--cr-ink);margin-bottom:6px">${esc(strip.corridor)}</p>
+        <p class="cr-muted">${esc(strip.detail)}</p>
+      </article>`,
+        )
+        .join("")}
+    </div>
+    <p class="cr-fine"><strong>Source:</strong> ${esc(chapter.censusSourceNote)}</p>
+  </section>
+
+  <section class="cr-cta-band" aria-labelledby="cr-cta-title">
+    <div>
+      <h2 class="cr-h2" id="cr-cta-title">Reserving space in ${esc(chapter.publicationTitle)}?</h2>
+      <p class="cr-muted">Request committed issue space or apply as a Local Specialist Contributor. Requests only; our editorial team replies directly by email.</p>
+    </div>
+    <div class="cr-actions">
+      <a class="cr-btn cr-btn-em" href="${esc(requestHref)}">Request a Place <span aria-hidden="true">&rarr;</span></a>
+      <a class="cr-btn cr-btn-sec" href="/thebirch/media-kit">View Media Kit</a>
+    </div>
+  </section>
+</main>
+
+<footer class="cr-foot">
+  <div class="cr-foot-in">
+    <div>Published by BirchReserve.Net · ${esc(chapter.publicationTitle)} · ${esc(chapter.postalDisplay)} · Requests only; our team replies by email.</div>
+    <nav class="cr-foot-links" aria-label="${esc(chapter.name)} route footer links">
+      <a href="${esc(requestHref)}">Request a Place</a>
+      <a href="${esc(routesHref)}">Route Status</a>
+      <a href="/thebirch/rosedale/routes">Rosedale Live Proof</a>
+      <a href="/thebirch/media-kit">Media Kit</a>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>`;
 }
