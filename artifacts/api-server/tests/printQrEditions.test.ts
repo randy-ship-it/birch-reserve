@@ -105,15 +105,19 @@ function assertMountedEditionHygiene(html: string, label: string): void {
   // Strip <style> and <script> before checking visible copy
   const visible = html.replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ");
   const isEscapesEditorial = label.includes("48-hours-north.html");
+  const isGarageEditorial = label.includes("three-car-garage.html");
 
-  // Zero ad rate-card prices, checkout, /buy, or /v1/ads/c links (Escapes editorial carries verified hotel/airline sample fares)
-  if (!isEscapesEditorial) {
+  // Zero ad rate-card prices, checkout, /buy, or /v1/ads/c links (Escapes & Garage editorials carry verified travel fares / MSRP & auction benchmarks)
+  if (!isEscapesEditorial && !isGarageEditorial) {
     assert.doesNotMatch(html, /\$/i, `${label}: must contain zero dollar signs`);
     assert.doesNotMatch(visible, /\b(?:190|490|133|344)\b/i, `${label}: must contain zero rate-card prices in visible copy`);
   } else {
     assert.doesNotMatch(visible, /\b(?:190|490|133)\b/i, `${label}: must contain zero ad rate-card prices in visible copy`);
     assert.doesNotMatch(html, /palmheightsgrandcayman/i, `${label}: must never link unofficial palmheightsgrandcayman domain`);
   }
+  assert.doesNotMatch(visible, /\bPages?\s+\d{2}\b/i, `${label}: must contain zero stale hardcoded print page badges`);
+  assert.doesNotMatch(visible, /The Alpine\s*&\s*Escape Issue/i, `${label}: must not contain stale Alpine & Escape eyebrow`);
+  assert.doesNotMatch(visible, /Rosedale won['’]t say/i, `${label}: must never display "Rosedale won't say"`);
   assert.doesNotMatch(html, /rate card|starting at|checkout|add to cart|\/buy\b/i, `${label}: must contain zero checkout/rate-card copy`);
   assert.doesNotMatch(html, /\/v1\/ads\/c\b/i, `${label}: must contain zero /v1/ads/c links`);
   assert.doesNotMatch(html, /scale\s*health|scalehealth/i, `${label}: must contain zero Scale Health mentions`);
@@ -752,7 +756,7 @@ test("isolated draft-gated edition routes: preview gate, noindex, sitemap exclus
   }
 });
 
-test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero login wall, share strip, OG cards, 404 on unknown/traversal", async () => {
+test("mounted Rosedale 01 bundle: 64 active files, open 200/noindex with zero login wall, Three-Car Garage, share strip, OG cards, 404 on unknown/traversal", async () => {
   await freshDb();
 
   const bundleDir = path.resolve(process.cwd(), "src/editions/rosedale/01");
@@ -762,14 +766,18 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
       return ent.isDirectory() ? walk(path.join(dir, ent.name), next) : [next];
     });
   const allFiles = walk(bundleDir).sort();
-  assert.equal(allFiles.length, 59, "mounted Rosedale 01 bundle must contain 59 active files (48 + 7 permanent QR SVGs + 4 escape photos)");
+  assert.equal(allFiles.length, 64, "mounted Rosedale 01 bundle must contain 64 active files (48 + 7 permanent QR SVGs + 4 escape photos + three-car-garage.html + 4 garage photos)");
   for (const img of [
     "escape-parrot-cay.jpg",
     "escape-faena-miami.jpg",
     "escape-palm-heights.jpg",
     "escape-nekajui.jpg",
+    "garage-model-3.jpg",
+    "garage-911-gt3.jpg",
+    "garage-964-targa.jpg",
+    "garage-model-x.jpg",
   ]) {
-    assert.equal(allFiles.includes(`assets/img/${img}`), true, `missing escape photo assets/img/${img}`);
+    assert.equal(allFiles.includes(`assets/img/${img}`), true, `missing editorial photo assets/img/${img}`);
   }
   for (const code of [
     "birch-rs01-cj-escapes",
@@ -802,6 +810,7 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
     "move-and-recover.html",
     "the-table.html",
     "the-exchange.html",
+    "three-car-garage.html",
     "birch-reserve-home.html",
     "survey.html",
   ];
@@ -842,10 +851,12 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
         "the-table",
         "the-split-after-nine",
         "the-exchange",
+        "three-car-garage",
       ]) {
         assert.ok(siteJs.includes(token), `site.js must include ${token}`);
       }
       assert.equal(siteJs.includes("the-exchange-data-nuts"), false, "site.js must not reference removed the-exchange-data-nuts slug");
+      assert.equal(siteJs.includes("/_vercel/insights/script.js"), false, "site.js must not inject /_vercel/insights/script.js");
 
       const rStylesCss = await fetch(`${baseUrl}/editions/rosedale/01/styles.css`);
       assert.equal(rStylesCss.status, 200);
@@ -893,10 +904,10 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
           uniqueDescriptions.add(desc);
         }
       }
-      assert.equal(uniqueTitles.size, 9, "all 9 edition HTML pages must have unique titles");
-      assert.equal(uniqueDescriptions.size, 9, "all 9 edition HTML pages must have unique meta descriptions");
+      assert.equal(uniqueTitles.size, 10, "all 10 edition HTML pages must have unique titles");
+      assert.equal(uniqueDescriptions.size, 10, "all 10 edition HTML pages must have unique meta descriptions");
 
-      // Removed Longevity Dashboard / Data Nuts slug returns 404; renamed Real Estate / Exchange page preserves non-dashboard sections
+      // Removed Longevity Dashboard / Data Nuts slug returns 404; renamed Real Estate / Exchange page links next to Three-Car Garage
       const rOldExchange = await fetch(`${baseUrl}/editions/rosedale/01/the-exchange-data-nuts.html`);
       assert.equal(rOldExchange.status, 404, "removed the-exchange-data-nuts.html must return 404");
       const rExchange = await fetch(`${baseUrl}/editions/rosedale/01/the-exchange.html`);
@@ -906,7 +917,50 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
       assert.ok(exchangeHtml.includes('id="buysell"'), "the-exchange.html must keep Buy / Sell section");
       assert.ok(exchangeHtml.includes('id="off-market"'), "the-exchange.html must keep Off-Market section");
       assert.ok(exchangeHtml.includes('href="/editions/rosedale/01/the-table.html"'), "the-exchange.html pager must link previous to Food & Drink");
-      assert.ok(exchangeHtml.includes('href="/editions/rosedale/01/birch-reserve-home.html"'), "the-exchange.html pager must link next to Directory");
+      assert.ok(exchangeHtml.includes('href="/editions/rosedale/01/three-car-garage.html"'), "the-exchange.html pager must link next to Three-Car Garage");
+
+      // Three-Car Garage feature page: verified specs, 964 Targa SVG annual point-benchmark chart, 4 local CC photos, pager chain
+      const rGarage = await fetch(`${baseUrl}/editions/rosedale/01/three-car-garage.html`);
+      assert.equal(rGarage.status, 200, "three-car-garage.html must return 200 without auth");
+      assert.match(rGarage.headers.get("x-robots-tag") ?? "", /noindex,\s*nofollow/i);
+      const garageHtml = await rGarage.text();
+      for (const token of [
+        "The Three-Car Garage",
+        "Tesla Model 3 Performance",
+        "3.1 s",
+        "505 km",
+        "262 km/h",
+        "CAD $74,990",
+        "Night Reality View",
+        "FSD v15",
+        "Grok",
+        "Porsche 911 GT3",
+        "503 hp",
+        "9,000 rpm",
+        "CAD $245,300",
+        "Vintage 964 Targa",
+        "USD $112,000",
+        "USD $85,000",
+        "USD $139,000",
+        "annual point benchmarks",
+        "Tesla Model X",
+        "Falcon Wing",
+        "/editions/rosedale/01/assets/img/garage-model-3.jpg",
+        "/editions/rosedale/01/assets/img/garage-911-gt3.jpg",
+        "/editions/rosedale/01/assets/img/garage-964-targa.jpg",
+        "/editions/rosedale/01/assets/img/garage-model-x.jpg",
+        'href="/editions/rosedale/01/the-exchange.html"',
+        'href="/editions/rosedale/01/birch-reserve-home.html"',
+      ]) {
+        assert.ok(garageHtml.includes(token), `three-car-garage.html missing "${token}"`);
+      }
+      assert.match(garageHtml, /<svg\b[^>]*aria-label="Annual point benchmarks for Vintage 964 Targa/, "three-car-garage.html must render inline SVG chart for 964 Targa");
+      for (const gImg of ["garage-model-3.jpg", "garage-911-gt3.jpg", "garage-964-targa.jpg", "garage-model-x.jpg"]) {
+        const rGImg = await fetch(`${baseUrl}/editions/rosedale/01/assets/img/${gImg}`);
+        assert.equal(rGImg.status, 200, `${gImg} must return 200`);
+        assert.match(rGImg.headers.get("content-type") ?? "", /image\/jpeg/i);
+        assert.ok((await rGImg.arrayBuffer()).byteLength > 80_000, `${gImg} must serve full JPEG payload`);
+      }
 
       // Both 1200x630 PNG OG images serve 200 image/png with exact 1200x630 IHDR dimensions
       for (const imgName of ["og-edition.png", "og-survey.png"]) {
@@ -987,7 +1041,9 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
       const rCoverCheck = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
       const coverCheckHtml = await rCoverCheck.text();
       assert.doesNotMatch(coverCheckHtml, /48 Hours North|48 Hours in the Birches|Weekend Trips North|Escapes North|Vett|Scandinave|Blue Mountain/i, "index.html must not contain stale Ontario spa teasers");
+      assert.ok(coverCheckHtml.includes("The Winter Escape Issue · Cover story"), "index.html must display The Winter Escape Issue · Cover story eyebrow");
       assert.ok(coverCheckHtml.includes("Four Nonstop Escapes"), "index.html must tease Four Nonstop Escapes");
+      assert.ok(coverCheckHtml.includes('href="/editions/rosedale/01/three-car-garage.html"'), "index.html must link Three-Car Garage");
       assert.ok(coverCheckHtml.includes("/editions/rosedale/01/assets/img/escape-parrot-cay.jpg"), "index.html must feature escape-parrot-cay.jpg");
       const coverBodyOnly = coverCheckHtml.replace(/<head[\s\S]*?<\/head>/i, "");
       assert.ok(coverBodyOnly.includes("birchreserve.net/thebirch/rosedale"), "cover must display clean short URL");
@@ -1054,7 +1110,7 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
         ["index.html", '<span class="adlabel"><span class="dot em"></span>Sponsored</span>'],
         ["48-hours-north.html", '<span class="adlabel"><span class="dot bl"></span>Sponsored</span>'],
         ["move-and-recover.html", '<span class="adlabel">Sponsored</span>'],
-        ["birch-reserve-home.html", '<div class="adlabel"><span class="dot em"></span>Sponsored · Page 09</div>'],
+        ["birch-reserve-home.html", '<div class="adlabel"><span class="dot em"></span>Sponsored</div>'],
       ] as const) {
         const r = await fetch(`${baseUrl}/editions/rosedale/01/${page}`, { headers: hdrs });
         const body = await r.text();
@@ -1063,11 +1119,11 @@ test("mounted Rosedale 01 bundle: 59 active files, open 200/noindex with zero lo
         assert.ok(body.includes(expectedLabel), `${page}: must use Sponsored disclosure label`);
       }
 
-      // Verify balanced 4x2 explore grid on index.html (8 .xc cards, zero .xc.wide, no duplicate Directory heading)
+      // Verify balanced 3x3 explore grid on index.html (9 .xc cards including Three-Car Garage, zero .xc.wide, no duplicate Directory heading)
       const rCover = await fetch(`${baseUrl}/editions/rosedale/01`, { headers: hdrs });
       const coverHtml = await rCover.text();
-      assert.equal((coverHtml.match(/class="xc\b/g) ?? []).length, 8, "index.html must render 8 explore cards");
-      assert.doesNotMatch(coverHtml, /class="xc\s+wide"/, "card #8 must not have wide class so desktop grid is 4x2");
+      assert.equal((coverHtml.match(/class="xc\b/g) ?? []).length, 9, "index.html must render 9 explore cards");
+      assert.doesNotMatch(coverHtml, /class="xc\s+wide"/, "cards must not have wide class so desktop grid is 3x3");
       assert.equal((coverHtml.match(/<h3>Directory<\/h3>/g) ?? []).length, 1, "index.html must not duplicate Directory card");
       assert.match(coverHtml, /<span class="cat ink">Birch Key<\/span>/);
       assert.match(coverHtml, /<div class="col">Reader Club &amp; Back Cover<\/div><h3>The Birch Key<\/h3>/);

@@ -96,6 +96,16 @@ export const ROSEDALE_01_V2_QUESTIONS: Record<string, SurveyQuestionSpec> = {
   q19: single(["mostly_me", "mostly_partner", "pretty_even", "who_remembers"]),
   q20: single(["slow_down", "plan_night_away", "verbal_desire", "try_something_new", "mental_load"]),
   q21: single(["already_thriving", "seriously_tempted", "never", "snoring_only"]),
+  q23: single([
+    "auto_theft_crime",
+    "growth_immigration",
+    "taxes_services",
+    "traffic_transit",
+    "schools_family",
+    "leaving_five_years",
+  ]),
+  q24: single(["M4W", "M4T", "Other"]),
+  q25: single(["woman", "man", "undisclosed"]),
 };
 
 export const ROSEDALE_01_V2_WRITE_IN_LIMITS: Record<string, number> = {
@@ -103,28 +113,22 @@ export const ROSEDALE_01_V2_WRITE_IN_LIMITS: Record<string, number> = {
 };
 
 export const SURVEY_V2_QUESTION_CHAPTERS: Readonly<Record<string, number>> = Object.freeze({
-  q1: 1,
-  q2: 1,
-  q3: 1,
-  q4: 2,
-  q5: 2,
-  q6: 2,
-  q7: 3,
-  q8: 3,
-  q9: 3,
-  q10: 3,
-  q11: 4,
-  q12: 4,
-  q13: 4,
-  q14: 4,
-  q15: 5,
-  q16: 5,
-  q17: 6,
-  q18: 6,
-  q19: 6,
-  q20: 6,
-  q21: 6,
-  q22: 7,
+  q4: 1,
+  q5: 1,
+  q7: 2,
+  q8: 2,
+  q13: 3,
+  q16: 3,
+  q23: 3,
+  q17: 4,
+  q18: 4,
+  q19: 4,
+  q20: 4,
+  q21: 4,
+  q22: 5,
+  q24: 6,
+  q25: 6,
+  q1: 6,
 });
 
 type SurveyRegistryEntry = {
@@ -695,8 +699,8 @@ export function aggregateSurveyRows(
         ? { n: b.all.n, withheld: true }
         : { n: b.all.n, options: b.all.options };
 
-    const postalReady = canPublishSplitPair(b.all.n, b.M4W.n, b.M4T.n);
-    const genderReady = canPublishSplitPair(b.all.n, b.woman.n, b.man.n);
+    const postalReady = qId !== "q24" && canPublishSplitPair(b.all.n, b.M4W.n, b.M4T.n);
+    const genderReady = qId !== "q25" && canPublishSplitPair(b.all.n, b.woman.n, b.man.n);
     const ageReady = qId !== "q1" && canPublishSplitPair(b.all.n, b.under45.n, b["45plus"].n);
 
     questions[qId] = {

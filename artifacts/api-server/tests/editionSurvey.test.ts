@@ -108,7 +108,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
           assert.ok(bytes.byteLength > 20, `${rel} must be non-empty`);
         }
 
-        // Verify survey.html v2 copy, 7 chapters, hidden #pvtop, external config script order, zero inline scripts
+        // Verify survey.html v2 copy, 6 chapters / 16 questions, hidden #pvtop, external config script order, zero inline scripts
         const surveyHtml = await (
           await fetch(`${baseUrl}/editions/rosedale/01/survey.html`)
         ).text();
@@ -120,8 +120,8 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
           surveyHtml.includes('<span class="pvb" id="pvtop" hidden>Preview mode</span>'),
           "survey.html #pvtop badge must remain hidden by default",
         );
-        assert.match(surveyHtml, /Seven quiet chapters\. Twenty-two honest questions\./);
-        assert.equal((surveyHtml.match(/data-ch="/g) ?? []).length, 7, "survey.html must list 7 chapters");
+        assert.match(surveyHtml, /Six quiet chapters\. Sixteen honest questions\./);
+        assert.equal((surveyHtml.match(/data-ch="/g) ?? []).length, 6, "survey.html must list 6 chapters");
         assert.doesNotMatch(surveyHtml, /<script>[\s\S]*?BIRCH_SURVEY_API/i, "survey.html must not contain inline scripts (CSP)");
         const cfgIdx = surveyHtml.indexOf('<script src="/editions/rosedale/01/survey-config.js"></script>');
         const jsIdx = surveyHtml.indexOf('<script src="/editions/rosedale/01/survey.js"></script>');
@@ -139,14 +139,17 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
         ).text();
         assert.match(surveyJs, /VERSION=2/);
         assert.match(surveyJs, /\/editions\/rosedale\/01\/assets\/img\/group\.jpg/);
+        assert.doesNotMatch(surveyJs, /_vercel\/insights\/script\.js/, "survey.js must not inject /_vercel/insights/script.js");
+        assert.ok(surveyJs.includes('"id":"q23"'), "survey.js must include Toronto pulse question q23");
+        assert.ok(surveyJs.includes('"id":"q24"') && surveyJs.includes('"id":"q25"'), "survey.js must include final-chapter demographics q24/q25");
 
-        // Verify synced v2 chapter grid (7 .svcx cards) on the-split-after-nine.html
+        // Verify synced v2 chapter grid (6 .svcx cards) on the-split-after-nine.html
         const splitHtml = await (
           await fetch(`${baseUrl}/editions/rosedale/01/the-split-after-nine.html`)
         ).text();
-        assert.equal((splitHtml.match(/class="svcx\b/g) ?? []).length, 7, "the-split-after-nine.html must have 7 .svcx chapter cards");
+        assert.equal((splitHtml.match(/class="svcx\b/g) ?? []).length, 6, "the-split-after-nine.html must have 6 .svcx chapter cards");
         assert.doesNotMatch(splitHtml, /class="svc\b/, "the-split-after-nine.html must use .svcx instead of .svc");
-        assert.match(splitHtml, /Seven quiet chapters\. Twenty-two honest questions\./);
+        assert.match(splitHtml, /Six quiet chapters\. Sixteen honest questions\./);
         assert.match(splitHtml, /Under 45 vs 45\+/);
 
         // Verify styles.css uses .svcx for survey cards so .svc does not leak onto birch-reserve-home.html
@@ -154,14 +157,14 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
           await fetch(`${baseUrl}/editions/rosedale/01/styles.css`)
         ).text();
         assert.match(stylesCss, /\.svch\{display:grid;grid-template-columns:repeat\(12,1fr\)/);
-        assert.match(stylesCss, /\.svcx\{grid-column:span 3\}\.svcx:nth-child\(-n\+3\)\{grid-column:span 4\}/);
+        assert.match(stylesCss, /\.svcx\{grid-column:span 4\}/);
         assert.match(stylesCss, /\.ed-signup-card\{/);
 
         // Verify index.html teaser & rotating hero
         const indexHtml = await (
           await fetch(`${baseUrl}/editions/rosedale/01/index.html`)
         ).text();
-        assert.match(indexHtml, /seven chapters, twenty-two nosy questions/i);
+        assert.match(indexHtml, /six chapters, sixteen sharp questions/i);
         assert.match(indexHtml, /class="cover-photo rot"/, "index.html must keep 4-photo rotating hero");
         assert.equal((indexHtml.match(/class="rs\s+/g) ?? []).length, 4);
 
@@ -169,7 +172,7 @@ test("static survey v2 and synced edition assets serve with correct MIME types, 
         const homeHtml = await (
           await fetch(`${baseUrl}/editions/rosedale/01/birch-reserve-home.html`)
         ).text();
-        assert.match(homeHtml, /The Rosedale Survey\. Twenty-two nosy questions\. Results in Issue 02\./);
+        assert.match(homeHtml, /The Rosedale Survey\. Sixteen honest questions\. Results in Issue 02\./);
         assert.match(homeHtml, /<div class="svc">/);
       });
     },
@@ -1247,7 +1250,7 @@ test("question_skip allow-list, zero PII storage, and < 10 withholding gate on '
           const rStart = await fetch(eventUrl, {
             method: "POST",
             headers: previewHdr,
-            body: JSON.stringify({ event_name: "chapter_view", chapter_num: 6 }),
+            body: JSON.stringify({ event_name: "chapter_view", chapter_num: 4 }),
           });
           assert.equal(rStart.status, 202);
           if (i < 6) {
@@ -1257,7 +1260,7 @@ test("question_skip allow-list, zero PII storage, and < 10 withholding gate on '
               body: JSON.stringify({
                 event_name: "question_skip",
                 question_id: "q17",
-                chapter_num: 6,
+                chapter_num: 4,
                 user_id: "u123",
                 session_id: "s456",
                 email: "leak@example.com",
@@ -1303,13 +1306,13 @@ test("question_skip allow-list, zero PII storage, and < 10 withholding gate on '
         const r10 = await fetch(eventUrl, {
           method: "POST",
           headers: previewHdr,
-          body: JSON.stringify({ event_name: "chapter_view", chapter_num: 6 }),
+          body: JSON.stringify({ event_name: "chapter_view", chapter_num: 4 }),
         });
         assert.equal(r10.status, 202);
         const rSkip2 = await fetch(eventUrl, {
           method: "POST",
           headers: previewHdr,
-          body: JSON.stringify({ event_name: "question_skip", question_id: "q18", chapter_num: 6 }),
+          body: JSON.stringify({ event_name: "question_skip", question_id: "q18", chapter_num: 4 }),
         });
         assert.equal(rSkip2.status, 202);
 
@@ -1319,8 +1322,8 @@ test("question_skip allow-list, zero PII storage, and < 10 withholding gate on '
         assert.equal(ana10.summary.wontSay.withheld, false);
         assert.equal(ana10.summary.wontSay.sampleCount, 10);
         assert.deepEqual(ana10.summary.wontSay.questions, [
-          { questionId: "q17", chapter: 6, skipCount: 6, skipRate: 60 },
-          { questionId: "q18", chapter: 6, skipCount: 1, skipRate: 10 },
+          { questionId: "q17", chapter: 4, skipCount: 6, skipRate: 60 },
+          { questionId: "q18", chapter: 4, skipCount: 1, skipRate: 10 },
         ]);
 
         // 3) Verify /survey/api/results wontSay < 10 withholding gate and unlock at n = 10
@@ -1401,10 +1404,10 @@ test("question_skip allow-list, zero PII storage, and < 10 withholding gate on '
         assert.equal(res10.wontSay.withheld, false);
         assert.equal(res10.wontSay.sampleCount, 10);
         const byQ = new Map(res10.wontSay.questions.map((q) => [q.questionId, q]));
-        assert.deepEqual(byQ.get("q1"), { questionId: "q1", chapter: 1, skipCount: 0, skipRate: 0 });
-        assert.deepEqual(byQ.get("q17"), { questionId: "q17", chapter: 6, skipCount: 8, skipRate: 80 });
-        assert.deepEqual(byQ.get("q18"), { questionId: "q18", chapter: 6, skipCount: 4, skipRate: 40 });
-        assert.deepEqual(byQ.get("q22"), { questionId: "q22", chapter: 7, skipCount: 7, skipRate: 70 });
+        assert.deepEqual(byQ.get("q1"), { questionId: "q1", chapter: 6, skipCount: 0, skipRate: 0 });
+        assert.deepEqual(byQ.get("q17"), { questionId: "q17", chapter: 4, skipCount: 8, skipRate: 80 });
+        assert.deepEqual(byQ.get("q18"), { questionId: "q18", chapter: 4, skipCount: 4, skipRate: 40 });
+        assert.deepEqual(byQ.get("q22"), { questionId: "q22", chapter: 5, skipCount: 7, skipRate: 70 });
       });
     },
   );
@@ -1453,9 +1456,9 @@ test("Calm Joints survey sponsor placements: wordmark asset, UTM/rel/tracking at
     "survey.js must reference calm-joints-wordmark.png",
   );
   assert.ok(surveyJs.includes("'data-sponsor-link':'calm_joints'"), "survey.js must tag sponsor links with data-sponsor-link=calm_joints");
-  assert.ok(surveyJs.includes("'data-sponsor-chapter':'3'"), "survey.js must tag Chapter 03 / Health sponsor links with chapter 3");
+  assert.ok(surveyJs.includes("'data-sponsor-chapter':'2'"), "survey.js must tag Chapter 02 / Health sponsor links with chapter 2");
   assert.ok(surveyJs.includes("trackEvent('sponsor_click'"), "survey.js must log sponsor_click events");
-  assert.ok(surveyJs.includes("renderSponsor('chapter')"), "survey.js must render sponsor card in Chapter 03");
+  assert.ok(surveyJs.includes("renderSponsor('chapter')"), "survey.js must render sponsor card in Chapter 02");
   assert.ok(surveyJs.includes("renderSponsor('results')"), "survey.js must render sponsor strip in Exercise & Health results");
 
   // 3) Zero em/en dashes across survey.html, survey.js, and survey.css
@@ -1467,8 +1470,8 @@ test("Calm Joints survey sponsor placements: wordmark asset, UTM/rel/tracking at
     assert.doesNotMatch(content, /[\u2014\u2013]|&mdash;|&ndash;/i, `${name} must contain zero em/en dashes`);
   }
 
-  // 4) Age question q1 includes Under 25 (18-24) while keeping all existing keys intact
-  assert.ok(surveyJs.includes('["under_25","Under 25 (18-24)"]'), "survey.js q1 must include Under 25 (18-24)");
+  // 4) Age question q1 includes Under 25 while keeping all existing keys intact
+  assert.ok(surveyJs.includes('["under_25","Under 25"]'), "survey.js q1 must include Under 25");
   for (const key of ['"25_34"', '"35_44"', '"45_54"', '"55_64"', '"65_plus"']) {
     assert.ok(surveyJs.includes(key), `survey.js q1 must preserve backward-compatible key ${key}`);
   }
@@ -1490,7 +1493,7 @@ test("POST /submit accepts q1=under_25 and stores it cleanly without breaking ex
             submissionId: "sub-under25-0001",
             postalPrefix: "M4W",
             profile: "woman",
-            answers: { q1: "under_25", q7: "4_5" },
+            answers: { q1: "under_25", q7: "4_5", q23: "auto_theft_crime", q24: "M4W", q25: "woman" },
             writeIns: {},
           }),
         });
