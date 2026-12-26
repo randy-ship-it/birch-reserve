@@ -34,9 +34,9 @@ body.sv{min-height:100vh;display:flex;flex-direction:column;transition:backgroun
 /* hero */
 .svhero{display:grid;grid-template-columns:1.08fr .92fr;min-height:min(760px,calc(100vh - 111px))}
 .shc{padding:clamp(28px,4vw,64px) clamp(20px,4vw,64px) clamp(28px,4vw,56px) max(var(--gut),calc((100vw - var(--max))/2 + var(--gut)));display:flex;flex-direction:column;justify-content:center}
-.shc h1{font:500 clamp(68px,9.6vw,150px)/.84 Bod,serif;letter-spacing:-.045em}
+.shc h1{font:500 clamp(68px,9.6vw,150px)/1.06 Bod,serif;letter-spacing:-.045em}
 .shc h1 i{display:block;padding-left:.32em}
-.shc .l1x{font:italic 400 clamp(21px,2vw,28px)/1.3 News,serif;margin-top:clamp(22px,3vw,38px)}
+.shc .l1x{font:italic 400 clamp(21px,2vw,28px)/1.3 News,serif;margin-top:clamp(24px,3vw,40px)}
 .shc .l2x{font:450 15.5px/1.5 Int,sans-serif;color:var(--ag);margin-top:8px}
 .row{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap;margin-top:28px}
 .already{margin-top:14px}
@@ -147,7 +147,7 @@ body.sv{min-height:100vh;display:flex;flex-direction:column;transition:backgroun
 .leg{display:flex;gap:18px;font:650 12px/1 Int,sans-serif;margin-bottom:14px}.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:7px}.leg .e{background:var(--em)}.leg .b{background:var(--bl)}
 .bars{list-style:none;display:grid;gap:13px;margin-bottom:18px}
 .bl2{display:flex;justify-content:space-between;align-items:center;min-height:20px;font:450 14px/1.3 Int,sans-serif;margin-bottom:5px}.me .bl2{font-weight:650}
-.you{font:650 11px/1 Int,sans-serif;background:var(--em);color:var(--ink);padding:5px 9px;border-radius:99px}
+.you{font:650 11px/1 Int,sans-serif;background:var(--em-pill,#008A4B);color:#FFFFFF;padding:5px 9px;border-radius:99px}
 .br{display:flex;align-items:center;gap:10px}.br+.br{margin-top:3px}.br b{font:650 12.5px/1 Int,sans-serif;width:36px;text-align:right}
 .trk{flex:1;height:10px;background:rgba(148,163,184,.16);border-radius:2px;overflow:hidden}
 .trk span{display:block;height:100%;width:0;border-radius:2px;transition:width .9s cubic-bezier(.2,.8,.2,1)}.lit .trk span{width:var(--w)}

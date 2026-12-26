@@ -9,22 +9,6 @@
       return false;
     }
   }
-  function initVercelAnalytics() {
-    if (dntOn()) return;
-    try {
-      if (!window.va) {
-        window.va = function(){ (window.vaq = window.vaq || []).push(arguments); };
-      }
-      var h = location.hostname || '';
-      if (!h || h === 'localhost' || h === '127.0.0.1' || h === '::1') return;
-      if (document.querySelector('script[src="/_vercel/insights/script.js"]')) return;
-      var s = document.createElement('script');
-      s.defer = true;
-      s.src = '/_vercel/insights/script.js';
-      s.onerror = function(){};
-      document.head.appendChild(s);
-    } catch (e) {}
-  }
   function currentPageSlug() {
     try {
       var p = (location.pathname || '').replace(/\/+$/, '');
@@ -541,7 +525,8 @@
     'move-and-recover': true,
     'the-table': true,
     'the-split-after-nine': true,
-    'the-exchange': true
+    'the-exchange': true,
+    'three-car-garage': true
   };
 
   function injectArticleShareStrip() {
@@ -654,7 +639,6 @@
   }
 
   injectArticleShareStrip();
-  initVercelAnalytics();
   trackEditionEvent('page_view');
   refreshLiveNodes();
 })();
