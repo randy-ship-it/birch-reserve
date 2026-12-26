@@ -2852,3 +2852,427 @@ test("Unlinked self-serve acceptance-gated checkout preview (/editions/rosedale/
     else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
   }
 });
+
+test("Phase 2 expansion chapter shells (/thebirch/{forest-hill,leaside,lawrence-park}/{request,routes}): open HTTP 200, noindex, unlinked, verified 2021 Census data, zero pricing/checkout/fabricated GPS/banned terms, chapter-tagged leads", async () => {
+  await freshDb();
+
+  const CHAPTERS = [
+    {
+      slug: "forest-hill",
+      name: "Forest Hill",
+      publicationTitle: "The Birch, Forest Hill",
+      catchment: "Forest Hill & Casa Loma",
+      postals: ["M5P", "M5R", "M4V"],
+      homes: "3,335",
+      dwellings: "10,885",
+      homeValue: "$3.46M",
+      hhi: "$284K",
+      phase: "Phase 2A · Spring 2027 (Request-Only Pre-Launch)",
+      strips: ["Forest Hill Village (Spadina Rd)", "The Eglinton Way", "Dupont by the Castle BIA"],
+      extraExpect: ["#2 in GTA"],
+    },
+    {
+      slug: "leaside",
+      name: "Leaside",
+      publicationTitle: "The Birch, Leaside",
+      catchment: "Leaside & Bennington Heights",
+      postals: ["M4G"],
+      homes: "4,510",
+      dwellings: "6,435",
+      homeValue: "$2.04M",
+      hhi: "$284K",
+      phase: "Phase 2A · Spring 2027 (Request-Only Pre-Launch)",
+      strips: ["Bayview Ave", "Laird Dr", "Mount Pleasant East"],
+      extraExpect: [],
+    },
+    {
+      slug: "lawrence-park",
+      name: "Lawrence Park",
+      publicationTitle: "The Birch, Lawrence Park",
+      catchment: "Lawrence Park South",
+      postals: ["M4N", "M4R", "M5M"],
+      homes: "3,770",
+      dwellings: "5,790",
+      homeValue: "$2.49M",
+      hhi: "$366K",
+      phase: "Phase 2B · Summer 2027 (Request-Only Pre-Launch)",
+      strips: ["Yonge Street (Yonge Lawrence Village BIA)", "Mount Pleasant North"],
+      extraExpect: ["#2 in Toronto"],
+    },
+  ] as const;
+
+  // 1) Never in PUBLIC_SITEMAP_PATHS or public navigation / Rosedale Issue 01 / homepage
+  for (const ch of CHAPTERS) {
+    assert.equal(
+      PUBLIC_SITEMAP_PATHS.some((p) => p.includes(ch.slug)),
+      false,
+      `PUBLIC_SITEMAP_PATHS must not include ${ch.slug}`,
+    );
+  }
+  for (const rel of [
+    "../clinichub-media/src/components/layout.tsx",
+    "../clinichub-media/src/pages/br/home.tsx",
+    "../clinichub-media/src/components/br/neighbourhood-rollout.tsx",
+    "src/editions/rosedale/01/index.html",
+  ]) {
+    const src = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    for (const ch of CHAPTERS) {
+      assert.doesNotMatch(src, new RegExp(ch.slug, "i"), `${rel} must remain unlinked from pre-launch chapter ${ch.slug}`);
+    }
+  }
+
+  const STRICT_BANNED_VISIBLE_RE =
+    /\bexclusive\b|\bmock\b|quiet\s*intel|house[\s_-]*ad|house\s*partner|our\s*brand|\balign\b|\bchi\b|scale\s*health|scalehealth|mullet\s*realty|\bmullet\b|\bsbg\b|silver\s*birch|\brdgdh\b|\bfriday\b|fridayapp\.org|\bgordon\b|\bullman\b|\brandy\b|\bgilling\b|\bclairvoyant\b|\bmedvibe\b|\bfounder\b/i;
+
+  const prevToken = process.env.EDITIONS_PREVIEW_TOKEN;
+  const prevPublic = process.env.EDITIONS_PUBLIC_ENABLED;
+  const prevIndex = process.env.EDITIONS_INDEX_ENABLED;
+  const prevAlerts = process.env.SALES_ALERTS_DISABLED;
+  const prevFridayUrl = process.env.FRIDAY_API_URL;
+  const prevFridayKey = process.env.FRIDAY_API_KEY;
+  const prevFridayDisabled = process.env.FRIDAY_PUSH_DISABLED;
+  const origFetch = globalThis.fetch;
+
+  const fridayPayloads: Array<Record<string, unknown>> = [];
+  process.env.EDITIONS_PREVIEW_TOKEN = "phase2-shell-token";
+  delete process.env.EDITIONS_PUBLIC_ENABLED;
+  delete process.env.EDITIONS_INDEX_ENABLED;
+  process.env.SALES_ALERTS_DISABLED = "true";
+  process.env.FRIDAY_PUSH_DISABLED = "false";
+  process.env.FRIDAY_API_URL = "https://friday.example.test/api/intake";
+  process.env.FRIDAY_API_KEY = "test-key";
+
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === "https://friday.example.test/api/intake") {
+      fridayPayloads.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
+      return new Response(JSON.stringify({ ok: true, id: `fr_${fridayPayloads.length}` }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return origFetch(input, init);
+  }) as typeof fetch;
+
+  try {
+    await withServer(async (baseUrl, leads) => {
+      // Confirm /thebirch/media-kit does not link to the unlinked Phase 2 shells
+      const rKit = await fetch(`${baseUrl}/thebirch/media-kit`);
+      assert.equal(rKit.status, 200);
+      const kitHtml = await rKit.text();
+      for (const ch of CHAPTERS) {
+        assert.doesNotMatch(kitHtml, new RegExp(ch.slug, "i"), `/thebirch/media-kit must not link to unlinked pre-launch chapter ${ch.slug}`);
+      }
+
+      for (const ch of CHAPTERS) {
+        const reqPath = `/thebirch/${ch.slug}/request`;
+        const routesPath = `/thebirch/${ch.slug}/routes`;
+
+        // 2) Direct HTTP 200 (with & without trailing slash), ZERO login redirect, X-Robots-Tag: noindex, nofollow
+        for (const p of [reqPath, `${reqPath}/`, routesPath, `${routesPath}/`]) {
+          const r = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+          assert.equal(r.status, 200, `${p} must return HTTP 200 with zero login redirect`);
+          assert.match(r.headers.get("content-type") ?? "", /text\/html/i);
+          assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow", `${p} must send X-Robots-Tag: noindex, nofollow`);
+        }
+
+        // 3) Inspect /thebirch/<slug>/request content, palette, images, links, and strict guardrails
+        const rReq = await fetch(`${baseUrl}${reqPath}`, { redirect: "manual" });
+        assert.equal(rReq.status, 200);
+        const reqHtml = await rReq.text();
+        const reqVisible = reqHtml
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<[^>]+>/g, " ");
+
+        for (const hex of ["#FAF9F6", "#0F172A", "#008A4B", "#0091DA", "#64748B"]) {
+          assert.ok(reqHtml.includes(hex), `${reqPath} must include palette color ${hex}`);
+        }
+        assert.ok(reqHtml.includes('<meta name="robots" content="noindex,nofollow">'), `${reqPath} must include noindex meta tag`);
+        assert.ok(reqHtml.includes(`href="https://birchreserve.net${reqPath}"`), `${reqPath} must declare canonical URL`);
+
+        for (const expected of [
+          ch.publicationTitle,
+          ch.catchment.replace(/&/g, "&amp;"),
+          ch.homes,
+          ch.dwellings,
+          ch.homeValue,
+          ch.hhi,
+          ch.phase,
+          "60 / 40",
+          "1,000-copy pre-launch drop",
+          "Reserve Issue Space",
+          "Local Specialist Contributor",
+          "4-Point Validation Standard",
+          'name="placement_interest" value="half_page"',
+          'name="placement_interest" value="full_page"',
+          'name="placement_interest" value="advertorial"',
+          'name="monthly_inquiry_cap" value="5"',
+          'name="monthly_inquiry_cap" value="10"',
+          'name="monthly_inquiry_cap" value="20"',
+          `name="pub_slug" value="${ch.slug}"`,
+          `name="chapter" value="${ch.slug}"`,
+          ...ch.postals,
+          ...ch.strips,
+          ...ch.extraExpect,
+        ]) {
+          assert.ok(reqHtml.includes(expected), `${reqPath} missing expected content: ${expected}`);
+        }
+
+        // Strict guardrails: zero em/en dashes, zero banned words, zero fridayapp.org, zero ad pricing or checkout
+        assert.doesNotMatch(reqHtml, /—|–|&mdash;|&ndash;/i, `${reqPath} must contain zero em/en dashes`);
+        assert.doesNotMatch(reqHtml, /fridayapp\.org/i, `${reqPath} must contain zero fridayapp.org references`);
+        assert.doesNotMatch(
+          reqHtml,
+          /rate card|starting at|checkout|add to cart|\/buy\b|\bUSD\b|\$190|\$490|\$133|\$344|\$1,?900|\$10k|\$50|\$0\b/i,
+          `${reqPath} must contain zero public pricing or self-serve checkout`,
+        );
+        assert.doesNotMatch(reqVisible, STRICT_BANNED_VISIBLE_RE, `${reqPath} visible copy must contain zero banned terms`);
+
+        // Only the chapter's two verified 2021 Census $ benchmarks may appear in visible copy
+        const reqDollars = [...reqVisible.matchAll(/\$[0-9][0-9.,A-Za-z]*/g)].map((m) => m[0].replace(/[.,]+$/, ""));
+        assert.ok(reqDollars.length >= 2, `${reqPath} must display verified Census home value and HHI`);
+        for (const d of reqDollars) {
+          assert.ok(
+            d === ch.homeValue || d === ch.hhi,
+            `${reqPath}: unexpected dollar figure "${d}" (expected only ${ch.homeValue} or ${ch.hhi})`,
+          );
+        }
+
+        // Links on /request stay strictly within chapter pair + /thebirch/media-kit
+        const reqHrefs = [...reqHtml.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
+        assert.ok(reqHrefs.includes(routesPath), `${reqPath} must link to ${routesPath}`);
+        assert.ok(reqHrefs.includes("/thebirch/media-kit"), `${reqPath} must link to /thebirch/media-kit`);
+        for (const href of reqHrefs) {
+          assert.ok(
+            href === reqPath || href === routesPath || href === "/thebirch/media-kit" || href.startsWith("#"),
+            `${reqPath}: unexpected link "${href}" outside chapter pair and /thebirch/media-kit`,
+          );
+        }
+
+        // All 7 editorial images exist in repo, are unique, declare width/height/decoding, and return HTTP 200 image/*
+        const imgTags = [...reqHtml.matchAll(/<img\b[^>]*>/gi)].map((m) => m[0]);
+        assert.equal(imgTags.length, 7, `${reqPath} must render 7 editorial showcase images`);
+        const seenSrcs = new Set<string>();
+        for (const tag of imgTags) {
+          const src = tag.match(/\bsrc="([^"]+)"/i)?.[1] ?? "";
+          assert.match(src, /^\/editions\/rosedale\/01\/assets\/img\/[a-z0-9-]+\.(?:jpg|jpeg|png|webp)$/i);
+          assert.equal(seenSrcs.has(src), false, `${reqPath}: duplicate image "${src}"`);
+          seenSrcs.add(src);
+          assert.match(tag, /\bwidth="\d+"/);
+          assert.match(tag, /\bheight="\d+"/);
+          assert.match(tag, /\bdecoding="async"/);
+          const relFromBundle = src.replace(/^\/editions\/rosedale\/01\//, "");
+          const diskPath = path.resolve(process.cwd(), "src/editions/rosedale/01", relFromBundle);
+          assert.equal(fs.existsSync(diskPath), true, `${reqPath}: missing image on disk ${src}`);
+          const rImg = await fetch(`${baseUrl}${src}`);
+          assert.equal(rImg.status, 200, `${reqPath}: image ${src} must return 200 without auth`);
+          assert.match(rImg.headers.get("content-type") ?? "", /^image\//i);
+          assert.equal(rImg.headers.get("x-robots-tag"), "noindex, nofollow");
+          const buf = await rImg.arrayBuffer();
+          assert.ok(buf.byteLength > 10_000, `${reqPath}: image ${src} must be non-empty`);
+        }
+
+        // Query pre-selection works for both Door 1 (advertorial) and Door 2 (specialist_contributor)
+        const rDoor2 = await fetch(`${baseUrl}${reqPath}?track=specialist_contributor`);
+        assert.equal(rDoor2.status, 200);
+        assert.match(await rDoor2.text(), /id="door-tab-b"[\s\S]*?aria-selected="true"/);
+
+        const rAdv = await fetch(`${baseUrl}${reqPath}?track=anchor_sponsor&placement_interest=advertorial`);
+        assert.equal(rAdv.status, 200);
+        assert.match(await rAdv.text(), /name="placement_interest" value="advertorial" checked/);
+
+        // 4) Inspect /thebirch/<slug>/routes content, honest pre-launch panel, zero fabricated GPS, zero fridayapp.org
+        const rRoutes = await fetch(`${baseUrl}${routesPath}`, { redirect: "manual" });
+        assert.equal(rRoutes.status, 200);
+        const routesHtml = await rRoutes.text();
+        const routesVisible = routesHtml
+          .replace(/<style[\s\S]*?<\/style>/gi, " ")
+          .replace(/<script[\s\S]*?<\/script>/gi, " ")
+          .replace(/<[^>]+>/g, " ");
+
+        for (const hex of ["#FAF9F6", "#0F172A", "#008A4B", "#0091DA", "#64748B"]) {
+          assert.ok(routesHtml.includes(hex), `${routesPath} must include palette color ${hex}`);
+        }
+        assert.ok(routesHtml.includes('<meta name="robots" content="noindex,nofollow">'));
+        assert.ok(routesHtml.includes(`href="https://birchreserve.net${routesPath}"`));
+
+        for (const expected of [
+          ch.publicationTitle,
+          ch.catchment.replace(/&/g, "&amp;"),
+          ch.homes,
+          ch.dwellings,
+          ch.homeValue,
+          ch.hhi,
+          ch.phase,
+          "GPS-verified street-team loops staged for Phase 2 drop; Rosedale Issue 01 live proof available at",
+          'href="/thebirch/rosedale/routes"',
+          "/thebirch/rosedale/routes",
+          ...ch.postals,
+          ...ch.strips,
+          ...ch.extraExpect,
+        ]) {
+          assert.ok(routesHtml.includes(expected), `${routesPath} missing expected content: ${expected}`);
+        }
+
+        // Strict guardrails on /routes: zero em/en dashes, zero fridayapp.org, zero iframes, zero fabricated GPS numbers, zero banned terms
+        assert.doesNotMatch(routesHtml, /—|–|&mdash;|&ndash;/i, `${routesPath} must contain zero em/en dashes`);
+        assert.doesNotMatch(routesHtml, /fridayapp\.org|<iframe\b/i, `${routesPath} must contain zero fridayapp.org or live iframe embeds`);
+        assert.doesNotMatch(
+          routesVisible,
+          /472\s*doors|11\.5\s*km|3\.4%|26\s*total\s*QR/i,
+          `${routesPath} must contain zero fabricated or Rosedale-copied GPS field metrics`,
+        );
+        assert.doesNotMatch(
+          routesHtml,
+          /rate card|starting at|checkout|add to cart|\/buy\b|\bUSD\b|\$190|\$490|\$133|\$344|\$1,?900|\$10k/i,
+          `${routesPath} must contain zero public pricing or checkout copy`,
+        );
+        assert.doesNotMatch(routesVisible, STRICT_BANNED_VISIBLE_RE, `${routesPath} visible copy must contain zero banned terms`);
+
+        // Only the chapter's two verified 2021 Census $ benchmarks may appear in visible copy
+        const routesDollars = [...routesVisible.matchAll(/\$[0-9][0-9.,A-Za-z]*/g)].map((m) => m[0].replace(/[.,]+$/, ""));
+        assert.deepEqual(
+          routesDollars,
+          [ch.homeValue, ch.hhi],
+          `${routesPath}: expected only [${ch.homeValue}, ${ch.hhi}], found [${routesDollars.join(", ")}]`,
+        );
+
+        // Links on /routes stay strictly within chapter pair, /thebirch/rosedale/routes, and /thebirch/media-kit
+        const routesHrefs = [...routesHtml.matchAll(/<a\b[^>]*\bhref="([^"]+)"/gi)].map((m) => m[1]!);
+        assert.ok(routesHrefs.includes(reqPath), `${routesPath} must link to ${reqPath}`);
+        assert.ok(routesHrefs.includes("/thebirch/media-kit"), `${routesPath} must link to /thebirch/media-kit`);
+        assert.ok(routesHrefs.includes("/thebirch/rosedale/routes"), `${routesPath} must link to /thebirch/rosedale/routes`);
+        for (const href of routesHrefs) {
+          assert.ok(
+            href === reqPath ||
+              href === routesPath ||
+              href === "/thebirch/media-kit" ||
+              href === "/thebirch/rosedale/routes",
+            `${routesPath}: unexpected link "${href}"`,
+          );
+        }
+
+        // 5) Lead submissions via POST /v1/leads (Door 1 + Door 2) tag leads cleanly by chapter slug
+        const rLeadA = await fetch(`${baseUrl}/v1/leads`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "local_paper_request",
+            track: "anchor_sponsor",
+            company: `${ch.name} Wellness Clinic`,
+            name: "Nadia Chen",
+            email: `nadia@${ch.slug}.example.com`,
+            path: reqPath,
+            fields: {
+              track: "anchor_sponsor",
+              placement_interest: "full_page",
+              preferred_issue: "Phase 2 Launch",
+              category: "Physio & recovery",
+              preferred_format: "both",
+              consent: "true",
+              pub_slug: ch.slug,
+              chapter: ch.slug,
+              pub_issue: "01",
+            },
+          }),
+        });
+        assert.equal(rLeadA.status, 200, `POST /v1/leads Track A for ${ch.slug} must return 200`);
+
+        const rLeadB = await fetch(`${baseUrl}/v1/leads`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "local_paper_request",
+            track: "specialist_contributor",
+            company: `${ch.name} Private Table`,
+            name: "Marcus Reid",
+            email: `marcus@${ch.slug}.example.com`,
+            path: reqPath,
+            fields: {
+              track: "specialist_contributor",
+              specialty: "Private chef",
+              expertise_pitch: `Seasonal in-home dining for ${ch.name} households.`,
+              monthly_inquiry_cap: "10",
+              consent: "true",
+              pub_slug: ch.slug,
+              chapter: ch.slug,
+              pub_issue: "01",
+            },
+          }),
+        });
+        assert.equal(rLeadB.status, 200, `POST /v1/leads Track B for ${ch.slug} must return 200`);
+
+        // 6) No-JS POST /thebirch/<slug>/request works cleanly and redirects to chapter thanks page
+        const rNoJs = await fetch(`${baseUrl}${reqPath}`, {
+          method: "POST",
+          redirect: "manual",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            track: "anchor_sponsor",
+            placement_interest: "half_page",
+            company: `${ch.name} Dental`,
+            category: "Dental, optometry & skin",
+            preferred_format: "both",
+            name: "Hannah Patel",
+            email: `hannah@${ch.slug}.example.com`,
+            consent: "true",
+          }).toString(),
+        });
+        assert.equal(rNoJs.status, 303);
+        assert.equal(rNoJs.headers.get("location"), `/editions/${ch.slug}/01/thanks?kind=request`);
+
+        const rThanks = await fetch(`${baseUrl}/editions/${ch.slug}/01/thanks?kind=request`);
+        assert.equal(rThanks.status, 200);
+        assert.equal(rThanks.headers.get("x-robots-tag"), "noindex, nofollow");
+        const thanksHtml = await rThanks.text();
+        assert.ok(thanksHtml.includes(`href="${routesPath}"`), `thanks page for ${ch.slug} must link to ${routesPath}`);
+        assert.ok(thanksHtml.includes(`href="${reqPath}"`), `thanks page for ${ch.slug} must link to ${reqPath}`);
+      }
+
+      // Confirm all 9 chapter-tagged leads (3 chapters x 3 submissions) persisted with exact chapter slug
+      const stored = await leads.listBySource("local_paper_request", 30);
+      assert.equal(stored.length, 9);
+      for (const ch of CHAPTERS) {
+        const chLeads = stored.filter((l) => l.meta.pub_slug === ch.slug && l.meta.chapter === ch.slug);
+        assert.equal(chLeads.length, 3, `expected 3 leads tagged for chapter ${ch.slug}`);
+      }
+      assert.equal(fridayPayloads.length, 9);
+      for (const ch of CHAPTERS) {
+        const chCrm = fridayPayloads.filter((p) => {
+          const m = (p.meta ?? {}) as Record<string, unknown>;
+          return m.pub_slug === ch.slug && m.chapter === ch.slug;
+        });
+        assert.equal(chCrm.length, 3, `expected 3 CRM payloads tagged for chapter ${ch.slug}`);
+      }
+
+      // 7) Even when EDITIONS_PREVIEW_TOKEN is unset OR EDITIONS_PUBLIC_ENABLED+EDITIONS_INDEX_ENABLED=true, all 6 routes stay 200 + noindex, nofollow
+      delete process.env.EDITIONS_PREVIEW_TOKEN;
+      process.env.EDITIONS_PUBLIC_ENABLED = "true";
+      process.env.EDITIONS_INDEX_ENABLED = "true";
+      for (const ch of CHAPTERS) {
+        for (const p of [`/thebirch/${ch.slug}/request`, `/thebirch/${ch.slug}/routes`]) {
+          const r = await fetch(`${baseUrl}${p}`, { redirect: "manual" });
+          assert.equal(r.status, 200, `${p} must stay 200 even with public+index flags enabled`);
+          assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow", `${p} must ALWAYS send noindex, nofollow`);
+        }
+      }
+    });
+  } finally {
+    globalThis.fetch = origFetch;
+    if (prevToken === undefined) delete process.env.EDITIONS_PREVIEW_TOKEN;
+    else process.env.EDITIONS_PREVIEW_TOKEN = prevToken;
+    if (prevPublic === undefined) delete process.env.EDITIONS_PUBLIC_ENABLED;
+    else process.env.EDITIONS_PUBLIC_ENABLED = prevPublic;
+    if (prevIndex === undefined) delete process.env.EDITIONS_INDEX_ENABLED;
+    else process.env.EDITIONS_INDEX_ENABLED = prevIndex;
+    if (prevAlerts === undefined) delete process.env.SALES_ALERTS_DISABLED;
+    else process.env.SALES_ALERTS_DISABLED = prevAlerts;
+    if (prevFridayUrl === undefined) delete process.env.FRIDAY_API_URL;
+    else process.env.FRIDAY_API_URL = prevFridayUrl;
+    if (prevFridayKey === undefined) delete process.env.FRIDAY_API_KEY;
+    else process.env.FRIDAY_API_KEY = prevFridayKey;
+    if (prevFridayDisabled === undefined) delete process.env.FRIDAY_PUSH_DISABLED;
+    else process.env.FRIDAY_PUSH_DISABLED = prevFridayDisabled;
+  }
+});

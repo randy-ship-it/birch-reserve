@@ -8,6 +8,9 @@
  *   GET  /thebirch/rosedale/media-kit        (open no-login noindex 302 alias -> /thebirch/media-kit)
  *   GET  /thebirch/media-kit                 (open no-login noindex hosted Media Kit overview page)
  *   GET  /thebirch/rosedale/routes           (open no-login noindex full-screen GPS route & drop proof map wrapper)
+ *   GET  /thebirch/:chapterSlug/request      (open no-login noindex Phase 2 chapter two-door request funnel: forest-hill, leaside, lawrence-park)
+ *   POST /thebirch/:chapterSlug/request      (open no-JS fallback for Phase 2 chapters; JS submits to POST /v1/leads kind=local_paper_request)
+ *   GET  /thebirch/:chapterSlug/routes       (open no-login noindex Phase 2 chapter pre-launch route & catchment staging page)
  *   GET  /editions/:pubSlug/request          (open no-login noindex two-door request funnel)
  *   POST /editions/:pubSlug/request          (open no-JS fallback; JS submits to POST /v1/leads kind=local_paper_request)
  *   GET  /editions/:pubSlug/checkout-preview (open no-login noindex unlinked self-serve print checkout staging preview)
@@ -60,12 +63,14 @@ import { limiter } from "../lib/rateLimit";
 import { alertSiteOf, sendSalesAlert } from "../lib/salesAlert";
 import { isQaMarked, isTestLead } from "../lib/testTraffic";
 import {
+  BIRCH_EXPANSION_CHAPTERS,
   EDITION_ISSUE_RE,
   EDITION_SLUG_RE,
   isOpenEditionShowcaseAsset,
   normalizeCanadianPostalCode,
   normalizeLocalPaperWebsite,
   parseLocalPaperRequest,
+  renderBirchChapterRoutesPage,
   renderBirchMediaKitPage,
   renderBirchRosedaleRoutesPage,
   renderEditionNotFoundPage,
@@ -252,6 +257,32 @@ router.get(["/thebirch/rosedale/routes", "/thebirch/rosedale/routes/"], (req: Re
   res.type("html").send(renderBirchRosedaleRoutesPage());
 });
 
+/* -------------------------------------------------------------------------- Phase 2 expansion chapter shells (open no-login noindex) */
+for (const chapter of BIRCH_EXPANSION_CHAPTERS) {
+  router.get(
+    [`/thebirch/${chapter.slug}/request`, `/thebirch/${chapter.slug}/request/`],
+    (req: Request, res: Response) => {
+      renderRequestPageResponse(req, res, chapter.slug);
+    },
+  );
+  router.post(
+    [`/thebirch/${chapter.slug}/request`, `/thebirch/${chapter.slug}/request/`],
+    formBody,
+    async (req: Request, res: Response) => {
+      await handleRequestPagePost(req, res, chapter.slug, `/thebirch/${chapter.slug}/request`);
+    },
+  );
+  router.get(
+    [`/thebirch/${chapter.slug}/routes`, `/thebirch/${chapter.slug}/routes/`],
+    (req: Request, res: Response) => {
+      setRobotsHeaders(res, { alwaysNoIndex: true });
+      captureOptionalPreviewCookie(req, res);
+      captureEditionQrCookies(req, res);
+      res.type("html").send(renderBirchChapterRoutesPage(chapter));
+    },
+  );
+}
+
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/checkout-preview */
 const CHECKOUT_PREVIEW_STAGE_LIMITER = limiter({ windowMs: 10 * 60_000, max: 40 });
 const CHECKOUT_PREVIEW_STAGE_SALT = randomBytes(16).toString("hex");
@@ -306,13 +337,8 @@ router.post(["/editions/:pubSlug/checkout-preview/stage", "/editions/:pubSlug/ch
 });
 
 /* -------------------------------------------------------------------------- GET/POST /editions/:pubSlug/request */
-router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: Request, res: Response) => {
+function renderRequestPageResponse(req: Request, res: Response, pubSlug: string): void {
   setRobotsHeaders(res, { alwaysNoIndex: true });
-  const pubSlug = validSlug(req.params.pubSlug);
-  if (!pubSlug) {
-    res.status(404).type("html").send(renderEditionNotFoundPage());
-    return;
-  }
   captureOptionalPreviewCookie(req, res);
   captureEditionQrCookies(req, res);
   const rawTrack = str(req.query.track, 40).toLowerCase();
@@ -336,15 +362,10 @@ router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: 
       utmCampaign: str(req.query.utm_campaign, 120),
     }),
   );
-});
+}
 
-router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formBody, async (req: Request, res: Response) => {
+async function handleRequestPagePost(req: Request, res: Response, pubSlug: string, pagePath: string): Promise<void> {
   setRobotsHeaders(res, { alwaysNoIndex: true });
-  const pubSlug = validSlug(req.params.pubSlug);
-  if (!pubSlug) {
-    res.status(404).type("html").send(renderEditionNotFoundPage());
-    return;
-  }
   const b = (req.body ?? {}) as Record<string, unknown>;
   const issue = validIssue(b.pub_issue) ?? defaultIssue();
   const thanksUrl = `/editions/${encodeURIComponent(pubSlug)}/${encodeURIComponent(issue)}/thanks?kind=request`;
@@ -418,7 +439,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
       lp.qrCode && `QR: ${lp.qrCode}`,
       lp.message && `Note: ${lp.message}`,
     ].filter(Boolean).join("\n").slice(0, 1000),
-    pagePath: `/editions/${pubSlug}/request`,
+    pagePath,
     utmSource: utmSource || undefined,
     utmMedium: utmMedium || undefined,
     utmCampaign: utmCampaign || undefined,
@@ -435,6 +456,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
       ...(lp.qrCode ? { qr: lp.qrCode } : {}),
       ...(lp.brClick ? { br_click: lp.brClick } : {}),
       pub_slug: pubSlug,
+      chapter: pubSlug,
       pub_issue: issue,
       consent_at: new Date().toISOString(),
     },
@@ -452,7 +474,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
       phone: lp.phone || undefined,
       website: normalizeLocalPaperWebsite(lp.website),
       message: lp.message || undefined,
-      path: `/editions/${pubSlug}/request`,
+      path: pagePath,
       meta: {
         source: "local_paper_request",
         track: lp.track,
@@ -467,6 +489,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
         ...(lp.qrCode ? { qr_code: lp.qrCode } : {}),
         ...(lp.brClick ? { br_click: lp.brClick } : {}),
         pub_slug: pubSlug,
+        chapter: pubSlug,
         pub_issue: issue,
       },
       utm: { utm_source: utmSource || undefined, utm_medium: utmMedium || undefined, utm_campaign: utmCampaign || undefined },
@@ -489,6 +512,7 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
       ...(lp.phone ? [["Phone", lp.phone] as [string, string]] : []),
       ["Category", lp.category],
       ["Format", lp.preferredFormat],
+      ["Chapter", pubSlug],
       ["Edition", `${pubSlug}/${issue}`],
       ...(lp.qrCode ? [["QR code", lp.qrCode] as [string, string]] : []),
       ...(lp.message ? [["Note", lp.message] as [string, string]] : []),
@@ -498,6 +522,26 @@ router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formB
   }).catch(() => undefined);
 
   res.redirect(303, thanksUrl);
+}
+
+router.get(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], (req: Request, res: Response) => {
+  const pubSlug = validSlug(req.params.pubSlug);
+  if (!pubSlug) {
+    setRobotsHeaders(res, { alwaysNoIndex: true });
+    res.status(404).type("html").send(renderEditionNotFoundPage());
+    return;
+  }
+  renderRequestPageResponse(req, res, pubSlug);
+});
+
+router.post(["/editions/:pubSlug/request", "/editions/:pubSlug/request/"], formBody, async (req: Request, res: Response) => {
+  const pubSlug = validSlug(req.params.pubSlug);
+  if (!pubSlug) {
+    setRobotsHeaders(res, { alwaysNoIndex: true });
+    res.status(404).type("html").send(renderEditionNotFoundPage());
+    return;
+  }
+  await handleRequestPagePost(req, res, pubSlug, `/editions/${pubSlug}/request`);
 });
 
 /* -------------------------------------------------------------------------- GET /editions/:pubSlug/:issue/thanks */
